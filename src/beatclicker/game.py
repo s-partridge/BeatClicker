@@ -129,7 +129,8 @@ class Game:
         self.currency_display = CurrencyDisplay(
             surface=self.screen,
             position=(20, 20),
-            get_notes=self.currency_manager.get_notes
+            get_notes=self.currency_manager.get_notes,
+            get_income=self.instrument_manager.get_idle_income
         )
         self.components.append(self.currency_display)
 
@@ -192,7 +193,9 @@ class Game:
         # Menu tab in top-right
         self.menu_tab = MenuTab(
             surface=self.screen,
-            position=(WINDOW_WIDTH - 60, 20)
+            position=(WINDOW_WIDTH - 60, 20),
+            on_save=self._on_menu_save,
+            on_load=self._on_menu_load
         )
         self.components.append(self.menu_tab)
 
@@ -303,6 +306,18 @@ class Game:
         cost = self.instrument_manager.get_instrument_cost(instrument_type)
         if self.currency_manager.spend_notes(cost):
             self.instrument_manager.purchase_instrument(instrument_type)
+
+    def _on_menu_save(self) -> None:
+        """
+        Handle save button click from menu.
+        """
+        self.save_manager.save(SAVE_FILE_PATH)
+
+    def _on_menu_load(self) -> None:
+        """
+        Handle load button click from menu.
+        """
+        self.save_manager.load(SAVE_FILE_PATH)
 
     def run(self) -> None:
         """
