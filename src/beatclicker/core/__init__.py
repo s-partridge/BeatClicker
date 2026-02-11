@@ -13,6 +13,7 @@ Classes:
 - CurrencyManager: Manages note currency
 - InstrumentType: Enum of available instrument types
 - InstrumentManager: Tracks owned instruments and calculates idle income
+- SaveManager: Handles saving and loading game state
 """
 
 from beatclicker.core.beat import Beat, BeatState
@@ -20,6 +21,7 @@ from beatclicker.core.beat_tracker import BeatTracker, ClickResult
 from beatclicker.core.chain_tracker import ChainTracker
 from beatclicker.core.currency_manager import CurrencyManager
 from beatclicker.core.instrument_manager import InstrumentManager, InstrumentType
+from beatclicker.core.save_manager import SaveManager
 
 __all__ = [
     "Beat",
@@ -30,4 +32,5 @@ __all__ = [
     "CurrencyManager",
     "InstrumentManager",
     "InstrumentType",
+    "SaveManager",
 ]
