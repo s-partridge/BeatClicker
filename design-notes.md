@@ -32,7 +32,7 @@ Potential unlock paths:
 
 - New instruments (drums → bass → guitar → synth → etc.)
 - Instrument quality upgrades (better production multipliers)
-- Tempo increases (more beats per minute = more production opportunities, but tighter timing)
+- Tempo tiers (unlockable, then togglable - faster = more opportunities but tighter timing)
 - Harmony bonuses (instrument combinations that multiply each other)
 - Song structures (verse/chorus phases with different multiplier opportunities)
 
@@ -73,9 +73,34 @@ The timing window determines how forgiving the click detection is:
 
 These values are initial estimates and will require playtesting to tune.
 
+## Visual Feedback
+
+Successful beats should provide satisfying feedback:
+
+- **Flash/pulse** on the beat icon
+- **Particle effects** radiating from the click
+- **Glow** effect around the beat area
+- **Text callouts**: "Nice!" for good timing, "Perfect!" for perfect timing
+
+## Click Behavior
+
+Clicks are evaluated relative to the timing window:
+
+- **Early click (before window)**: Blocks further clicks for that beat. Breaks chain.
+- **Click in window**: Applies timing multiplier. Maintains/builds chain.
+- **Late click (after window)**: No effect on that beat. Does not break chain.
+
+This creates a skill element: clicking too early is punished, but late clicks are safe (you just miss the bonus).
+
+### Chain Bonus
+
+Consecutive successful beats build a chain multiplier. The chain is broken by:
+
+- Early (premature) clicks
+- Not clicking during the window at all (purely idle play doesn't build chains, but doesn't break them either - TBD)
+
 ## Open Questions
 
-- What visual feedback best communicates the beat and timing accuracy?
-- How should tempo changes be introduced (unlock vs. upgrade vs. player choice)?
-- Should missed active clicks have any penalty, or remain purely bonus-oriented?
-- What's the right exponential curve for instrument costs and production values?
+- What's the right exponential curve for instrument costs and production values? (Empirical - requires playtesting)
+- Does idle play break chains, or just fail to build them?
+- Chain multiplier formula: additive (+0.1x per beat?) or multiplicative?
