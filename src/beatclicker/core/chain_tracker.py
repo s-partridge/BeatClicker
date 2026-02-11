@@ -14,8 +14,8 @@ from beatclicker.core.beat_tracker import ClickResult
 # Chain multiplier increment per successful click
 CHAIN_MULTIPLIER_INCREMENT = 0.1
 
-# Maximum chain multiplier bonus
-CHAIN_MULTIPLIER_MAX = 2.0
+# Maximum chain multiplier bonus (4.0x = 30 clicks to max out)
+CHAIN_MULTIPLIER_MAX = 4.0
 
 
 class ChainTracker:

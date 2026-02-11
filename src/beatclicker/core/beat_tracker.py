@@ -34,9 +34,9 @@ class ClickResult(Enum):
 
 
 # Default timing window sizes (milliseconds from beat center)
-PERFECT_WINDOW_MS = 50
-EARLY_WINDOW_MS = 150  # Window before center where clicks are valid (GOOD)
-LATE_WINDOW_MS = 50    # Window after center where clicks are valid (GOOD)
+PERFECT_WINDOW_MS = 40
+EARLY_WINDOW_MS = 120  # Window before center where clicks are valid (GOOD)
+LATE_WINDOW_MS = 40    # Window after center where clicks are valid (GOOD)
 
 # Active zone scales with tempo (fraction of beat interval)
 # When a beat enters the active zone, clicks are evaluated. Outside the
