@@ -8,7 +8,7 @@ Classes:
 - Game: Main game controller and loop manager
 """
 
-from typing import List
+from typing import List, Tuple
 
 import pygame
 
@@ -98,8 +98,8 @@ class Game:
         self.chain_tracker = ChainTracker()
         self.currency_manager = CurrencyManager()
 
-        # Register beat completion listener
-        self.beat_tracker.register_beat_listener(self._on_beat_complete)
+        # Register beat resolve listener
+        self.beat_tracker.register_resolve_listener(self._on_beat_resolve)
 
         # Initialize UI
         self.components: List[Component] = []
@@ -145,7 +145,9 @@ class Game:
             position=(tempo_bar_x, tempo_bar_y),
             width=tempo_bar_width,
             height=20,
-            get_beat_phase=self.beat_tracker.get_beat_phase
+            get_beat_phase=self.beat_tracker.get_beat_phase,
+            get_window_phases=self._get_window_phases,
+            get_perfect_half_width_phase=self._get_perfect_half_width_phase
         )
         self.components.append(self.tempo_bar)
 
@@ -182,6 +184,26 @@ class Game:
         )
         self.components.append(self.calibration_panel)
 
+    def _get_window_phases(self) -> Tuple[float, float]:
+        """
+        Return timing window bounds as phases (0.0-1.0).
+
+        :returns: Tuple of (window_start_phase, window_end_phase)
+        :rtype: Tuple[float, float]
+        """
+        start_ms, end_ms = self.beat_tracker.get_window_bounds()
+        duration = self.beat_tracker.beat_duration_ms
+        return (start_ms / duration, end_ms / duration)
+
+    def _get_perfect_half_width_phase(self) -> float:
+        """
+        Return the perfect window half-width as a phase value.
+
+        :returns: Perfect zone half-width as phase
+        :rtype: float
+        """
+        return self.beat_tracker.perfect_window_ms / self.beat_tracker.beat_duration_ms
+
     def _on_beat_click(self) -> None:
         """
         Handle a click on the beat icon.
@@ -201,20 +223,29 @@ class Game:
             self.currency_manager.add_notes(BASE_NOTES_PER_CLICK, multiplier)
         # EARLY, LATE, BLOCKED earn nothing
 
-    def _on_beat_complete(self, beat_count: int) -> None:
+    def _on_beat_resolve(self, beat_count: int,
+                         had_successful_click: bool,
+                         had_wrong_click: bool) -> None:
         """
-        Handle beat completion.
+        Handle beat resolution (timing window closed).
 
-        Award idle notes and notify chain tracker that the beat ended.
+        Award idle notes if the player didn't click wrong.
+        Update chain tracker based on click outcome.
 
-        :param beat_count: The total number of completed beats
+        :param beat_count: The current beat count
         :type beat_count: int
+        :param had_successful_click: Whether a successful click occurred
+        :type had_successful_click: bool
+        :param had_wrong_click: Whether a wrong click occurred
+        :type had_wrong_click: bool
         """
-        # Award idle production
-        self.currency_manager.add_notes(IDLE_NOTES_PER_BEAT)
+        # Award idle notes only if no wrong click
+        # (successful clicks already awarded their bonus immediately)
+        if not had_wrong_click:
+            self.currency_manager.add_notes(IDLE_NOTES_PER_BEAT)
 
-        # Notify chain tracker (breaks chain if no successful click this beat)
-        self.chain_tracker.on_beat_complete()
+        # Update chain tracker
+        self.chain_tracker.on_beat_resolve(had_successful_click, had_wrong_click)
 
     def run(self) -> None:
         """

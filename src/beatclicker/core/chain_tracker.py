@@ -22,9 +22,9 @@ class ChainTracker:
     """
     Track consecutive successful clicks and calculate multiplier bonus.
 
-    The chain builds with PERFECT and GOOD clicks, breaks on EARLY clicks
-    or when a beat completes without a successful click (unless grace
-    counter permits).
+    The chain builds with PERFECT and GOOD clicks. It breaks on wrong
+    clicks or when a beat resolves without a successful click (unless
+    grace counter permits).
 
     :ivar chain: Current chain count (consecutive successful clicks)
     :vartype chain: int
@@ -32,8 +32,6 @@ class ChainTracker:
     :vartype grace_max: int
     :ivar grace_remaining: Remaining grace allowance
     :vartype grace_remaining: int
-    :ivar had_successful_click: Whether current beat had a successful click
-    :vartype had_successful_click: bool
     :ivar multiplier_increment: Bonus multiplier per chain level
     :vartype multiplier_increment: float
     :ivar multiplier_max: Maximum total multiplier from chain
@@ -59,44 +57,44 @@ class ChainTracker:
         self.multiplier_max = multiplier_max
         self.grace_max = grace_max
         self.grace_remaining = grace_max
-        self.had_successful_click = False
 
     def on_click_result(self, result: ClickResult) -> None:
         """
-        Update chain state based on a click result.
+        Update chain on a successful click result.
 
-        PERFECT and GOOD clicks build the chain and restore grace.
-        EARLY clicks break the chain immediately (no grace).
-        LATE and BLOCKED clicks have no effect.
+        Only PERFECT and GOOD clicks affect the chain here. Chain
+        breaking is handled by on_beat_resolve.
 
         :param result: The click timing result
         :type result: ClickResult
         """
         if result == ClickResult.PERFECT or result == ClickResult.GOOD:
             self.chain += 1
-            self.had_successful_click = True
             self.grace_remaining = self.grace_max
-        elif result == ClickResult.EARLY:
+
+    def on_beat_resolve(self, had_successful_click: bool,
+                        had_wrong_click: bool) -> None:
+        """
+        Handle beat resolution.
+
+        Update chain based on click outcome. Wrong clicks break chain.
+        No click consumes grace or breaks chain.
+
+        :param had_successful_click: Whether a successful click occurred
+        :type had_successful_click: bool
+        :param had_wrong_click: Whether a wrong click occurred
+        :type had_wrong_click: bool
+        """
+        if had_wrong_click:
             self.chain = 0
             self.grace_remaining = self.grace_max
-        # LATE and BLOCKED do not affect chain
-
-    def on_beat_complete(self) -> None:
-        """
-        Handle beat completion.
-
-        If no successful click occurred this beat, consume grace or
-        break the chain. Reset the successful click flag for the next beat.
-        """
-        if not self.had_successful_click:
+        elif not had_successful_click:
+            # No click - consume grace or break chain
             if self.chain > 0:
                 if self.grace_remaining > 0:
                     self.grace_remaining -= 1
                 else:
                     self.chain = 0
-
-        # Reset for next beat
-        self.had_successful_click = False
 
     def get_chain(self) -> int:
         """
@@ -137,7 +135,6 @@ class ChainTracker:
         :type grace_max: int
         """
         self.grace_max = grace_max
-        # Don't reduce current grace below new max
         if self.grace_remaining > grace_max:
             self.grace_remaining = grace_max
 
@@ -147,4 +144,3 @@ class ChainTracker:
         """
         self.chain = 0
         self.grace_remaining = self.grace_max
-        self.had_successful_click = False
