@@ -35,8 +35,12 @@ class ClickResult(Enum):
 
 # Default timing window sizes (milliseconds from beat center)
 PERFECT_WINDOW_MS = 50
-EARLY_WINDOW_MS = 150  # Window before center where clicks are valid
 LATE_WINDOW_MS = 50    # Window after center where clicks are valid
+
+# Early window scales with tempo (fraction of beat interval)
+EARLY_WINDOW_FRACTION = 0.5  # 50% of beat interval before center is active
+EARLY_WINDOW_MIN_MS = 100    # Minimum early window for fast tempos
+EARLY_WINDOW_MAX_MS = 400    # Maximum early window for slow tempos
 
 # How many milliseconds ahead to spawn beats
 SPAWN_LOOKAHEAD_MS = 2000.0
@@ -66,7 +70,6 @@ class BeatTracker:
 
     def __init__(self, bpm: float = 120.0,
                  perfect_window_ms: int = PERFECT_WINDOW_MS,
-                 early_window_ms: int = EARLY_WINDOW_MS,
                  late_window_ms: int = LATE_WINDOW_MS,
                  offset_ms: float = 0.0) -> None:
         """
@@ -76,8 +79,6 @@ class BeatTracker:
         :type bpm: float
         :param perfect_window_ms: Perfect timing window in ms. Defaults to 50.
         :type perfect_window_ms: int
-        :param early_window_ms: Window before center in ms. Defaults to 150.
-        :type early_window_ms: int
         :param late_window_ms: Window after center in ms. Defaults to 50.
         :type late_window_ms: int
         :param offset_ms: Calibration offset in ms. Defaults to 0.
@@ -87,10 +88,10 @@ class BeatTracker:
         self.beat_interval_ms = 60000.0 / bpm
         self.offset_ms = offset_ms
 
-        # Timing windows
+        # Timing windows (early window calculated from tempo)
         self.perfect_window_ms = perfect_window_ms
-        self.early_window_ms = early_window_ms
         self.late_window_ms = late_window_ms
+        self.early_window_ms = self._calculate_early_window()
 
         # Beat management
         self.beats: List[Beat] = []
@@ -102,6 +103,19 @@ class BeatTracker:
 
         # Spawn initial beats
         self._spawn_initial_beats()
+
+    def _calculate_early_window(self) -> float:
+        """
+        Calculate the early timing window based on current tempo.
+
+        The early window scales with beat interval, bounded by min/max values.
+        Faster tempos get shorter windows, slower tempos get longer windows.
+
+        :returns: Early window size in milliseconds
+        :rtype: float
+        """
+        scaled = self.beat_interval_ms * EARLY_WINDOW_FRACTION
+        return max(EARLY_WINDOW_MIN_MS, min(EARLY_WINDOW_MAX_MS, scaled))
 
     def _spawn_initial_beats(self) -> None:
         """
@@ -135,6 +149,7 @@ class BeatTracker:
         """
         self.bpm = bpm
         self.beat_interval_ms = 60000.0 / bpm
+        self.early_window_ms = self._calculate_early_window()
 
     def get_bpm(self) -> float:
         """

@@ -46,10 +46,12 @@ class TempoBar(Component):
     :vartype get_beats: Callable[[], List[Beat]]
     :ivar get_beat_interval_ms: Function returning beat interval in milliseconds
     :vartype get_beat_interval_ms: Callable[[], float]
-    :ivar get_window_phases: Function returning (early_phase, late_phase)
-    :vartype get_window_phases: Callable[[], Tuple[float, float]]
-    :ivar get_perfect_half_width_phase: Function returning perfect zone half-width
-    :vartype get_perfect_half_width_phase: Callable[[], float]
+    :ivar get_early_window_ms: Function returning early window size in ms
+    :vartype get_early_window_ms: Callable[[], float]
+    :ivar get_late_window_ms: Function returning late window size in ms
+    :vartype get_late_window_ms: Callable[[], float]
+    :ivar get_perfect_window_ms: Function returning perfect window size in ms
+    :vartype get_perfect_window_ms: Callable[[], float]
     :ivar beats_visible: How many beats fit on the timeline (scroll speed)
     :vartype beats_visible: float
     :ivar track_color: The track background color
@@ -62,8 +64,9 @@ class TempoBar(Component):
                  width: int, height: int,
                  get_beats: Callable[[], List[Beat]],
                  get_beat_interval_ms: Callable[[], float],
-                 get_window_phases: Callable[[], Tuple[float, float]],
-                 get_perfect_half_width_phase: Callable[[], float],
+                 get_early_window_ms: Callable[[], float],
+                 get_late_window_ms: Callable[[], float],
+                 get_perfect_window_ms: Callable[[], float],
                  beats_visible: float = DEFAULT_BEATS_VISIBLE,
                  track_color: Tuple[int, int, int] = COLOR_ACCENT_SECONDARY,
                  marker_color: Tuple[int, int, int] = COLOR_ACCENT_PRIMARY
@@ -83,10 +86,12 @@ class TempoBar(Component):
         :type get_beats: Callable[[], List[Beat]]
         :param get_beat_interval_ms: Function returning beat interval in ms
         :type get_beat_interval_ms: Callable[[], float]
-        :param get_window_phases: Function returning window bounds as phases
-        :type get_window_phases: Callable[[], Tuple[float, float]]
-        :param get_perfect_half_width_phase: Function returning perfect zone half-width
-        :type get_perfect_half_width_phase: Callable[[], float]
+        :param get_early_window_ms: Function returning early window size in ms
+        :type get_early_window_ms: Callable[[], float]
+        :param get_late_window_ms: Function returning late window size in ms
+        :type get_late_window_ms: Callable[[], float]
+        :param get_perfect_window_ms: Function returning perfect window size in ms
+        :type get_perfect_window_ms: Callable[[], float]
         :param beats_visible: Number of beats visible on timeline. Defaults to 2.0.
         :type beats_visible: float
         :param track_color: The track background color.
@@ -99,8 +104,9 @@ class TempoBar(Component):
         self.height = height
         self.get_beats = get_beats
         self.get_beat_interval_ms = get_beat_interval_ms
-        self.get_window_phases = get_window_phases
-        self.get_perfect_half_width_phase = get_perfect_half_width_phase
+        self.get_early_window_ms = get_early_window_ms
+        self.get_late_window_ms = get_late_window_ms
+        self.get_perfect_window_ms = get_perfect_window_ms
         self.beats_visible = beats_visible
         self.track_color = track_color
         self.marker_color = marker_color
@@ -151,8 +157,13 @@ class TempoBar(Component):
         x, y = self.position
         beats = self.get_beats()
         beat_interval_ms = self.get_beat_interval_ms()
-        window_start, window_end = self.get_window_phases()
-        perfect_half = self.get_perfect_half_width_phase()
+        early_window_ms = self.get_early_window_ms()
+        late_window_ms = self.get_late_window_ms()
+        perfect_window_ms = self.get_perfect_window_ms()
+
+        # Calculate pixels per millisecond (same scale as beat markers)
+        ms_visible = self.beats_visible * beat_interval_ms
+        pixels_per_ms = self.width / ms_visible
 
         # Draw track background
         track_rect = pygame.Rect(x, y, self.width, self.height)
@@ -162,7 +173,11 @@ class TempoBar(Component):
         target_x = x + int(TARGET_POSITION * self.width)
 
         # Draw timing zones around the target
-        self._draw_timing_zones(x, y, target_x, window_start, window_end, perfect_half)
+        self._draw_timing_zones(
+            bar_y=y, target_x=target_x, pixels_per_ms=pixels_per_ms,
+            early_window_ms=early_window_ms, late_window_ms=late_window_ms,
+            perfect_window_ms=perfect_window_ms
+        )
 
         # Draw beat markers from actual Beat objects
         self._draw_beat_markers(x, y, target_x, beats, beat_interval_ms)
@@ -176,52 +191,43 @@ class TempoBar(Component):
         # Draw track border
         pygame.draw.rect(self.surface, self.marker_color, track_rect, 2)
 
-    def _draw_timing_zones(self, bar_x: int, bar_y: int, target_x: int,
-                           window_start: float, window_end: float,
-                           perfect_half: float) -> None:
+    def _draw_timing_zones(self, bar_y: int, target_x: int, pixels_per_ms: float,
+                           early_window_ms: float, late_window_ms: float,
+                           perfect_window_ms: float) -> None:
         """
         Draw the timing zones around the target position.
 
-        :param bar_x: Bar x position
-        :type bar_x: int
         :param bar_y: Bar y position
         :type bar_y: int
         :param target_x: Target x position in pixels
         :type target_x: int
-        :param window_start: Window start as phase
-        :type window_start: float
-        :param window_end: Window end as phase
-        :type window_end: float
-        :param perfect_half: Perfect zone half-width as phase
-        :type perfect_half: float
+        :param pixels_per_ms: Pixels per millisecond
+        :type pixels_per_ms: float
+        :param early_window_ms: Early window size in milliseconds
+        :type early_window_ms: float
+        :param late_window_ms: Late window size in milliseconds
+        :type late_window_ms: float
+        :param perfect_window_ms: Perfect window size in milliseconds
+        :type perfect_window_ms: float
         """
-        # Convert phases to pixel offsets from target
-        # Phase 0.5 = beat center = target position
-        # The window phases are absolute (e.g., 0.2 to 0.6)
-        # We need to convert to offsets from 0.5
-        pixels_per_beat = self.width / self.beats_visible
+        # Convert milliseconds to pixel offsets
+        early_px = early_window_ms * pixels_per_ms
+        late_px = late_window_ms * pixels_per_ms
+        perfect_px = perfect_window_ms * pixels_per_ms
 
-        # Early window: from window_start to 0.5 - perfect_half
-        early_start_offset = (0.5 - window_start) * pixels_per_beat
-        perfect_start_offset = perfect_half * pixels_per_beat
-
-        # Late window: from 0.5 + perfect_half to window_end
-        perfect_end_offset = perfect_half * pixels_per_beat
-        late_end_offset = (window_end - 0.5) * pixels_per_beat
-
-        # Draw early good zone (right of target, before perfect)
-        early_zone_left = target_x + int(perfect_start_offset)
-        early_zone_right = target_x + int(early_start_offset)
+        # Draw early good zone (right of target, from perfect edge to early edge)
+        early_zone_left = target_x + int(perfect_px)
+        early_zone_right = target_x + int(early_px)
         self._draw_zone_pixels(bar_y, early_zone_left, early_zone_right, COLOR_GOOD_ZONE, 60)
 
-        # Draw perfect zone (around target)
-        perfect_left = target_x - int(perfect_end_offset)
-        perfect_right = target_x + int(perfect_start_offset)
+        # Draw perfect zone (around target, ± perfect_window_ms)
+        perfect_left = target_x - int(perfect_px)
+        perfect_right = target_x + int(perfect_px)
         self._draw_zone_pixels(bar_y, perfect_left, perfect_right, COLOR_PERFECT_ZONE, 100)
 
-        # Draw late good zone (left of target, after perfect)
-        late_zone_left = target_x - int(late_end_offset)
-        late_zone_right = target_x - int(perfect_end_offset)
+        # Draw late good zone (left of target, from late edge to perfect edge)
+        late_zone_left = target_x - int(late_px)
+        late_zone_right = target_x - int(perfect_px)
         self._draw_zone_pixels(bar_y, late_zone_left, late_zone_right, COLOR_GOOD_ZONE, 60)
 
     def _draw_zone_pixels(self, bar_y: int, left_x: int, right_x: int,

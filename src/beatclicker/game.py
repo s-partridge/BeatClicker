@@ -147,8 +147,9 @@ class Game:
             height=20,
             get_beats=self.beat_tracker.get_beats,
             get_beat_interval_ms=self._get_beat_interval_ms,
-            get_window_phases=self._get_window_phases,
-            get_perfect_half_width_phase=self._get_perfect_half_width_phase
+            get_early_window_ms=self._get_early_window_ms,
+            get_late_window_ms=self._get_late_window_ms,
+            get_perfect_window_ms=self._get_perfect_window_ms
         )
         self.components.append(self.tempo_bar)
 
@@ -196,24 +197,32 @@ class Game:
         """
         return self.beat_tracker.beat_interval_ms
 
-    def _get_window_phases(self) -> Tuple[float, float]:
+    def _get_early_window_ms(self) -> float:
         """
-        Return timing window bounds as phases (0.0-1.0).
+        Return the early timing window size in milliseconds.
 
-        :returns: Tuple of (window_start_phase, window_end_phase)
-        :rtype: Tuple[float, float]
-        """
-        # get_window_bounds already returns phases
-        return self.beat_tracker.get_window_bounds()
-
-    def _get_perfect_half_width_phase(self) -> float:
-        """
-        Return the perfect window half-width as a phase value.
-
-        :returns: Perfect zone half-width as phase
+        :returns: Early window size in milliseconds
         :rtype: float
         """
-        return self.beat_tracker.perfect_window_ms / self.beat_tracker.beat_interval_ms
+        return self.beat_tracker.early_window_ms
+
+    def _get_late_window_ms(self) -> float:
+        """
+        Return the late timing window size in milliseconds.
+
+        :returns: Late window size in milliseconds
+        :rtype: float
+        """
+        return self.beat_tracker.late_window_ms
+
+    def _get_perfect_window_ms(self) -> float:
+        """
+        Return the perfect timing window size in milliseconds.
+
+        :returns: Perfect window size in milliseconds
+        :rtype: float
+        """
+        return self.beat_tracker.perfect_window_ms
 
     def _on_beat_click(self) -> None:
         """
