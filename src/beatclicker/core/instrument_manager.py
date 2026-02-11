@@ -30,6 +30,7 @@ class InstrumentType(Enum):
 
     DRUM = auto()
     TRUMPET = auto()
+    VIOLIN = auto()
 
 
 class InstrumentConfig(NamedTuple):
@@ -60,6 +61,11 @@ INSTRUMENT_CONFIG: Dict[InstrumentType, InstrumentConfig] = {
         name="Trumpet",
         base_cost=200,
         income_per_beat=3
+    ),
+    InstrumentType.VIOLIN: InstrumentConfig(
+        name="Violin",
+        base_cost=2000,
+        income_per_beat=10
     ),
 }
 
