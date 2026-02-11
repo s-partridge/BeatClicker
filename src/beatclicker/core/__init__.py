@@ -11,12 +11,15 @@ Classes:
 - BeatTracker: Central timing authority managing beats and evaluation
 - ChainTracker: Tracks consecutive successful clicks
 - CurrencyManager: Manages note currency
+- InstrumentType: Enum of available instrument types
+- InstrumentManager: Tracks owned instruments and calculates idle income
 """
 
 from beatclicker.core.beat import Beat, BeatState
 from beatclicker.core.beat_tracker import BeatTracker, ClickResult
 from beatclicker.core.chain_tracker import ChainTracker
 from beatclicker.core.currency_manager import CurrencyManager
+from beatclicker.core.instrument_manager import InstrumentManager, InstrumentType
 
 __all__ = [
     "Beat",
@@ -25,4 +28,6 @@ __all__ = [
     "ClickResult",
     "ChainTracker",
     "CurrencyManager",
+    "InstrumentManager",
+    "InstrumentType",
 ]
