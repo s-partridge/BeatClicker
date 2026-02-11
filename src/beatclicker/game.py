@@ -14,7 +14,7 @@ import pygame
 
 from beatclicker.core import (
     Beat, BeatTracker, ChainTracker, CurrencyManager, ClickResult,
-    InstrumentManager, InstrumentType
+    InstrumentManager, InstrumentType, SaveManager
 )
 from beatclicker.ui.components import Component
 from beatclicker.ui.currency_display import CurrencyDisplay
@@ -40,6 +40,7 @@ COLOR_BACKGROUND = (26, 26, 46)  # #1a1a2e - dark navy
 # Game settings
 DEFAULT_BPM = 120.0
 BASE_NOTES_PER_CLICK = 1
+SAVE_FILE_PATH = "beatclicker_save.json"
 
 # Timing multipliers
 PERFECT_MULTIPLIER = 3.0
@@ -66,6 +67,8 @@ class Game:
     :vartype currency_manager: CurrencyManager
     :ivar instrument_manager: Tracks owned instruments and idle income
     :vartype instrument_manager: InstrumentManager
+    :ivar save_manager: Handles saving and loading game state
+    :vartype save_manager: SaveManager
 
     PyGame Objects
     ==============
@@ -103,6 +106,13 @@ class Game:
         self.chain_tracker = ChainTracker()
         self.currency_manager = CurrencyManager()
         self.instrument_manager = InstrumentManager()
+
+        # Initialize save manager and load existing save
+        self.save_manager = SaveManager(
+            self.currency_manager,
+            self.instrument_manager
+        )
+        self.save_manager.load(SAVE_FILE_PATH)
 
         # Register beat resolve listener
         self.beat_tracker.register_resolve_listener(self._on_beat_resolve)
@@ -299,13 +309,16 @@ class Game:
         Run the main game loop.
 
         Process events, update core and components, render the frame,
-        and control frame rate until the user exits.
+        and control frame rate until the user exits. Saves game on exit.
         """
         while self.running:
             dt = self.clock.tick(TARGET_FPS)
             self._handle_events()
             self._update(dt)
             self._render()
+
+        # Save game on exit
+        self.save_manager.save(SAVE_FILE_PATH)
 
     def _handle_events(self) -> None:
         """
