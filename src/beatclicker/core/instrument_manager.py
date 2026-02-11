@@ -3,7 +3,8 @@ Instrument management for BeatClicker.
 
 This module manages purchasable instruments that contribute to idle
 income generation. Each instrument has a base cost and provides
-a certain amount of income per beat.
+a certain amount of income per beat. Cost scales exponentially
+with the number owned.
 
 Classes:
 - InstrumentType: Enum of available instrument types
@@ -12,6 +13,11 @@ Classes:
 
 from enum import Enum, auto
 from typing import Dict, List, NamedTuple
+
+
+# Cost scaling: cost = base_cost * 2^(owned / COST_DOUBLING_INTERVAL)
+# With interval=3, cost doubles every 3 purchases (~10x per 10 purchases)
+COST_DOUBLING_INTERVAL = 3
 
 
 class InstrumentType(Enum):
@@ -95,13 +101,19 @@ class InstrumentManager:
         """
         Return the current cost to purchase an instrument.
 
+        Cost scales exponentially: base_cost * 2^(owned / COST_DOUBLING_INTERVAL).
+        This results in cost doubling every 3 purchases, or roughly 10x per
+        10 purchases.
+
         :param instrument_type: The type of instrument
         :type instrument_type: InstrumentType
         :returns: Cost in notes
         :rtype: int
         """
         config = INSTRUMENT_CONFIG[instrument_type]
-        return config.base_cost
+        owned = self.owned[instrument_type]
+        cost = config.base_cost * (2 ** (owned / COST_DOUBLING_INTERVAL))
+        return round(cost)
 
     def get_instrument_name(self, instrument_type: InstrumentType) -> str:
         """
