@@ -174,13 +174,15 @@ class Game:
         # Calibration panel in bottom-left (for testing)
         self.calibration_panel = CalibrationPanel(
             surface=self.screen,
-            position=(20, WINDOW_HEIGHT - 120),
+            position=(20, WINDOW_HEIGHT - 140),
             width=170,
-            height=105,
+            height=130,
             get_bpm=self.beat_tracker.get_bpm,
             set_bpm=self.beat_tracker.set_bpm,
             get_offset=self.beat_tracker.get_offset,
-            set_offset=self.beat_tracker.set_offset
+            set_offset=self.beat_tracker.set_offset,
+            get_scroll=self.tempo_bar.get_beats_visible,
+            set_scroll=self.tempo_bar.set_beats_visible
         )
         self.components.append(self.calibration_panel)
 

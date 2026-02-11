@@ -2,10 +2,10 @@
 Calibration panel component for BeatClicker.
 
 This module provides a debug/testing panel with controls for
-tempo and timing offset adjustment.
+tempo, timing offset, and scroll speed adjustment.
 
 Classes:
-- CalibrationPanel: Panel with tempo and offset controls
+- CalibrationPanel: Panel with tempo, offset, and scroll speed controls
 """
 
 from typing import Tuple, Callable
@@ -21,6 +21,7 @@ from beatclicker.ui.components import (
 # Adjustment increments
 BPM_INCREMENT = 10.0
 OFFSET_INCREMENT = 10.0
+SCROLL_INCREMENT = 0.5
 
 # BPM limits
 BPM_MIN = 60.0
@@ -30,13 +31,17 @@ BPM_MAX = 240.0
 OFFSET_MIN = -200.0
 OFFSET_MAX = 200.0
 
+# Scroll speed limits (beats visible)
+SCROLL_MIN = 1.0
+SCROLL_MAX = 5.0
+
 
 class CalibrationPanel(Component):
     """
-    Debug panel with tempo and offset controls.
+    Debug panel with tempo, offset, and scroll speed controls.
 
-    Provides +/- buttons for adjusting BPM and calibration offset,
-    with labels showing current values.
+    Provides +/- buttons for adjusting BPM, calibration offset,
+    and scroll speed, with labels showing current values.
 
     :ivar width: The panel width in pixels
     :vartype width: int
@@ -50,6 +55,10 @@ class CalibrationPanel(Component):
     :vartype get_offset: Callable[[], float]
     :ivar set_offset: Function to set offset in ms
     :vartype set_offset: Callable[[float], None]
+    :ivar get_scroll: Function returning current scroll speed
+    :vartype get_scroll: Callable[[], float]
+    :ivar set_scroll: Function to set scroll speed
+    :vartype set_scroll: Callable[[float], None]
     """
 
     def __init__(self, surface: pygame.Surface, position: Tuple[int, int],
@@ -57,7 +66,9 @@ class CalibrationPanel(Component):
                  get_bpm: Callable[[], float],
                  set_bpm: Callable[[float], None],
                  get_offset: Callable[[], float],
-                 set_offset: Callable[[float], None]) -> None:
+                 set_offset: Callable[[float], None],
+                 get_scroll: Callable[[], float],
+                 set_scroll: Callable[[float], None]) -> None:
         """
         Initialize the calibration panel.
 
@@ -77,6 +88,10 @@ class CalibrationPanel(Component):
         :type get_offset: Callable[[], float]
         :param set_offset: Function to set offset in ms
         :type set_offset: Callable[[float], None]
+        :param get_scroll: Function returning scroll speed (beats visible)
+        :type get_scroll: Callable[[], float]
+        :param set_scroll: Function to set scroll speed
+        :type set_scroll: Callable[[float], None]
         """
         super().__init__(surface, position)
         self.width = width
@@ -85,6 +100,8 @@ class CalibrationPanel(Component):
         self.set_bpm = set_bpm
         self.get_offset = get_offset
         self.set_offset = set_offset
+        self.get_scroll = get_scroll
+        self.set_scroll = set_scroll
 
         self._set_up_components()
 
@@ -111,7 +128,7 @@ class CalibrationPanel(Component):
         self.header_label = Label(
             surface=self.surface,
             position=(x + 10, y + 8),
-            text="Calibration",
+            text="Settings",
             font_size=20,
             color=COLOR_TEXT
         )
@@ -147,7 +164,7 @@ class CalibrationPanel(Component):
         )
 
         # Offset controls
-        offset_row_y = y + 70
+        offset_row_y = y + 65
         self.offset_label = Label(
             surface=self.surface,
             position=(x + 10, offset_row_y + 3),
@@ -176,12 +193,44 @@ class CalibrationPanel(Component):
             font_size=18
         )
 
+        # Scroll speed controls
+        scroll_row_y = y + 95
+        self.scroll_label = Label(
+            surface=self.surface,
+            position=(x + 10, scroll_row_y + 3),
+            text="Speed:",
+            font_size=18,
+            color=COLOR_TEXT
+        )
+
+        self.scroll_minus_button = Button(
+            surface=self.surface,
+            position=(x + 55, scroll_row_y),
+            width=button_width,
+            height=button_height,
+            text="-",
+            on_click=self._decrease_scroll,
+            font_size=18
+        )
+
+        self.scroll_plus_button = Button(
+            surface=self.surface,
+            position=(x + 130, scroll_row_y),
+            width=button_width,
+            height=button_height,
+            text="+",
+            on_click=self._increase_scroll,
+            font_size=18
+        )
+
         # Collect interactive components for event routing
         self.buttons = [
             self.bpm_minus_button,
             self.bpm_plus_button,
             self.offset_minus_button,
-            self.offset_plus_button
+            self.offset_plus_button,
+            self.scroll_minus_button,
+            self.scroll_plus_button
         ]
 
     def _increase_bpm(self) -> None:
@@ -212,6 +261,20 @@ class CalibrationPanel(Component):
         new_offset = max(self.get_offset() - OFFSET_INCREMENT, OFFSET_MIN)
         self.set_offset(new_offset)
 
+    def _increase_scroll(self) -> None:
+        """
+        Increase scroll speed (more beats visible, slower movement).
+        """
+        new_scroll = min(self.get_scroll() + SCROLL_INCREMENT, SCROLL_MAX)
+        self.set_scroll(new_scroll)
+
+    def _decrease_scroll(self) -> None:
+        """
+        Decrease scroll speed (fewer beats visible, faster movement).
+        """
+        new_scroll = max(self.get_scroll() - SCROLL_INCREMENT, SCROLL_MIN)
+        self.set_scroll(new_scroll)
+
     def handle_event(self, event: pygame.event.Event) -> None:
         """
         Process a PyGame event, routing to buttons.
@@ -241,27 +304,28 @@ class CalibrationPanel(Component):
         # Draw header
         self.header_label.draw()
 
+        font = pygame.font.Font(None, 18)
+
         # Draw BPM row
         self.bpm_label.draw()
         self.bpm_minus_button.draw()
         self.bpm_plus_button.draw()
-
-        # Draw BPM value between buttons
         bpm_value = f"{int(self.get_bpm())}"
-        font = pygame.font.Font(None, 18)
         value_surface = font.render(bpm_value, True, COLOR_TEXT)
-        value_x = self.position[0] + 90
-        value_y = self.position[1] + 38
-        self.surface.blit(value_surface, (value_x, value_y))
+        self.surface.blit(value_surface, (self.position[0] + 93, self.position[1] + 38))
 
         # Draw offset row
         self.offset_label.draw()
         self.offset_minus_button.draw()
         self.offset_plus_button.draw()
-
-        # Draw offset value between buttons
         offset_value = f"{int(self.get_offset())}ms"
         value_surface = font.render(offset_value, True, COLOR_TEXT)
-        value_x = self.position[0] + 90
-        value_y = self.position[1] + 73
-        self.surface.blit(value_surface, (value_x, value_y))
+        self.surface.blit(value_surface, (self.position[0] + 88, self.position[1] + 68))
+
+        # Draw scroll speed row
+        self.scroll_label.draw()
+        self.scroll_minus_button.draw()
+        self.scroll_plus_button.draw()
+        scroll_value = f"{self.get_scroll():.1f}"
+        value_surface = font.render(scroll_value, True, COLOR_TEXT)
+        self.surface.blit(value_surface, (self.position[0] + 93, self.position[1] + 98))
