@@ -35,12 +35,15 @@ class ClickResult(Enum):
 
 # Default timing window sizes (milliseconds from beat center)
 PERFECT_WINDOW_MS = 50
-LATE_WINDOW_MS = 50    # Window after center where clicks are valid
+EARLY_WINDOW_MS = 150  # Window before center where clicks are valid (GOOD)
+LATE_WINDOW_MS = 50    # Window after center where clicks are valid (GOOD)
 
-# Early window scales with tempo (fraction of beat interval)
-EARLY_WINDOW_FRACTION = 0.5  # 50% of beat interval before center is active
-EARLY_WINDOW_MIN_MS = 100    # Minimum early window for fast tempos
-EARLY_WINDOW_MAX_MS = 400    # Maximum early window for slow tempos
+# Safe zone scales with tempo (fraction of beat interval)
+# Beyond the safe zone, clicks are IGNORED. Inside safe zone but outside
+# timing window, clicks are EARLY misses.
+SAFE_ZONE_FRACTION = 0.7   # 70% of beat interval
+SAFE_ZONE_MIN_MS = 200     # Minimum safe zone for fast tempos
+SAFE_ZONE_MAX_MS = 600     # Maximum safe zone for slow tempos
 
 # How many milliseconds ahead to spawn beats
 SPAWN_LOOKAHEAD_MS = 2000.0
@@ -70,6 +73,7 @@ class BeatTracker:
 
     def __init__(self, bpm: float = 120.0,
                  perfect_window_ms: int = PERFECT_WINDOW_MS,
+                 early_window_ms: int = EARLY_WINDOW_MS,
                  late_window_ms: int = LATE_WINDOW_MS,
                  offset_ms: float = 0.0) -> None:
         """
@@ -79,6 +83,8 @@ class BeatTracker:
         :type bpm: float
         :param perfect_window_ms: Perfect timing window in ms. Defaults to 50.
         :type perfect_window_ms: int
+        :param early_window_ms: Window before center in ms. Defaults to 150.
+        :type early_window_ms: int
         :param late_window_ms: Window after center in ms. Defaults to 50.
         :type late_window_ms: int
         :param offset_ms: Calibration offset in ms. Defaults to 0.
@@ -88,10 +94,14 @@ class BeatTracker:
         self.beat_interval_ms = 60000.0 / bpm
         self.offset_ms = offset_ms
 
-        # Timing windows (early window calculated from tempo)
+        # Timing windows (where clicks are GOOD/PERFECT)
         self.perfect_window_ms = perfect_window_ms
+        self.early_window_ms = early_window_ms
         self.late_window_ms = late_window_ms
-        self.early_window_ms = self._calculate_early_window()
+
+        # Safe zone (beyond this, clicks are IGNORED; inside but outside
+        # timing window, clicks are EARLY misses)
+        self.safe_zone_ms = self._calculate_safe_zone()
 
         # Beat management
         self.beats: List[Beat] = []
@@ -104,18 +114,19 @@ class BeatTracker:
         # Spawn initial beats
         self._spawn_initial_beats()
 
-    def _calculate_early_window(self) -> float:
+    def _calculate_safe_zone(self) -> float:
         """
-        Calculate the early timing window based on current tempo.
+        Calculate the safe zone size based on current tempo.
 
-        The early window scales with beat interval, bounded by min/max values.
-        Faster tempos get shorter windows, slower tempos get longer windows.
+        The safe zone scales with beat interval, bounded by min/max values.
+        Beyond the safe zone, clicks are IGNORED. Inside the safe zone but
+        outside the timing window, clicks are EARLY misses.
 
-        :returns: Early window size in milliseconds
+        :returns: Safe zone size in milliseconds
         :rtype: float
         """
-        scaled = self.beat_interval_ms * EARLY_WINDOW_FRACTION
-        return max(EARLY_WINDOW_MIN_MS, min(EARLY_WINDOW_MAX_MS, scaled))
+        scaled = self.beat_interval_ms * SAFE_ZONE_FRACTION
+        return max(SAFE_ZONE_MIN_MS, min(SAFE_ZONE_MAX_MS, scaled))
 
     def _spawn_initial_beats(self) -> None:
         """
@@ -149,7 +160,7 @@ class BeatTracker:
         """
         self.bpm = bpm
         self.beat_interval_ms = 60000.0 / bpm
-        self.early_window_ms = self._calculate_early_window()
+        self.safe_zone_ms = self._calculate_safe_zone()
 
     def get_bpm(self) -> float:
         """
@@ -246,8 +257,8 @@ class BeatTracker:
                 # Beat passed without click - resolve as idle
                 beat.mark_passed()
                 self._fire_resolve_event(beat)
-            # Check if beat entered the active window
-            elif adjusted_time <= self.early_window_ms:
+            # Check if beat entered the active zone (where clicks are evaluated)
+            elif adjusted_time <= self.safe_zone_ms:
                 beat.state = BeatState.ACTIVE
 
     def _spawn_beats_if_needed(self, dt_ms: int) -> None:
