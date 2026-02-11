@@ -2,16 +2,17 @@
 Main game class and loop for BeatClicker.
 
 This module contains the Game class which manages the PyGame window,
-event handling, and rendering of all UI components.
+event handling, core game logic, and rendering of all UI components.
 
 Classes:
 - Game: Main game controller and loop manager
 """
 
-from typing import List, Any
+from typing import List
 
 import pygame
 
+from beatclicker.core import BeatTracker, ChainTracker, CurrencyManager, ClickResult
 from beatclicker.ui.components import Component
 from beatclicker.ui.currency_display import CurrencyDisplay
 from beatclicker.ui.beat_icon import BeatIcon
@@ -31,14 +32,35 @@ TARGET_FPS = 60
 # Color palette
 COLOR_BACKGROUND = (26, 26, 46)  # #1a1a2e - dark navy
 
+# Game settings
+DEFAULT_BPM = 120.0
+BASE_NOTES_PER_CLICK = 1
+
+# Timing multipliers
+PERFECT_MULTIPLIER = 3.0
+GOOD_MULTIPLIER = 2.0
+
 
 class Game:
     """
-    Main game controller managing the window, event loop, and UI components.
+    Main game controller managing the window, core logic, and UI components.
 
-    The Game class owns the PyGame display surface and clock, manages all
-    UI components, and runs the main game loop following the standard pattern:
-    handle events, update state, render, tick.
+    The Game class owns the PyGame display surface, core game objects
+    (BeatTracker, ChainTracker, CurrencyManager), and all UI components.
+    It runs the main game loop: handle events, update state, render, tick.
+
+    Core Objects
+    ============
+
+    :ivar beat_tracker: Central timing authority
+    :vartype beat_tracker: BeatTracker
+    :ivar chain_tracker: Tracks consecutive successful clicks
+    :vartype chain_tracker: ChainTracker
+    :ivar currency_manager: Manages note currency
+    :vartype currency_manager: CurrencyManager
+
+    PyGame Objects
+    ==============
 
     :ivar screen: The main PyGame display surface
     :vartype screen: pygame.Surface
@@ -46,15 +68,19 @@ class Game:
     :vartype clock: pygame.Clock
     :ivar running: Whether the game loop should continue
     :vartype running: bool
-    :ivar notes: Current currency count
-    :vartype notes: int
+
+    UI Components
+    =============
+
     :ivar components: List of all UI components
     :vartype components: List[Component]
+    :ivar beat_icon: The central clickable beat indicator
+    :vartype beat_icon: BeatIcon
     """
 
     def __init__(self) -> None:
         """
-        Initialize the game window and all UI components.
+        Initialize the game window, core objects, and UI components.
         """
         self.screen: pygame.Surface = pygame.display.set_mode(
             (WINDOW_WIDTH, WINDOW_HEIGHT)
@@ -63,8 +89,13 @@ class Game:
 
         self.clock: pygame.time.Clock = pygame.time.Clock()
         self.running: bool = True
-        self.notes: int = 0
 
+        # Initialize core objects
+        self.beat_tracker = BeatTracker(bpm=DEFAULT_BPM)
+        self.chain_tracker = ChainTracker()
+        self.currency_manager = CurrencyManager()
+
+        # Initialize UI
         self.components: List[Component] = []
         self._set_up_components()
 
@@ -76,7 +107,7 @@ class Game:
         self.currency_display = CurrencyDisplay(
             surface=self.screen,
             position=(20, 20),
-            get_notes=self._get_notes
+            get_notes=self.currency_manager.get_notes
         )
         self.components.append(self.currency_display)
 
@@ -98,7 +129,8 @@ class Game:
             surface=self.screen,
             position=(tempo_bar_x, tempo_bar_y),
             width=tempo_bar_width,
-            height=20
+            height=20,
+            get_beat_phase=self.beat_tracker.get_beat_phase
         )
         self.components.append(self.tempo_bar)
 
@@ -122,27 +154,31 @@ class Game:
         )
         self.components.append(self.menu_tab)
 
-    def _get_notes(self) -> int:
-        """
-        Return the current note count.
-
-        :returns: Current currency count
-        :rtype: int
-        """
-        return self.notes
-
     def _on_beat_click(self) -> None:
         """
-        Handle a successful beat click by incrementing notes.
+        Handle a click on the beat icon.
+
+        Evaluate timing through BeatTracker, update chain, and award notes
+        based on the result.
         """
-        self.notes += 1
+        result = self.beat_tracker.evaluate_click()
+        self.chain_tracker.on_click_result(result)
+
+        # Calculate notes earned based on result
+        if result == ClickResult.PERFECT:
+            multiplier = PERFECT_MULTIPLIER * self.chain_tracker.get_multiplier()
+            self.currency_manager.add_notes(BASE_NOTES_PER_CLICK, multiplier)
+        elif result == ClickResult.GOOD:
+            multiplier = GOOD_MULTIPLIER * self.chain_tracker.get_multiplier()
+            self.currency_manager.add_notes(BASE_NOTES_PER_CLICK, multiplier)
+        # EARLY, LATE, BLOCKED earn nothing
 
     def run(self) -> None:
         """
         Run the main game loop.
 
-        Process events, update components, render the frame, and control
-        frame rate until the user exits.
+        Process events, update core and components, render the frame,
+        and control frame rate until the user exits.
         """
         while self.running:
             dt = self.clock.tick(TARGET_FPS)
@@ -167,11 +203,15 @@ class Game:
 
     def _update(self, dt: int) -> None:
         """
-        Update all component states.
+        Update core objects and all component states.
 
         :param dt: Delta time in milliseconds since last frame
         :type dt: int
         """
+        # Update core timing
+        self.beat_tracker.update(dt)
+
+        # Update UI components
         for component in self.components:
             component.update(dt)
 

@@ -8,7 +8,7 @@ Classes:
 - TempoBar: Animated horizontal tempo progress bar
 """
 
-from typing import Tuple
+from typing import Tuple, Callable
 
 import pygame
 
@@ -17,11 +17,8 @@ from beatclicker.ui.components import (
 )
 
 
-# Default tempo: 120 BPM = 500ms per beat
-DEFAULT_BEAT_DURATION_MS = 500
-
 # Hit zone as fraction of bar width (centered)
-HIT_ZONE_WIDTH_FRACTION = 0.15
+HIT_ZONE_WIDTH_FRACTION = 0.20
 
 
 class TempoBar(Component):
@@ -29,17 +26,15 @@ class TempoBar(Component):
     Animated horizontal bar showing beat progress.
 
     Displays a track with a marker that sweeps left to right
-    in time with the beat. Includes a hit zone indicator in
-    the center where players should click.
+    in time with the beat. Reads beat phase from a provided
+    getter function (typically from BeatTracker).
 
     :ivar width: The bar width in pixels
     :vartype width: int
     :ivar height: The bar height in pixels
     :vartype height: int
-    :ivar beat_duration_ms: Duration of one beat in milliseconds
-    :vartype beat_duration_ms: int
-    :ivar beat_progress: Current progress through the beat (0.0 to 1.0)
-    :vartype beat_progress: float
+    :ivar get_beat_phase: Function returning current beat phase (0.0 to 1.0)
+    :vartype get_beat_phase: Callable[[], float]
     :ivar track_color: The track background color
     :vartype track_color: Tuple[int, int, int]
     :ivar marker_color: The marker color
@@ -50,7 +45,7 @@ class TempoBar(Component):
 
     def __init__(self, surface: pygame.Surface, position: Tuple[int, int],
                  width: int, height: int,
-                 beat_duration_ms: int = DEFAULT_BEAT_DURATION_MS,
+                 get_beat_phase: Callable[[], float],
                  track_color: Tuple[int, int, int] = COLOR_ACCENT_SECONDARY,
                  marker_color: Tuple[int, int, int] = COLOR_ACCENT_PRIMARY
                  ) -> None:
@@ -65,8 +60,8 @@ class TempoBar(Component):
         :type width: int
         :param height: The bar height in pixels
         :type height: int
-        :param beat_duration_ms: Duration of one beat in ms. Defaults to 500.
-        :type beat_duration_ms: int
+        :param get_beat_phase: Function returning beat phase (0.0 to 1.0)
+        :type get_beat_phase: Callable[[], float]
         :param track_color: The track background color.
         :type track_color: Tuple[int, int, int]
         :param marker_color: The marker color.
@@ -75,8 +70,7 @@ class TempoBar(Component):
         super().__init__(surface, position)
         self.width = width
         self.height = height
-        self.beat_duration_ms = beat_duration_ms
-        self.beat_progress = 0.0
+        self.get_beat_phase = get_beat_phase
         self.track_color = track_color
         self.marker_color = marker_color
         # Hit zone is a semi-transparent version of marker color
@@ -95,23 +89,20 @@ class TempoBar(Component):
 
     def update(self, dt: int) -> None:
         """
-        Update the beat progress based on elapsed time.
+        Update the tempo bar. Timing is managed externally by BeatTracker.
 
         :param dt: Delta time in milliseconds since last frame
         :type dt: int
         """
-        # Advance progress
-        self.beat_progress += dt / self.beat_duration_ms
-
-        # Wrap around when beat completes
-        if self.beat_progress >= 1.0:
-            self.beat_progress -= 1.0
+        # Timing is now managed by BeatTracker; nothing to update here
+        pass
 
     def draw(self) -> None:
         """
         Render the tempo bar to its surface.
         """
         x, y = self.position
+        beat_progress = self.get_beat_phase()
 
         # Draw track background
         track_rect = pygame.Rect(x, y, self.width, self.height)
@@ -131,7 +122,7 @@ class TempoBar(Component):
 
         # Draw marker
         marker_width = 8
-        marker_x = x + int(self.beat_progress * (self.width - marker_width))
+        marker_x = x + int(beat_progress * (self.width - marker_width))
         marker_rect = pygame.Rect(marker_x, y - 2, marker_width, self.height + 4)
         pygame.draw.rect(self.surface, self.marker_color, marker_rect)
 
