@@ -12,7 +12,7 @@ from typing import List, Tuple
 
 import pygame
 
-from beatclicker.core import BeatTracker, ChainTracker, CurrencyManager, ClickResult
+from beatclicker.core import Beat, BeatTracker, ChainTracker, CurrencyManager, ClickResult
 from beatclicker.ui.components import Component
 from beatclicker.ui.currency_display import CurrencyDisplay
 from beatclicker.ui.beat_icon import BeatIcon
@@ -145,7 +145,8 @@ class Game:
             position=(tempo_bar_x, tempo_bar_y),
             width=tempo_bar_width,
             height=20,
-            get_beat_phase=self.beat_tracker.get_beat_phase,
+            get_beats=self.beat_tracker.get_beats,
+            get_beat_interval_ms=self._get_beat_interval_ms,
             get_window_phases=self._get_window_phases,
             get_perfect_half_width_phase=self._get_perfect_half_width_phase
         )
@@ -186,6 +187,15 @@ class Game:
         )
         self.components.append(self.calibration_panel)
 
+    def _get_beat_interval_ms(self) -> float:
+        """
+        Return the beat interval in milliseconds.
+
+        :returns: Beat interval in milliseconds
+        :rtype: float
+        """
+        return self.beat_tracker.beat_interval_ms
+
     def _get_window_phases(self) -> Tuple[float, float]:
         """
         Return timing window bounds as phases (0.0-1.0).
@@ -193,9 +203,8 @@ class Game:
         :returns: Tuple of (window_start_phase, window_end_phase)
         :rtype: Tuple[float, float]
         """
-        start_ms, end_ms = self.beat_tracker.get_window_bounds()
-        duration = self.beat_tracker.beat_duration_ms
-        return (start_ms / duration, end_ms / duration)
+        # get_window_bounds already returns phases
+        return self.beat_tracker.get_window_bounds()
 
     def _get_perfect_half_width_phase(self) -> float:
         """
@@ -204,7 +213,7 @@ class Game:
         :returns: Perfect zone half-width as phase
         :rtype: float
         """
-        return self.beat_tracker.perfect_window_ms / self.beat_tracker.beat_duration_ms
+        return self.beat_tracker.perfect_window_ms / self.beat_tracker.beat_interval_ms
 
     def _on_beat_click(self) -> None:
         """
@@ -225,7 +234,7 @@ class Game:
             self.currency_manager.add_notes(BASE_NOTES_PER_CLICK, multiplier)
         # EARLY, LATE, BLOCKED earn nothing
 
-    def _on_beat_resolve(self, beat_count: int,
+    def _on_beat_resolve(self, beat: Beat,
                          had_successful_click: bool,
                          had_wrong_click: bool) -> None:
         """
@@ -234,8 +243,8 @@ class Game:
         Award idle notes if the player didn't click wrong.
         Update chain tracker based on click outcome.
 
-        :param beat_count: The current beat count
-        :type beat_count: int
+        :param beat: The resolved beat object
+        :type beat: Beat
         :param had_successful_click: Whether a successful click occurred
         :type had_successful_click: bool
         :param had_wrong_click: Whether a wrong click occurred

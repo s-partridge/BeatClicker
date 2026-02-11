@@ -8,10 +8,11 @@ Classes:
 - TempoBar: Scrolling beat timeline with timing windows
 """
 
-from typing import Tuple, Callable
+from typing import List, Tuple, Callable
 
 import pygame
 
+from beatclicker.core import Beat
 from beatclicker.ui.components import (
     Component, COLOR_ACCENT_PRIMARY, COLOR_ACCENT_SECONDARY, COLOR_TEXT
 )
@@ -41,8 +42,10 @@ class TempoBar(Component):
     :vartype width: int
     :ivar height: The bar height in pixels
     :vartype height: int
-    :ivar get_beat_phase: Function returning current beat phase (0.0 to 1.0)
-    :vartype get_beat_phase: Callable[[], float]
+    :ivar get_beats: Function returning list of active Beat objects
+    :vartype get_beats: Callable[[], List[Beat]]
+    :ivar get_beat_interval_ms: Function returning beat interval in milliseconds
+    :vartype get_beat_interval_ms: Callable[[], float]
     :ivar get_window_phases: Function returning (early_phase, late_phase)
     :vartype get_window_phases: Callable[[], Tuple[float, float]]
     :ivar get_perfect_half_width_phase: Function returning perfect zone half-width
@@ -57,7 +60,8 @@ class TempoBar(Component):
 
     def __init__(self, surface: pygame.Surface, position: Tuple[int, int],
                  width: int, height: int,
-                 get_beat_phase: Callable[[], float],
+                 get_beats: Callable[[], List[Beat]],
+                 get_beat_interval_ms: Callable[[], float],
                  get_window_phases: Callable[[], Tuple[float, float]],
                  get_perfect_half_width_phase: Callable[[], float],
                  beats_visible: float = DEFAULT_BEATS_VISIBLE,
@@ -75,8 +79,10 @@ class TempoBar(Component):
         :type width: int
         :param height: The bar height in pixels
         :type height: int
-        :param get_beat_phase: Function returning beat phase (0.0 to 1.0)
-        :type get_beat_phase: Callable[[], float]
+        :param get_beats: Function returning list of active Beat objects
+        :type get_beats: Callable[[], List[Beat]]
+        :param get_beat_interval_ms: Function returning beat interval in ms
+        :type get_beat_interval_ms: Callable[[], float]
         :param get_window_phases: Function returning window bounds as phases
         :type get_window_phases: Callable[[], Tuple[float, float]]
         :param get_perfect_half_width_phase: Function returning perfect zone half-width
@@ -91,7 +97,8 @@ class TempoBar(Component):
         super().__init__(surface, position)
         self.width = width
         self.height = height
-        self.get_beat_phase = get_beat_phase
+        self.get_beats = get_beats
+        self.get_beat_interval_ms = get_beat_interval_ms
         self.get_window_phases = get_window_phases
         self.get_perfect_half_width_phase = get_perfect_half_width_phase
         self.beats_visible = beats_visible
@@ -142,7 +149,8 @@ class TempoBar(Component):
         Render the tempo bar to its surface.
         """
         x, y = self.position
-        beat_phase = self.get_beat_phase()
+        beats = self.get_beats()
+        beat_interval_ms = self.get_beat_interval_ms()
         window_start, window_end = self.get_window_phases()
         perfect_half = self.get_perfect_half_width_phase()
 
@@ -154,11 +162,10 @@ class TempoBar(Component):
         target_x = x + int(TARGET_POSITION * self.width)
 
         # Draw timing zones around the target
-        # Convert phase-based windows to pixel positions relative to target
         self._draw_timing_zones(x, y, target_x, window_start, window_end, perfect_half)
 
-        # Draw beat markers (multiple beats visible)
-        self._draw_beat_markers(x, y, target_x, beat_phase)
+        # Draw beat markers from actual Beat objects
+        self._draw_beat_markers(x, y, target_x, beats, beat_interval_ms)
 
         # Draw target line
         pygame.draw.line(
@@ -249,12 +256,12 @@ class TempoBar(Component):
         self.surface.blit(zone_surface, (left_x, bar_y))
 
     def _draw_beat_markers(self, bar_x: int, bar_y: int, target_x: int,
-                           beat_phase: float) -> None:
+                           beats: List[Beat], beat_interval_ms: float) -> None:
         """
         Draw markers for visible beats on the timeline.
 
-        Beats travel right to left. The current beat's position is
-        determined by beat_phase (0.0 = just started, 0.5 = at target).
+        Each beat is drawn at its actual position based on time_until_center_ms.
+        Beats travel right to left toward the target.
 
         :param bar_x: Bar x position
         :type bar_x: int
@@ -262,24 +269,23 @@ class TempoBar(Component):
         :type bar_y: int
         :param target_x: Target x position in pixels
         :type target_x: int
-        :param beat_phase: Current beat phase (0.0 to 1.0)
-        :type beat_phase: float
+        :param beats: List of active Beat objects
+        :type beats: List[Beat]
+        :param beat_interval_ms: Time between beats in milliseconds
+        :type beat_interval_ms: float
         """
-        pixels_per_beat = self.width / self.beats_visible
         bar_right = bar_x + self.width
-
-        # Calculate position of the current beat (phase 0.5 = at target)
-        # Phase 0.0 = one half-beat to the right of target
-        # Phase 1.0 = one half-beat to the left of target
-        current_beat_offset = (0.5 - beat_phase) * pixels_per_beat
-        current_beat_x = target_x + current_beat_offset
-
-        # Draw beat markers for visible range
-        # Start from several beats in the future and go back
         marker_width = 4
 
-        for beat_offset in range(-2, int(self.beats_visible) + 2):
-            marker_x = current_beat_x + (beat_offset * pixels_per_beat)
+        # Calculate pixels per millisecond based on beats_visible
+        # beats_visible beats should span the full width
+        ms_visible = self.beats_visible * beat_interval_ms
+        pixels_per_ms = self.width / ms_visible
+
+        for beat in beats:
+            # Calculate x position: target is at time 0, positive time is to the right
+            offset_px = beat.time_until_center_ms * pixels_per_ms
+            marker_x = target_x + offset_px
 
             # Skip if outside visible area
             if marker_x < bar_x - marker_width or marker_x > bar_right + marker_width:
