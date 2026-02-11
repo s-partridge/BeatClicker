@@ -49,6 +49,8 @@ class BeatTracker:
     :vartype beat_duration_ms: float
     :ivar elapsed_ms: Elapsed time within the current beat
     :vartype elapsed_ms: float
+    :ivar offset_ms: Calibration offset applied to click evaluation
+    :vartype offset_ms: float
     :ivar beat_count: Total number of completed beats
     :vartype beat_count: int
     :ivar clicked_this_beat: Whether a click has been registered this beat
@@ -61,7 +63,8 @@ class BeatTracker:
 
     def __init__(self, bpm: float = 120.0,
                  perfect_window_ms: int = PERFECT_WINDOW_MS,
-                 good_window_ms: int = GOOD_WINDOW_MS) -> None:
+                 good_window_ms: int = GOOD_WINDOW_MS,
+                 offset_ms: float = 0.0) -> None:
         """
         Initialize the beat tracker.
 
@@ -71,10 +74,14 @@ class BeatTracker:
         :type perfect_window_ms: int
         :param good_window_ms: Good timing window in ms. Defaults to 100.
         :type good_window_ms: int
+        :param offset_ms: Calibration offset in ms. Positive values shift the
+            timing window later (use if clicks register early). Defaults to 0.
+        :type offset_ms: float
         """
         self.bpm = bpm
         self.beat_duration_ms = 60000.0 / bpm
         self.elapsed_ms = 0.0
+        self.offset_ms = offset_ms
         self.beat_count = 0
         self.clicked_this_beat = False
         self.blocked_this_beat = False
@@ -91,6 +98,37 @@ class BeatTracker:
         """
         self.bpm = bpm
         self.beat_duration_ms = 60000.0 / bpm
+
+    def get_bpm(self) -> float:
+        """
+        Return the current tempo.
+
+        :returns: Beats per minute
+        :rtype: float
+        """
+        return self.bpm
+
+    def set_offset(self, offset_ms: float) -> None:
+        """
+        Set the calibration offset.
+
+        Positive offset shifts the timing window later in the beat,
+        compensating for clicks that register early. Negative offset
+        shifts the window earlier.
+
+        :param offset_ms: Calibration offset in milliseconds
+        :type offset_ms: float
+        """
+        self.offset_ms = offset_ms
+
+    def get_offset(self) -> float:
+        """
+        Return the current calibration offset.
+
+        :returns: Calibration offset in milliseconds
+        :rtype: float
+        """
+        return self.offset_ms
 
     def get_beat_phase(self) -> float:
         """
@@ -134,9 +172,9 @@ class BeatTracker:
         """
         Evaluate a click at the current time.
 
-        Determine how close the click is to the beat center and return
-        the appropriate result. Early clicks block further clicks for
-        the remainder of the beat.
+        Determine how close the click is to the beat center (adjusted by
+        calibration offset) and return the appropriate result. Early clicks
+        block further clicks for the remainder of the beat.
 
         :returns: The click timing result
         :rtype: ClickResult
@@ -145,8 +183,8 @@ class BeatTracker:
         if self.blocked_this_beat:
             return ClickResult.BLOCKED
 
-        # Calculate distance from beat center
-        beat_center_ms = self.beat_duration_ms / 2.0
+        # Calculate adjusted beat center (offset shifts the target)
+        beat_center_ms = (self.beat_duration_ms / 2.0) + self.offset_ms
         distance_from_center = abs(self.elapsed_ms - beat_center_ms)
 
         # Determine timing window boundaries
@@ -179,6 +217,6 @@ class BeatTracker:
         :returns: True if within the good timing window
         :rtype: bool
         """
-        beat_center_ms = self.beat_duration_ms / 2.0
+        beat_center_ms = (self.beat_duration_ms / 2.0) + self.offset_ms
         distance_from_center = abs(self.elapsed_ms - beat_center_ms)
         return distance_from_center <= self.good_window_ms

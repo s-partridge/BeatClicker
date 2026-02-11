@@ -19,6 +19,7 @@ from beatclicker.ui.beat_icon import BeatIcon
 from beatclicker.ui.tempo_bar import TempoBar
 from beatclicker.ui.store_panel import StorePanel
 from beatclicker.ui.menu_tab import MenuTab
+from beatclicker.ui.calibration_panel import CalibrationPanel
 
 
 # Window dimensions
@@ -153,6 +154,19 @@ class Game:
             position=(WINDOW_WIDTH - 60, 20)
         )
         self.components.append(self.menu_tab)
+
+        # Calibration panel in bottom-left (for testing)
+        self.calibration_panel = CalibrationPanel(
+            surface=self.screen,
+            position=(20, WINDOW_HEIGHT - 120),
+            width=170,
+            height=105,
+            get_bpm=self.beat_tracker.get_bpm,
+            set_bpm=self.beat_tracker.set_bpm,
+            get_offset=self.beat_tracker.get_offset,
+            set_offset=self.beat_tracker.set_offset
+        )
+        self.components.append(self.calibration_panel)
 
     def _on_beat_click(self) -> None:
         """

@@ -13,6 +13,7 @@ Classes:
 - TempoBar: Animated tempo progress bar
 - StorePanel: Right-side store interface
 - MenuTab: Top-right menu button
+- CalibrationPanel: Debug panel for tempo and offset controls
 """
 
 from beatclicker.ui.components import Label, Panel, Button
@@ -21,6 +22,7 @@ from beatclicker.ui.beat_icon import BeatIcon
 from beatclicker.ui.tempo_bar import TempoBar
 from beatclicker.ui.store_panel import StorePanel
 from beatclicker.ui.menu_tab import MenuTab
+from beatclicker.ui.calibration_panel import CalibrationPanel
 
 __all__ = [
     "Label",
@@ -31,4 +33,5 @@ __all__ = [
     "TempoBar",
     "StorePanel",
     "MenuTab",
+    "CalibrationPanel",
 ]
