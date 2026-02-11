@@ -16,12 +16,12 @@ class BeatState(Enum):
     """
     Lifecycle state of a beat.
 
-    :cvar SAFE: Beat is approaching but too far for clicks to register
-    :cvar ACTIVE: Beat is in the timing window, clicks are evaluated
+    :cvar APPROACHING: Beat is far away, clicks are ignored (safe to click)
+    :cvar ACTIVE: Beat is in evaluation zone, clicks have consequences
     :cvar RESOLVED: Beat has been clicked or passed, awaiting removal
     """
 
-    SAFE = auto()
+    APPROACHING = auto()
     ACTIVE = auto()
     RESOLVED = auto()
 
@@ -56,7 +56,7 @@ class Beat:
         """
         self.beat_id = beat_id
         self.time_until_center_ms = time_until_center_ms
-        self.state = BeatState.SAFE
+        self.state = BeatState.APPROACHING
         self.was_clicked = False
         self.click_was_successful = False
 

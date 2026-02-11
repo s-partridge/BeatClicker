@@ -23,7 +23,7 @@ class ClickResult(Enum):
     :cvar GOOD: Click within the timing window but outside perfect
     :cvar EARLY: Click before the timing window (wrong click)
     :cvar LATE: Click after the timing window (wrong click)
-    :cvar IGNORED: Click in safe zone, no beat affected
+    :cvar IGNORED: Click while beat is approaching, no effect
     """
 
     PERFECT = auto()
@@ -38,12 +38,13 @@ PERFECT_WINDOW_MS = 50
 EARLY_WINDOW_MS = 150  # Window before center where clicks are valid (GOOD)
 LATE_WINDOW_MS = 50    # Window after center where clicks are valid (GOOD)
 
-# Safe zone scales with tempo (fraction of beat interval)
-# Beyond the safe zone, clicks are IGNORED. Inside safe zone but outside
+# Active zone scales with tempo (fraction of beat interval)
+# When a beat enters the active zone, clicks are evaluated. Outside the
+# active zone, clicks are ignored (safe). Inside active zone but outside
 # timing window, clicks are EARLY misses.
-SAFE_ZONE_FRACTION = 0.7   # 70% of beat interval
-SAFE_ZONE_MIN_MS = 200     # Minimum safe zone for fast tempos
-SAFE_ZONE_MAX_MS = 600     # Maximum safe zone for slow tempos
+ACTIVE_ZONE_FRACTION = 0.7   # 70% of beat interval
+ACTIVE_ZONE_MIN_MS = 200     # Minimum for fast tempos
+ACTIVE_ZONE_MAX_MS = 600     # Maximum for slow tempos
 
 # How many milliseconds ahead to spawn beats
 SPAWN_LOOKAHEAD_MS = 2000.0
@@ -99,9 +100,9 @@ class BeatTracker:
         self.early_window_ms = early_window_ms
         self.late_window_ms = late_window_ms
 
-        # Safe zone (beyond this, clicks are IGNORED; inside but outside
-        # timing window, clicks are EARLY misses)
-        self.safe_zone_ms = self._calculate_safe_zone()
+        # Active zone (when beat enters this zone, clicks are evaluated;
+        # outside timing window = EARLY miss, inside = GOOD/PERFECT)
+        self.active_zone_ms = self._calculate_active_zone()
 
         # Beat management
         self.beats: List[Beat] = []
@@ -114,19 +115,19 @@ class BeatTracker:
         # Spawn initial beats
         self._spawn_initial_beats()
 
-    def _calculate_safe_zone(self) -> float:
+    def _calculate_active_zone(self) -> float:
         """
-        Calculate the safe zone size based on current tempo.
+        Calculate the active zone size based on current tempo.
 
-        The safe zone scales with beat interval, bounded by min/max values.
-        Beyond the safe zone, clicks are IGNORED. Inside the safe zone but
-        outside the timing window, clicks are EARLY misses.
+        The active zone scales with beat interval, bounded by min/max values.
+        When a beat enters the active zone, clicks are evaluated. Outside
+        the timing window results in EARLY miss; inside results in GOOD/PERFECT.
 
-        :returns: Safe zone size in milliseconds
+        :returns: Active zone size in milliseconds
         :rtype: float
         """
-        scaled = self.beat_interval_ms * SAFE_ZONE_FRACTION
-        return max(SAFE_ZONE_MIN_MS, min(SAFE_ZONE_MAX_MS, scaled))
+        scaled = self.beat_interval_ms * ACTIVE_ZONE_FRACTION
+        return max(ACTIVE_ZONE_MIN_MS, min(ACTIVE_ZONE_MAX_MS, scaled))
 
     def _spawn_initial_beats(self) -> None:
         """
@@ -160,7 +161,7 @@ class BeatTracker:
         """
         self.bpm = bpm
         self.beat_interval_ms = 60000.0 / bpm
-        self.safe_zone_ms = self._calculate_safe_zone()
+        self.active_zone_ms = self._calculate_active_zone()
 
     def get_bpm(self) -> float:
         """
@@ -258,7 +259,7 @@ class BeatTracker:
                 beat.mark_passed()
                 self._fire_resolve_event(beat)
             # Check if beat entered the active zone (where clicks are evaluated)
-            elif adjusted_time <= self.safe_zone_ms:
+            elif adjusted_time <= self.active_zone_ms:
                 beat.state = BeatState.ACTIVE
 
     def _spawn_beats_if_needed(self, dt_ms: int) -> None:
@@ -312,8 +313,8 @@ class BeatTracker:
         if beat is None:
             return ClickResult.IGNORED
 
-        # If beat is still in safe zone, ignore the click
-        if beat.state == BeatState.SAFE:
+        # If beat is still approaching (not yet in active zone), ignore click
+        if beat.state == BeatState.APPROACHING:
             return ClickResult.IGNORED
 
         # Beat is ACTIVE - evaluate timing
