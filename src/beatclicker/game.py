@@ -12,7 +12,10 @@ from typing import List, Tuple
 
 import pygame
 
-from beatclicker.core import Beat, BeatTracker, ChainTracker, CurrencyManager, ClickResult
+from beatclicker.core import (
+    Beat, BeatTracker, ChainTracker, CurrencyManager, ClickResult,
+    InstrumentManager, InstrumentType
+)
 from beatclicker.ui.components import Component
 from beatclicker.ui.currency_display import CurrencyDisplay
 from beatclicker.ui.beat_icon import BeatIcon
@@ -37,7 +40,6 @@ COLOR_BACKGROUND = (26, 26, 46)  # #1a1a2e - dark navy
 # Game settings
 DEFAULT_BPM = 120.0
 BASE_NOTES_PER_CLICK = 1
-IDLE_NOTES_PER_BEAT = 1
 
 # Timing multipliers
 PERFECT_MULTIPLIER = 3.0
@@ -49,8 +51,9 @@ class Game:
     Main game controller managing the window, core logic, and UI components.
 
     The Game class owns the PyGame display surface, core game objects
-    (BeatTracker, ChainTracker, CurrencyManager), and all UI components.
-    It runs the main game loop: handle events, update state, render, tick.
+    (BeatTracker, ChainTracker, CurrencyManager, InstrumentManager), and
+    all UI components. It runs the main game loop: handle events, update
+    state, render, tick.
 
     Core Objects
     ============
@@ -61,6 +64,8 @@ class Game:
     :vartype chain_tracker: ChainTracker
     :ivar currency_manager: Manages note currency
     :vartype currency_manager: CurrencyManager
+    :ivar instrument_manager: Tracks owned instruments and idle income
+    :vartype instrument_manager: InstrumentManager
 
     PyGame Objects
     ==============
@@ -97,6 +102,7 @@ class Game:
         self.beat_tracker = BeatTracker(bpm=DEFAULT_BPM)
         self.chain_tracker = ChainTracker()
         self.currency_manager = CurrencyManager()
+        self.instrument_manager = InstrumentManager()
 
         # Register beat resolve listener
         self.beat_tracker.register_resolve_listener(self._on_beat_resolve)
@@ -162,7 +168,14 @@ class Game:
             surface=self.screen,
             position=(store_x, store_y),
             width=store_width,
-            height=store_height
+            height=store_height,
+            get_instrument_types=self.instrument_manager.get_all_instrument_types,
+            get_instrument_name=self.instrument_manager.get_instrument_name,
+            get_instrument_cost=self.instrument_manager.get_instrument_cost,
+            get_instrument_income=self.instrument_manager.get_instrument_income,
+            get_owned_count=self.instrument_manager.get_owned_count,
+            can_afford=self.currency_manager.can_afford,
+            on_purchase=self._on_instrument_purchase
         )
         self.components.append(self.store_panel)
 
@@ -261,11 +274,25 @@ class Game:
         """
         # Award idle notes only if no wrong click
         # (successful clicks already awarded their bonus immediately)
-        if not had_wrong_click:
-            self.currency_manager.add_notes(IDLE_NOTES_PER_BEAT)
+        idle_income = self.instrument_manager.get_idle_income()
+        if not had_wrong_click and idle_income > 0:
+            self.currency_manager.add_notes(idle_income)
 
         # Update chain tracker
         self.chain_tracker.on_beat_resolve(had_successful_click, had_wrong_click)
+
+    def _on_instrument_purchase(self, instrument_type: InstrumentType) -> None:
+        """
+        Handle purchase of an instrument.
+
+        Spend notes and add the instrument to the player's inventory.
+
+        :param instrument_type: The type of instrument to purchase
+        :type instrument_type: InstrumentType
+        """
+        cost = self.instrument_manager.get_instrument_cost(instrument_type)
+        if self.currency_manager.spend_notes(cost):
+            self.instrument_manager.purchase_instrument(instrument_type)
 
     def run(self) -> None:
         """
