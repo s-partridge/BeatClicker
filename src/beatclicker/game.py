@@ -20,6 +20,7 @@ from beatclicker.ui.tempo_bar import TempoBar
 from beatclicker.ui.store_panel import StorePanel
 from beatclicker.ui.menu_tab import MenuTab
 from beatclicker.ui.calibration_panel import CalibrationPanel
+from beatclicker.ui.chain_display import ChainDisplay
 
 
 # Window dimensions
@@ -36,6 +37,7 @@ COLOR_BACKGROUND = (26, 26, 46)  # #1a1a2e - dark navy
 # Game settings
 DEFAULT_BPM = 120.0
 BASE_NOTES_PER_CLICK = 1
+IDLE_NOTES_PER_BEAT = 1
 
 # Timing multipliers
 PERFECT_MULTIPLIER = 3.0
@@ -96,6 +98,9 @@ class Game:
         self.chain_tracker = ChainTracker()
         self.currency_manager = CurrencyManager()
 
+        # Register beat completion listener
+        self.beat_tracker.register_beat_listener(self._on_beat_complete)
+
         # Initialize UI
         self.components: List[Component] = []
         self._set_up_components()
@@ -121,6 +126,15 @@ class Game:
             on_click=self._on_beat_click
         )
         self.components.append(self.beat_icon)
+
+        # Chain display above beat icon
+        self.chain_display = ChainDisplay(
+            surface=self.screen,
+            position=(center_x, center_y - 130),
+            get_chain=self.chain_tracker.get_chain,
+            get_multiplier=self.chain_tracker.get_multiplier
+        )
+        self.components.append(self.chain_display)
 
         # Tempo bar below beat icon
         tempo_bar_width = 400
@@ -186,6 +200,21 @@ class Game:
             multiplier = GOOD_MULTIPLIER * self.chain_tracker.get_multiplier()
             self.currency_manager.add_notes(BASE_NOTES_PER_CLICK, multiplier)
         # EARLY, LATE, BLOCKED earn nothing
+
+    def _on_beat_complete(self, beat_count: int) -> None:
+        """
+        Handle beat completion.
+
+        Award idle notes and notify chain tracker that the beat ended.
+
+        :param beat_count: The total number of completed beats
+        :type beat_count: int
+        """
+        # Award idle production
+        self.currency_manager.add_notes(IDLE_NOTES_PER_BEAT)
+
+        # Notify chain tracker (breaks chain if no successful click this beat)
+        self.chain_tracker.on_beat_complete()
 
     def run(self) -> None:
         """
