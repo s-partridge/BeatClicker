@@ -24,7 +24,7 @@ from enum import Enum, auto
 from typing import Dict, List, NamedTuple, Optional, Set
 
 from beatclicker.core.audio_manager import (
-    GM_DRUM_BASS, GM_DRUM_SNARE, GM_DRUM_CLOSED_HIHAT, InstrumentVoice
+    GM_DRUM_BASS, GM_DRUM_SNARE, GM_DRUM_CLOSED_HIHAT
 )
 from beatclicker.core.instrument_manager import InstrumentType
 from beatclicker.core.measure_tracker import PhraseTracker, TimeSignature, TIME_4_4
