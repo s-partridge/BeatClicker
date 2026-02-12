@@ -8,13 +8,15 @@ Classes:
 - Game: Main game controller and loop manager
 """
 
+from pathlib import Path
 from typing import List, Tuple
 
 import pygame
 
 from beatclicker.core import (
-    Beat, BeatTracker, ChainTracker, CurrencyManager, ClickResult,
-    InstrumentManager, InstrumentType, SaveManager
+    AudioManager, Beat, BeatTracker, ChainTracker, CurrencyManager,
+    ClickResult, InstrumentManager, InstrumentType, InstrumentVoice,
+    SaveManager
 )
 from beatclicker.ui.components import Component
 from beatclicker.ui.currency_display import CurrencyDisplay
@@ -41,6 +43,9 @@ COLOR_BACKGROUND = (26, 26, 46)  # #1a1a2e - dark navy
 DEFAULT_BPM = 120.0
 BASE_NOTES_PER_CLICK = 1
 SAVE_FILE_PATH = "beatclicker_save.json"
+
+# Audio settings
+SOUNDFONT_PATH = Path("assets/audio/FluidR3_GM/FluidR3_GM.sf2")
 
 # Timing multipliers
 PERFECT_MULTIPLIER = 3.0
@@ -69,6 +74,8 @@ class Game:
     :vartype instrument_manager: InstrumentManager
     :ivar save_manager: Handles saving and loading game state
     :vartype save_manager: SaveManager
+    :ivar audio_manager: Real-time audio synthesis
+    :vartype audio_manager: AudioManager
 
     PyGame Objects
     ==============
@@ -113,6 +120,10 @@ class Game:
             self.instrument_manager
         )
         self.save_manager.load(SAVE_FILE_PATH)
+
+        # Initialize audio manager
+        self.audio_manager = AudioManager()
+        self._set_up_audio()
 
         # Register beat resolve listener
         self.beat_tracker.register_resolve_listener(self._on_beat_resolve)
@@ -214,6 +225,26 @@ class Game:
         )
         self.components.append(self.calibration_panel)
 
+    def _set_up_audio(self) -> None:
+        """
+        Initialize the audio system with the soundfont.
+
+        Attempts to load the soundfont and initialize audio playback.
+        If initialization fails, the game continues without audio.
+        """
+        if not AudioManager.is_available():
+            print("[Game] Audio disabled: FluidSynth library not available.")
+            error = AudioManager.get_availability_error()
+            if error:
+                print(f"[Game] Details: {error}")
+            return
+
+        if not self.audio_manager.initialize(SOUNDFONT_PATH):
+            print("[Game] Audio disabled: Failed to initialize audio system.")
+            return
+
+        print("[Game] Audio system ready.")
+
     def _get_beat_interval_ms(self) -> float:
         """
         Return the beat interval in milliseconds.
@@ -277,6 +308,7 @@ class Game:
 
         Award idle notes if the player didn't click wrong.
         Update chain tracker based on click outcome.
+        Play instrument sounds for owned instruments.
 
         :param beat: The resolved beat object
         :type beat: Beat
@@ -293,6 +325,36 @@ class Game:
 
         # Update chain tracker
         self.chain_tracker.on_beat_resolve(had_successful_click, had_wrong_click)
+
+        # Play sounds for owned instruments
+        self._play_beat_sounds()
+
+    def _play_beat_sounds(self) -> None:
+        """
+        Play sounds for all owned instruments on the beat.
+
+        Each owned instrument type triggers its corresponding audio voice.
+        The note duration is based on the beat interval for musical timing.
+        """
+        if not self.audio_manager.is_initialized():
+            return
+
+        # Map instrument types to audio voices
+        voice_map = {
+            InstrumentType.DRUM: InstrumentVoice.DRUM_KIT,
+            InstrumentType.TRUMPET: InstrumentVoice.TRUMPET,
+            InstrumentType.VIOLIN: InstrumentVoice.VIOLIN,
+        }
+
+        # Note duration: slightly less than beat interval for separation
+        duration_ms = self.beat_tracker.beat_interval_ms * 0.8
+
+        for instrument_type, voice in voice_map.items():
+            if self.instrument_manager.get_owned_count(instrument_type) > 0:
+                self.audio_manager.play_voice(
+                    voice,
+                    duration_ms=duration_ms
+                )
 
     def _on_instrument_purchase(self, instrument_type: InstrumentType) -> None:
         """
@@ -332,8 +394,9 @@ class Game:
             self._update(dt)
             self._render()
 
-        # Save game on exit
+        # Cleanup on exit
         self.save_manager.save(SAVE_FILE_PATH)
+        self.audio_manager.shutdown()
 
     def _handle_events(self) -> None:
         """
@@ -359,6 +422,9 @@ class Game:
         """
         # Update core timing
         self.beat_tracker.update(dt)
+
+        # Update audio (handle note expiration)
+        self.audio_manager.update(dt)
 
         # Update UI components
         for component in self.components:

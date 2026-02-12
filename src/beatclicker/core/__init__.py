@@ -14,6 +14,8 @@ Classes:
 - InstrumentType: Enum of available instrument types
 - InstrumentManager: Tracks owned instruments and calculates idle income
 - SaveManager: Handles saving and loading game state
+- AudioManager: FluidSynth wrapper for real-time audio synthesis
+- InstrumentVoice: Enum of available audio voices
 """
 
 from beatclicker.core.beat import Beat, BeatState
@@ -22,8 +24,10 @@ from beatclicker.core.chain_tracker import ChainTracker
 from beatclicker.core.currency_manager import CurrencyManager
 from beatclicker.core.instrument_manager import InstrumentManager, InstrumentType
 from beatclicker.core.save_manager import SaveManager
+from beatclicker.core.audio_manager import AudioManager, InstrumentVoice
 
 __all__ = [
+    "AudioManager",
     "Beat",
     "BeatState",
     "BeatTracker",
@@ -32,5 +36,6 @@ __all__ = [
     "CurrencyManager",
     "InstrumentManager",
     "InstrumentType",
+    "InstrumentVoice",
     "SaveManager",
 ]
