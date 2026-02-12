@@ -8,10 +8,12 @@ Classes:
 - CurrencyDisplay: Shows note count and income per beat
 """
 
-from typing import Tuple, Callable, Optional
+from typing import Dict, Tuple
 
 import pygame
 
+from beatclicker.core.instrument import Instrument
+from beatclicker.core.player_state import PlayerState
 from beatclicker.ui.components import Component, COLOR_TEXT
 
 
@@ -24,12 +26,12 @@ class CurrencyDisplay(Component):
     Display component showing the current note count and passive income.
 
     Renders "Notes: {count}" on the first line and "(+X/beat)" on the
-    second line. Updates dynamically by calling the provided getter functions.
+    second line. Reads directly from player state.
 
-    :ivar get_notes: Function that returns the current note count
-    :vartype get_notes: Callable[[], int]
-    :ivar get_income: Function that returns passive income per beat
-    :vartype get_income: Optional[Callable[[], int]]
+    :ivar player_state: Player state containing currency and inventory
+    :vartype player_state: PlayerState
+    :ivar catalog: Dictionary of instrument definitions for income calculation
+    :vartype catalog: Dict[str, Instrument]
     :ivar font: The PyGame font used for note count
     :vartype font: pygame.font.Font
     :ivar income_font: The PyGame font used for income display
@@ -39,8 +41,8 @@ class CurrencyDisplay(Component):
     """
 
     def __init__(self, surface: pygame.Surface, position: Tuple[int, int],
-                 get_notes: Callable[[], int],
-                 get_income: Optional[Callable[[], int]] = None,
+                 player_state: PlayerState,
+                 catalog: Dict[str, Instrument],
                  font_size: int = 28,
                  color: Tuple[int, int, int] = COLOR_TEXT) -> None:
         """
@@ -50,18 +52,18 @@ class CurrencyDisplay(Component):
         :type surface: pygame.Surface
         :param position: The (x, y) position of the display
         :type position: Tuple[int, int]
-        :param get_notes: Function that returns the current note count
-        :type get_notes: Callable[[], int]
-        :param get_income: Function that returns passive income per beat
-        :type get_income: Optional[Callable[[], int]]
+        :param player_state: Player state for currency and inventory
+        :type player_state: PlayerState
+        :param catalog: Instrument catalog for income calculation
+        :type catalog: Dict[str, Instrument]
         :param font_size: The font size in points. Defaults to 28.
         :type font_size: int
         :param color: The text color. Defaults to off-white.
         :type color: Tuple[int, int, int]
         """
         super().__init__(surface, position)
-        self.get_notes = get_notes
-        self.get_income = get_income
+        self.player_state = player_state
+        self.catalog = catalog
         self.font = pygame.font.Font(None, font_size)
         self.income_font = pygame.font.Font(None, font_size - 6)
         self.color = color
@@ -88,15 +90,13 @@ class CurrencyDisplay(Component):
         """
         Render the currency display to its surface.
         """
-        notes = self.get_notes()
-        text = f"Notes: {notes}"
+        text = f"Notes: {self.player_state.notes}"
         text_surface = self.font.render(text, True, self.color)
         self.surface.blit(text_surface, self.position)
 
         # Draw income per beat below note count
-        if self.get_income is not None:
-            income = self.get_income()
-            income_text = f"(+{income}/beat)"
-            income_surface = self.income_font.render(income_text, True, COLOR_INCOME)
-            income_y = self.position[1] + text_surface.get_height() + 2
-            self.surface.blit(income_surface, (self.position[0], income_y))
+        income = self.player_state.get_idle_income(self.catalog)
+        income_text = f"(+{income}/beat)"
+        income_surface = self.income_font.render(income_text, True, COLOR_INCOME)
+        income_y = self.position[1] + text_surface.get_height() + 2
+        self.surface.blit(income_surface, (self.position[0], income_y))

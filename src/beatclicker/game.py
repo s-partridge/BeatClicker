@@ -153,8 +153,8 @@ class Game:
         self.currency_display = CurrencyDisplay(
             surface=self.screen,
             position=(20, 20),
-            get_notes=lambda: self.player_state.notes,
-            get_income=lambda: self.player_state.get_idle_income(self.catalog)
+            player_state=self.player_state,
+            catalog=self.catalog
         )
         self.components.append(self.currency_display)
 
