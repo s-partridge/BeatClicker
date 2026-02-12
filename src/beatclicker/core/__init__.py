@@ -14,7 +14,6 @@ Classes:
 - MusicState: Runtime musical state (timing, patterns)
 - SaveManager: Handles saving and loading player state
 - AudioManager: FluidSynth wrapper for real-time audio synthesis
-- InstrumentVoice: Enum of available audio voices
 - Scale: Musical scale with note generation and membership checking
 - ScaleType: Enum of available musical scale types
 - MeasureTracker: Tracks beat position within measures
@@ -43,7 +42,7 @@ from beatclicker.core.chain_tracker import ChainTracker
 from beatclicker.core.player_state import PlayerState
 from beatclicker.core.music_state import MusicState
 from beatclicker.core.save_manager import SaveManager
-from beatclicker.core.audio_manager import AudioManager, InstrumentVoice
+from beatclicker.core.audio_manager import AudioManager
 from beatclicker.core.music_theory import Scale, ScaleType
 from beatclicker.core.measure_tracker import (
     MeasureTracker, PhraseTracker, TimeSignature, TIME_4_4, TIME_3_4
@@ -71,7 +70,6 @@ __all__ = [
     "DrumPattern",
     "Instrument",
     "InstrumentType",  # Deprecated: kept for PatternManager
-    "InstrumentVoice",
     "load_catalog",
     "MeasureTracker",
     "MelodicNote",

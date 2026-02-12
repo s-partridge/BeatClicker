@@ -14,7 +14,7 @@ import pygame
 
 from beatclicker.core import config
 from beatclicker.core import (
-    AudioManager, Beat, ChainTracker, ClickResult, InstrumentVoice,
+    AudioManager, Beat, ChainTracker, ClickResult,
     load_catalog, SaveManager
 )
 from beatclicker.core.instrument import Instrument
@@ -261,7 +261,7 @@ class Game:
                 print(f"[Game] Details: {error}")
             return
 
-        if not self.audio_manager.initialize(config.SOUNDFONT_PATH):
+        if not self.audio_manager.initialize(config.SOUNDFONT_PATH, self.catalog):
             print("[Game] Audio disabled: Failed to initialize audio system.")
             return
 
@@ -369,11 +369,11 @@ class Game:
 
         # Play melodic notes
         # Assign notes to instruments in order: lead first, then harmonies
-        melodic_voices = [InstrumentVoice.TRUMPET, InstrumentVoice.VIOLIN]
+        melodic_instruments = ["trumpet", "violin"]
         for i, melodic_note in enumerate(beat_notes.melodic_notes):
-            if i < len(melodic_voices):
+            if i < len(melodic_instruments):
                 self.audio_manager.play_note(
-                    voice=melodic_voices[i],
+                    instrument_id=melodic_instruments[i],
                     note=melodic_note.note,
                     velocity=melodic_note.velocity,
                     duration_ms=duration_ms

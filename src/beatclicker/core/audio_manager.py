@@ -2,24 +2,24 @@
 Audio synthesis management for BeatClicker.
 
 This module provides real-time audio synthesis using FluidSynth and
-soundfonts. It maps game instruments to General MIDI program numbers
-and provides functions for triggering notes with control over pitch,
+soundfonts. It reads MIDI configuration from Instrument objects and
+provides functions for triggering notes with control over pitch,
 velocity, and duration.
 
 The AudioManager is designed to integrate with the game's beat system,
 allowing instruments to play harmonically on beat events.
 
 Classes:
-- AudioConfig: Configuration for a single instrument's audio mapping
 - AudioManager: FluidSynth wrapper for real-time synthesis
 """
 
 import contextlib
 import os
 import sys
-from enum import Enum, auto
 from pathlib import Path
-from typing import Dict, Generator, List, NamedTuple, Optional
+from typing import Dict, Generator, List, Optional
+
+from beatclicker.core.instrument import Instrument
 
 # FluidSynth import with error handling for missing library
 FLUIDSYNTH_ERROR: Optional[str] = None
@@ -81,66 +81,6 @@ BANK_PERCUSSION = 128
 DEFAULT_VELOCITY = 100
 
 
-class AudioConfig(NamedTuple):
-    """
-    Configuration for mapping a game instrument to MIDI.
-
-    :ivar channel: MIDI channel (0-15, channel 9 reserved for drums)
-    :vartype channel: int
-    :ivar bank: Soundfont bank number (0 for melodic, 128 for percussion)
-    :vartype bank: int
-    :ivar program: General MIDI program number (0-127)
-    :vartype program: int
-    :ivar default_note: Default MIDI note to play (60 = middle C)
-    :vartype default_note: int
-    :ivar is_percussion: Whether this instrument uses the drum channel
-    :vartype is_percussion: bool
-    """
-
-    channel: int
-    bank: int
-    program: int
-    default_note: int
-    is_percussion: bool = False
-
-
-class InstrumentVoice(Enum):
-    """
-    Enumeration of audio voices available in the game.
-
-    Each voice maps to a specific instrument sound from the soundfont.
-    Multiple game instruments can share the same voice type.
-    """
-
-    DRUM_KIT = auto()
-    TRUMPET = auto()
-    VIOLIN = auto()
-
-
-# Audio configuration for each voice type
-VOICE_CONFIG: Dict[InstrumentVoice, AudioConfig] = {
-    InstrumentVoice.DRUM_KIT: AudioConfig(
-        channel=9,
-        bank=BANK_PERCUSSION,
-        program=0,
-        default_note=GM_DRUM_BASS,
-        is_percussion=True
-    ),
-    InstrumentVoice.TRUMPET: AudioConfig(
-        channel=0,
-        bank=BANK_MELODIC,
-        program=GM_TRUMPET,
-        default_note=60
-    ),
-    InstrumentVoice.VIOLIN: AudioConfig(
-        channel=1,
-        bank=BANK_MELODIC,
-        program=GM_VIOLIN,
-        default_note=60
-    ),
-}
-
-
 class ActiveNote:
     """
     Track an active (currently playing) note.
@@ -199,6 +139,8 @@ class AudioManager:
     :vartype synth: Optional[fluidsynth.Synth]
     :ivar soundfont_id: ID of the loaded soundfont
     :vartype soundfont_id: Optional[int]
+    :ivar catalog: Instrument catalog for MIDI configuration
+    :vartype catalog: Dict[str, Instrument]
     :ivar active_notes: Currently playing notes
     :vartype active_notes: List[ActiveNote]
     :ivar initialized: Whether audio is ready for playback
@@ -215,6 +157,7 @@ class AudioManager:
         """
         self.synth: Optional[fluidsynth.Synth] = None
         self.soundfont_id: Optional[int] = None
+        self.catalog: Dict[str, Instrument] = {}
         self.active_notes: List[ActiveNote] = []
         self.initialized = False
         self.master_volume = 1.0
@@ -242,12 +185,15 @@ class AudioManager:
         return FLUIDSYNTH_ERROR
 
     def initialize(self, soundfont_path: Path,
+                   catalog: Dict[str, Instrument],
                    audio_driver: Optional[str] = None) -> bool:
         """
         Initialize the synthesizer and load a soundfont.
 
         :param soundfont_path: Path to the soundfont file (.sf2)
         :type soundfont_path: Path
+        :param catalog: Instrument catalog for MIDI configuration
+        :type catalog: Dict[str, Instrument]
         :param audio_driver: Audio driver to use (e.g., "dsound", "pulseaudio").
                              If None, FluidSynth selects automatically.
         :type audio_driver: Optional[str]
@@ -318,6 +264,7 @@ class AudioManager:
             self.shutdown()
             return False
 
+        self.catalog = catalog
         self._configure_channels()
         self.initialized = True
         print(f"[AudioManager] Initialized successfully with soundfont: "
@@ -331,12 +278,13 @@ class AudioManager:
         if self.synth is None or self.soundfont_id is None:
             return
 
-        for voice, config in VOICE_CONFIG.items():
+        for instrument in self.catalog.values():
+            bank = BANK_PERCUSSION if instrument.is_percussion else BANK_MELODIC
             self.synth.program_select(
-                config.channel,
+                instrument.midi_channel,
                 self.soundfont_id,
-                config.bank,
-                config.program
+                bank,
+                instrument.midi_program
             )
 
     def shutdown(self) -> None:
@@ -383,35 +331,39 @@ class AudioManager:
             self._stop_note(note)
             self.active_notes.remove(note)
 
-    def play_voice(self, voice: InstrumentVoice,
-                   note: Optional[int] = None,
-                   velocity: int = DEFAULT_VELOCITY,
-                   duration_ms: Optional[float] = None) -> None:
+    def play_instrument(self, instrument_id: str,
+                        note: Optional[int] = None,
+                        velocity: Optional[int] = None,
+                        duration_ms: Optional[float] = None) -> None:
         """
-        Play a note using the specified voice.
+        Play a note using the specified instrument.
 
-        :param voice: The instrument voice to use
-        :type voice: InstrumentVoice
-        :param note: MIDI note number (0-127), or None for default
+        :param instrument_id: The instrument ID from the catalog
+        :type instrument_id: str
+        :param note: MIDI note number (0-127), or None for instrument default
         :type note: Optional[int]
-        :param velocity: Note velocity (0-127). Defaults to 100.
-        :type velocity: int
+        :param velocity: Note velocity (0-127), or None for instrument default
+        :type velocity: Optional[int]
         :param duration_ms: Note duration in milliseconds, or None for sustained
         :type duration_ms: Optional[float]
         """
         if not self.initialized or self.synth is None:
             return
 
-        config = VOICE_CONFIG[voice]
-        actual_note = note if note is not None else config.default_note
+        instrument = self.catalog.get(instrument_id)
+        if instrument is None:
+            return
+
+        actual_note = note if note is not None else instrument.default_note
+        actual_velocity = velocity if velocity is not None else instrument.velocity
 
         # Apply master volume to velocity
-        adjusted_velocity = int(velocity * self.master_volume)
+        adjusted_velocity = int(actual_velocity * self.master_volume)
         adjusted_velocity = max(0, min(127, adjusted_velocity))
 
-        self.synth.noteon(config.channel, actual_note, adjusted_velocity)
+        self.synth.noteon(instrument.midi_channel, actual_note, adjusted_velocity)
 
-        active = ActiveNote(config.channel, actual_note, duration_ms)
+        active = ActiveNote(instrument.midi_channel, actual_note, duration_ms)
         self.active_notes.append(active)
 
     def play_drum(self, drum_note: int = GM_DRUM_BASS,
@@ -429,14 +381,14 @@ class AudioManager:
         :param duration_ms: Duration in milliseconds. Defaults to 200.
         :type duration_ms: float
         """
-        self.play_voice(
-            InstrumentVoice.DRUM_KIT,
+        self.play_instrument(
+            "drum",
             note=drum_note,
             velocity=velocity,
             duration_ms=duration_ms
         )
 
-    def play_note(self, voice: InstrumentVoice, note: int,
+    def play_note(self, instrument_id: str, note: int,
                   velocity: int = DEFAULT_VELOCITY,
                   duration_ms: float = 500.0) -> None:
         """
@@ -444,8 +396,8 @@ class AudioManager:
 
         Convenience function for melodic instruments with a default duration.
 
-        :param voice: The instrument voice to use
-        :type voice: InstrumentVoice
+        :param instrument_id: The instrument ID from the catalog
+        :type instrument_id: str
         :param note: MIDI note number (60 = middle C)
         :type note: int
         :param velocity: Note velocity (0-127). Defaults to 100.
@@ -453,22 +405,25 @@ class AudioManager:
         :param duration_ms: Duration in milliseconds. Defaults to 500.
         :type duration_ms: float
         """
-        self.play_voice(voice, note=note, velocity=velocity,
-                        duration_ms=duration_ms)
+        self.play_instrument(instrument_id, note=note, velocity=velocity,
+                             duration_ms=duration_ms)
 
-    def stop_voice(self, voice: InstrumentVoice) -> None:
+    def stop_instrument(self, instrument_id: str) -> None:
         """
-        Stop all notes currently playing on a voice.
+        Stop all notes currently playing on an instrument.
 
-        :param voice: The voice to silence
-        :type voice: InstrumentVoice
+        :param instrument_id: The instrument ID to silence
+        :type instrument_id: str
         """
         if not self.initialized:
             return
 
-        config = VOICE_CONFIG[voice]
+        instrument = self.catalog.get(instrument_id)
+        if instrument is None:
+            return
+
         notes_to_remove = [n for n in self.active_notes
-                          if n.channel == config.channel]
+                          if n.channel == instrument.midi_channel]
 
         for note in notes_to_remove:
             self._stop_note(note)
