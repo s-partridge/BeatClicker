@@ -1,0 +1,172 @@
+"""
+Music state for BeatClicker.
+
+This module contains the MusicState class, which manages all runtime
+musical state: beat timing, pattern generation, and phrase tracking.
+This state is not saved between sessions.
+
+Classes:
+- MusicState: Runtime musical state (timing, patterns, phrases)
+"""
+
+from typing import Callable, List, Optional
+
+from beatclicker.core.beat import Beat
+from beatclicker.core.beat_tracker import BeatTracker, ClickResult
+from beatclicker.core.pattern_manager import PatternManager
+
+
+# Default tempo
+DEFAULT_BPM = 120.0
+
+
+class MusicState:
+    """
+    Runtime musical state that does not get saved.
+
+    Contains the beat tracker and pattern manager. Calibration offset
+    is passed in from PlayerState at construction to configure the
+    beat tracker.
+
+    :ivar beat_tracker: Central timing authority
+    :vartype beat_tracker: BeatTracker
+    :ivar pattern_manager: Musical pattern generation
+    :vartype pattern_manager: PatternManager
+    """
+
+    def __init__(
+        self,
+        bpm: float = DEFAULT_BPM,
+        calibration_offset: float = 0.0
+    ) -> None:
+        """
+        Initialize musical state.
+
+        :param bpm: Beats per minute. Defaults to 120.
+        :type bpm: float
+        :param calibration_offset: Calibration offset in ms from PlayerState.
+        :type calibration_offset: float
+        """
+        self.beat_tracker = BeatTracker(bpm=bpm, offset_ms=calibration_offset)
+        self.pattern_manager = PatternManager()
+
+    def update(self, dt_ms: int) -> None:
+        """
+        Advance time for all musical components.
+
+        :param dt_ms: Elapsed time in milliseconds
+        :type dt_ms: int
+        """
+        self.beat_tracker.update(dt_ms)
+
+    def evaluate_click(self) -> ClickResult:
+        """
+        Evaluate a click against the current beat.
+
+        :returns: The click timing result
+        :rtype: ClickResult
+        """
+        return self.beat_tracker.evaluate_click()
+
+    def register_resolve_listener(
+        self,
+        callback: Callable[[Beat, bool, bool], None]
+    ) -> None:
+        """
+        Register a callback for when a beat resolves.
+
+        The callback receives (beat, had_successful_click, had_wrong_click).
+
+        :param callback: Function to call when beat resolves
+        :type callback: Callable[[Beat, bool, bool], None]
+        """
+        self.beat_tracker.register_resolve_listener(callback)
+
+    def get_beats(self) -> List[Beat]:
+        """
+        Return the list of active beats.
+
+        :returns: List of beats
+        :rtype: List[Beat]
+        """
+        return self.beat_tracker.get_beats()
+
+    def get_current_beat(self) -> Optional[Beat]:
+        """
+        Return the beat closest to center.
+
+        :returns: The current beat, or None if no beats active
+        :rtype: Optional[Beat]
+        """
+        return self.beat_tracker.get_current_beat()
+
+    @property
+    def bpm(self) -> float:
+        """Return the current tempo."""
+        return self.beat_tracker.bpm
+
+    @property
+    def beat_interval_ms(self) -> float:
+        """Return the beat interval in milliseconds."""
+        return self.beat_tracker.beat_interval_ms
+
+    @property
+    def early_window_ms(self) -> float:
+        """Return the early timing window size."""
+        return self.beat_tracker.early_window_ms
+
+    @property
+    def late_window_ms(self) -> float:
+        """Return the late timing window size."""
+        return self.beat_tracker.late_window_ms
+
+    @property
+    def perfect_window_ms(self) -> float:
+        """Return the perfect timing window size."""
+        return self.beat_tracker.perfect_window_ms
+
+    @property
+    def calibration_offset(self) -> float:
+        """Return the current calibration offset."""
+        return self.beat_tracker.offset_ms
+
+    @calibration_offset.setter
+    def calibration_offset(self, value: float) -> None:
+        """Set the calibration offset."""
+        self.beat_tracker.set_offset(value)
+
+    def set_bpm(self, bpm: float) -> None:
+        """
+        Change the tempo.
+
+        :param bpm: New beats per minute
+        :type bpm: float
+        """
+        self.beat_tracker.set_bpm(bpm)
+
+    def get_bpm(self) -> float:
+        """
+        Return the current tempo.
+
+        :returns: Beats per minute
+        :rtype: float
+        """
+        return self.beat_tracker.get_bpm()
+
+    def set_offset(self, offset_ms: float) -> None:
+        """
+        Set the calibration offset.
+
+        :param offset_ms: Calibration offset in milliseconds
+        :type offset_ms: float
+        """
+        self.beat_tracker.set_offset(offset_ms)
+
+    def get_offset(self) -> float:
+        """
+        Return the current calibration offset.
+
+        :returns: Calibration offset in milliseconds
+        :rtype: float
+        """
+        return self.beat_tracker.get_offset()
