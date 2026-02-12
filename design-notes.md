@@ -45,15 +45,23 @@ Potential unlock paths:
 
 ### Audio Approach
 
-**Phase 1 (Prototype):**
-Pre-rendered audio samples (WAV/OGG) via `pygame.mixer`. This provides:
+**Current Implementation:**
+FluidSynth with soundfonts (FluidR3_GM) via `pyfluidsynth`. This provides:
 
-- Consistent playback across systems
-- Low latency
-- Simple implementation
+- Real-time MIDI synthesis
+- General MIDI instrument library
+- Programmatic control over pitch, velocity, duration
+- Foundation for harmonic music generation
 
-**Phase 2 (If needed):**
-FluidSynth with soundfonts for MIDI-style control with dynamic pitch manipulation.
+**Future Enhancement: Beat-Instrument Binding**
+
+Currently all owned instruments play on every beat. A future refactor should:
+
+- Bind each beat to a specific list of instruments
+- Allow different instruments to play on different beats (e.g., drums on 1 and 3, bass on 2 and 4)
+- Use instrument quantity to adjust volume or introduce slight timing offsets
+- Timing offsets would create an "ensemble" effect (multiple violins slightly offset sound richer)
+- This enables more musical arrangements as players acquire more instruments
 
 ### Core Components
 
