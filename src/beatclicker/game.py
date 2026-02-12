@@ -8,16 +8,20 @@ Classes:
 - Game: Main game controller and loop manager
 """
 
-from beatclicker.core import config
-from typing import List, Tuple
+from typing import Dict, List, Set
 
 import pygame
 
+from beatclicker.core import config
 from beatclicker.core import (
-    AudioManager, Beat, BeatTracker, ChainTracker, CurrencyManager,
-    ClickResult, InstrumentManager, InstrumentType, InstrumentVoice,
-    PatternManager, SaveManager, load_catalog
+    AudioManager, Beat, ChainTracker, ClickResult, InstrumentVoice,
+    load_catalog, SaveManager
 )
+from beatclicker.core.instrument import Instrument
+from beatclicker.core.player_state import PlayerState
+from beatclicker.core.music_state import MusicState
+# Keep InstrumentType temporarily for pattern manager compatibility
+from beatclicker.core.instrument_manager import InstrumentType
 from beatclicker.ui.components import Component
 from beatclicker.ui.currency_display import CurrencyDisplay
 from beatclicker.ui.beat_icon import BeatIcon
@@ -47,33 +51,37 @@ BASE_NOTES_PER_CLICK = 1
 PERFECT_MULTIPLIER = 3.0
 GOOD_MULTIPLIER = 2.0
 
+# Mapping from instrument IDs to InstrumentType (for pattern manager)
+INSTRUMENT_ID_TO_TYPE: Dict[str, InstrumentType] = {
+    "drum": InstrumentType.DRUM,
+    "trumpet": InstrumentType.TRUMPET,
+    "violin": InstrumentType.VIOLIN,
+}
+
 
 class Game:
     """
     Main game controller managing the window, core logic, and UI components.
 
     The Game class owns the PyGame display surface, core game objects
-    (BeatTracker, ChainTracker, CurrencyManager, InstrumentManager), and
-    all UI components. It runs the main game loop: handle events, update
-    state, render, tick.
+    (PlayerState, MusicState, ChainTracker), and all UI components.
+    It runs the main game loop: handle events, update state, render, tick.
 
     Core Objects
     ============
 
-    :ivar beat_tracker: Central timing authority
-    :vartype beat_tracker: BeatTracker
-    :ivar chain_tracker: Tracks consecutive successful clicks
+    :ivar catalog: Static instrument definitions
+    :vartype catalog: Dict[str, Instrument]
+    :ivar player_state: Persistent player data (SAVED)
+    :vartype player_state: PlayerState
+    :ivar music_state: Runtime musical state (timing, patterns)
+    :vartype music_state: MusicState
+    :ivar chain_tracker: Tracks consecutive successful clicks (session)
     :vartype chain_tracker: ChainTracker
-    :ivar currency_manager: Manages note currency
-    :vartype currency_manager: CurrencyManager
-    :ivar instrument_manager: Tracks owned instruments and idle income
-    :vartype instrument_manager: InstrumentManager
-    :ivar save_manager: Handles saving and loading game state
+    :ivar save_manager: Handles saving and loading player state
     :vartype save_manager: SaveManager
     :ivar audio_manager: Real-time audio synthesis
     :vartype audio_manager: AudioManager
-    :ivar pattern_manager: Musical pattern generation
-    :vartype pattern_manager: PatternManager
 
     PyGame Objects
     ==============
@@ -107,30 +115,31 @@ class Game:
         self.running: bool = True
 
         # Load static game data
-        self.catalog = load_catalog()
+        self.catalog: Dict[str, Instrument] = load_catalog()
 
-        # Initialize core objects
-        self.beat_tracker = BeatTracker(bpm=DEFAULT_BPM)
-        self.chain_tracker = ChainTracker()
-        self.currency_manager = CurrencyManager()
-        self.instrument_manager = InstrumentManager()
+        # Initialize player state (persisted)
+        self.player_state = PlayerState()
 
         # Initialize save manager and load existing save
-        self.save_manager = SaveManager(
-            self.currency_manager,
-            self.instrument_manager
-        )
+        self.save_manager = SaveManager(self.player_state)
         self.save_manager.load(config.DEFAULT_SAVE_PATH)
+
+        # Initialize music state (runtime, not saved)
+        # Pass calibration offset from player state
+        self.music_state = MusicState(
+            bpm=DEFAULT_BPM,
+            calibration_offset=self.player_state.calibration_offset
+        )
+
+        # Session state (resets each session)
+        self.chain_tracker = ChainTracker()
 
         # Initialize audio manager
         self.audio_manager = AudioManager()
         self._set_up_audio()
 
-        # Initialize pattern manager for musical variation
-        self.pattern_manager = PatternManager()
-
         # Register beat resolve listener
-        self.beat_tracker.register_resolve_listener(self._on_beat_resolve)
+        self.music_state.register_resolve_listener(self._on_beat_resolve)
 
         # Initialize UI
         self.components: List[Component] = []
@@ -144,8 +153,8 @@ class Game:
         self.currency_display = CurrencyDisplay(
             surface=self.screen,
             position=(20, 20),
-            get_notes=self.currency_manager.get_notes,
-            get_income=self.instrument_manager.get_idle_income
+            get_notes=lambda: self.player_state.notes,
+            get_income=lambda: self.player_state.get_idle_income(self.catalog)
         )
         self.components.append(self.currency_display)
 
@@ -177,11 +186,11 @@ class Game:
             position=(tempo_bar_x, tempo_bar_y),
             width=tempo_bar_width,
             height=20,
-            get_beats=self.beat_tracker.get_beats,
-            get_beat_interval_ms=self._get_beat_interval_ms,
-            get_early_window_ms=self._get_early_window_ms,
-            get_late_window_ms=self._get_late_window_ms,
-            get_perfect_window_ms=self._get_perfect_window_ms
+            get_beats=self.music_state.get_beats,
+            get_beat_interval_ms=lambda: self.music_state.beat_interval_ms,
+            get_early_window_ms=lambda: self.music_state.early_window_ms,
+            get_late_window_ms=lambda: self.music_state.late_window_ms,
+            get_perfect_window_ms=lambda: self.music_state.perfect_window_ms
         )
         self.components.append(self.tempo_bar)
 
@@ -195,12 +204,12 @@ class Game:
             position=(store_x, store_y),
             width=store_width,
             height=store_height,
-            get_instrument_types=self.instrument_manager.get_all_instrument_types,
-            get_instrument_name=self.instrument_manager.get_instrument_name,
-            get_instrument_cost=self.instrument_manager.get_instrument_cost,
-            get_instrument_income=self.instrument_manager.get_instrument_income,
-            get_owned_count=self.instrument_manager.get_owned_count,
-            can_afford=self.currency_manager.can_afford,
+            get_instrument_types=self._get_instrument_ids,
+            get_instrument_name=self._get_instrument_name,
+            get_instrument_cost=self._get_instrument_cost,
+            get_instrument_income=self._get_instrument_income,
+            get_owned_count=self._get_owned_count,
+            can_afford=self.player_state.can_afford,
             on_purchase=self._on_instrument_purchase
         )
         self.components.append(self.store_panel)
@@ -220,14 +229,82 @@ class Game:
             position=(20, WINDOW_HEIGHT - 140),
             width=170,
             height=130,
-            get_bpm=self.beat_tracker.get_bpm,
-            set_bpm=self.beat_tracker.set_bpm,
-            get_offset=self.beat_tracker.get_offset,
-            set_offset=self.beat_tracker.set_offset,
+            get_bpm=self.music_state.get_bpm,
+            set_bpm=self.music_state.set_bpm,
+            get_offset=self.music_state.get_offset,
+            set_offset=self._set_calibration_offset,
             get_scroll=self.tempo_bar.get_beats_visible,
             set_scroll=self.tempo_bar.set_beats_visible
         )
         self.components.append(self.calibration_panel)
+
+    def _set_calibration_offset(self, offset_ms: float) -> None:
+        """
+        Set the calibration offset in both music state and player state.
+
+        Updates both the runtime music state and the persistent player
+        state so the offset is saved.
+
+        :param offset_ms: Calibration offset in milliseconds
+        :type offset_ms: float
+        """
+        self.music_state.set_offset(offset_ms)
+        self.player_state.calibration_offset = offset_ms
+
+    def _get_instrument_ids(self) -> List[str]:
+        """
+        Return list of all instrument IDs.
+
+        :returns: List of instrument IDs
+        :rtype: List[str]
+        """
+        return list(self.catalog.keys())
+
+    def _get_instrument_name(self, instrument_id: str) -> str:
+        """
+        Return the display name of an instrument.
+
+        :param instrument_id: The instrument ID
+        :type instrument_id: str
+        :returns: Display name
+        :rtype: str
+        """
+        instrument = self.catalog.get(instrument_id)
+        return instrument.name if instrument else "Unknown"
+
+    def _get_instrument_cost(self, instrument_id: str) -> int:
+        """
+        Return the current cost to purchase an instrument.
+
+        :param instrument_id: The instrument ID
+        :type instrument_id: str
+        :returns: Cost in notes
+        :rtype: int
+        """
+        return self.player_state.get_instrument_cost(instrument_id, self.catalog)
+
+    def _get_instrument_income(self, instrument_id: str) -> int:
+        """
+        Return the income per beat for an instrument.
+
+        :param instrument_id: The instrument ID
+        :type instrument_id: str
+        :returns: Notes per beat
+        :rtype: int
+        """
+        instrument = self.catalog.get(instrument_id)
+        return instrument.income_per_beat if instrument else 0
+
+    def _get_owned_count(self, instrument_id: str) -> int:
+        """
+        Return the count of owned instruments.
+
+        :param instrument_id: The instrument ID
+        :type instrument_id: str
+        :returns: Number owned
+        :rtype: int
+        """
+        return self.player_state.get_owned_count(instrument_id)
 
     def _set_up_audio(self) -> None:
         """
@@ -249,59 +326,23 @@ class Game:
 
         print("[Game] Audio system ready.")
 
-    def _get_beat_interval_ms(self) -> float:
-        """
-        Return the beat interval in milliseconds.
-
-        :returns: Beat interval in milliseconds
-        :rtype: float
-        """
-        return self.beat_tracker.beat_interval_ms
-
-    def _get_early_window_ms(self) -> float:
-        """
-        Return the early timing window size in milliseconds.
-
-        :returns: Early window size in milliseconds
-        :rtype: float
-        """
-        return self.beat_tracker.early_window_ms
-
-    def _get_late_window_ms(self) -> float:
-        """
-        Return the late timing window size in milliseconds.
-
-        :returns: Late window size in milliseconds
-        :rtype: float
-        """
-        return self.beat_tracker.late_window_ms
-
-    def _get_perfect_window_ms(self) -> float:
-        """
-        Return the perfect timing window size in milliseconds.
-
-        :returns: Perfect window size in milliseconds
-        :rtype: float
-        """
-        return self.beat_tracker.perfect_window_ms
-
     def _on_beat_click(self) -> None:
         """
         Handle a click on the beat icon.
 
-        Evaluate timing through BeatTracker, update chain, and award notes
+        Evaluate timing through MusicState, update chain, and award notes
         based on the result.
         """
-        result = self.beat_tracker.evaluate_click()
+        result = self.music_state.evaluate_click()
         self.chain_tracker.on_click_result(result)
 
         # Calculate notes earned based on result
         if result == ClickResult.PERFECT:
             multiplier = PERFECT_MULTIPLIER * self.chain_tracker.get_multiplier()
-            self.currency_manager.add_notes(BASE_NOTES_PER_CLICK, multiplier)
+            self.player_state.add_notes(BASE_NOTES_PER_CLICK, multiplier)
         elif result == ClickResult.GOOD:
             multiplier = GOOD_MULTIPLIER * self.chain_tracker.get_multiplier()
-            self.currency_manager.add_notes(BASE_NOTES_PER_CLICK, multiplier)
+            self.player_state.add_notes(BASE_NOTES_PER_CLICK, multiplier)
         # EARLY, LATE, BLOCKED earn nothing
 
     def _on_beat_resolve(self, beat: Beat,
@@ -322,16 +363,32 @@ class Game:
         :type had_wrong_click: bool
         """
         # Award idle notes only if no wrong click
-        # (successful clicks already awarded their bonus immediately)
-        idle_income = self.instrument_manager.get_idle_income()
+        idle_income = self.player_state.get_idle_income(self.catalog)
         if not had_wrong_click and idle_income > 0:
-            self.currency_manager.add_notes(idle_income)
+            self.player_state.add_notes(idle_income)
 
         # Update chain tracker
         self.chain_tracker.on_beat_resolve(had_successful_click, had_wrong_click)
 
         # Play sounds for owned instruments
         self._play_beat_sounds(beat)
+
+    def _get_owned_instrument_types(self) -> Set[InstrumentType]:
+        """
+        Get owned instruments as InstrumentType set for pattern manager.
+
+        Temporary bridge between new inventory system and old InstrumentType.
+
+        :returns: Set of owned InstrumentType values
+        :rtype: Set[InstrumentType]
+        """
+        owned: Set[InstrumentType] = set()
+        for instrument_id, count in self.player_state.inventory.items():
+            if count > 0:
+                instrument_type = INSTRUMENT_ID_TO_TYPE.get(instrument_id)
+                if instrument_type:
+                    owned.add(instrument_type)
+        return owned
 
     def _play_beat_sounds(self, beat: Beat) -> None:
         """
@@ -347,20 +404,19 @@ class Game:
         if not self.audio_manager.is_initialized():
             return
 
-        # Gather owned instruments
-        owned = set()
-        for instrument_type in InstrumentType:
-            if self.instrument_manager.get_owned_count(instrument_type) > 0:
-                owned.add(instrument_type)
+        # Get owned instruments as InstrumentType set
+        owned = self._get_owned_instrument_types()
 
         if not owned:
             return
 
         # Get notes from pattern manager
-        beat_notes = self.pattern_manager.get_notes_for_beat(beat.beat_id, owned)
+        beat_notes = self.music_state.pattern_manager.get_notes_for_beat(
+            beat.beat_id, owned
+        )
 
         # Note duration: slightly less than beat interval for separation
-        duration_ms = self.beat_tracker.beat_interval_ms * 0.8
+        duration_ms = self.music_state.beat_interval_ms * 0.8
 
         # Play drum hits
         for drum_hit in beat_notes.drum_hits:
@@ -382,18 +438,18 @@ class Game:
                     duration_ms=duration_ms
                 )
 
-    def _on_instrument_purchase(self, instrument_type: InstrumentType) -> None:
+    def _on_instrument_purchase(self, instrument_id: str) -> None:
         """
         Handle purchase of an instrument.
 
         Spend notes and add the instrument to the player's inventory.
 
-        :param instrument_type: The type of instrument to purchase
-        :type instrument_type: InstrumentType
+        :param instrument_id: The instrument ID to purchase
+        :type instrument_id: str
         """
-        cost = self.instrument_manager.get_instrument_cost(instrument_type)
-        if self.currency_manager.spend_notes(cost):
-            self.instrument_manager.purchase_instrument(instrument_type)
+        cost = self.player_state.get_instrument_cost(instrument_id, self.catalog)
+        if self.player_state.spend_notes(cost):
+            self.player_state.purchase_instrument(instrument_id)
 
     def _on_menu_save(self) -> None:
         """
@@ -406,6 +462,8 @@ class Game:
         Handle load button click from menu.
         """
         self.save_manager.load(config.DEFAULT_SAVE_PATH)
+        # Update music state calibration from loaded player state
+        self.music_state.set_offset(self.player_state.calibration_offset)
 
     def run(self) -> None:
         """
@@ -446,8 +504,8 @@ class Game:
         :param dt: Delta time in milliseconds since last frame
         :type dt: int
         """
-        # Update core timing
-        self.beat_tracker.update(dt)
+        # Update music state (beat timing)
+        self.music_state.update(dt)
 
         # Update audio (handle note expiration)
         self.audio_manager.update(dt)
