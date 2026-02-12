@@ -12,7 +12,7 @@ from typing import Any, Dict
 
 
 # Default cost scaling: cost doubles every 3 purchases
-DEFAULT_COST_SCALE = 2 ** (1 / 3)
+DEFAULT_COST_SCALE = 3
 
 
 class Instrument:
@@ -35,7 +35,7 @@ class Instrument:
 
     :ivar base_cost: Starting purchase price in notes
     :vartype base_cost: int
-    :ivar cost_scale: Multiplier applied per purchase for cost scaling
+    :ivar cost_scale: Number of purchases for cost to double
     :vartype cost_scale: float
     :ivar income_per_beat: Notes earned per beat when owned
     :vartype income_per_beat: int
@@ -100,7 +100,7 @@ class Instrument:
         :type default_note: int
         :param is_percussion: Whether this uses drum channel semantics. Defaults to False.
         :type is_percussion: bool
-        :param cost_scale: Multiplier applied per purchase. Defaults to DEFAULT_COST_SCALE.
+        :param cost_scale: Number of purchases for cost to double. Defaults to DEFAULT_COST_SCALE.
         :type cost_scale: float
         :param velocity: Default note velocity (0-127). Defaults to 100.
         :type velocity: int
@@ -157,7 +157,7 @@ class Instrument:
             midi_channel=data["midi_channel"],
             default_note=data["default_note"],
             is_percussion=data.get("is_percussion", False),
-            cost_scale=data.get("cost_scale", DEFAULT_COST_SCALE),
+            cost_scale=data.get("cost_scale", 3),
             velocity=data.get("velocity", 100),
             attack=data.get("attack", 10),
             release=data.get("release", 100),
@@ -173,4 +173,4 @@ class Instrument:
         :returns: Cost in notes for the next purchase
         :rtype: int
         """
-        return round(self.base_cost * (self.cost_scale ** owned_count))
+        return round(self.base_cost * (2 ** (owned_count / self.cost_scale)))
