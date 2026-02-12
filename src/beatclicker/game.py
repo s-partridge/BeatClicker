@@ -16,7 +16,7 @@ import pygame
 from beatclicker.core import (
     AudioManager, Beat, BeatTracker, ChainTracker, CurrencyManager,
     ClickResult, InstrumentManager, InstrumentType, InstrumentVoice,
-    SaveManager
+    PatternManager, SaveManager
 )
 from beatclicker.ui.components import Component
 from beatclicker.ui.currency_display import CurrencyDisplay
@@ -76,6 +76,8 @@ class Game:
     :vartype save_manager: SaveManager
     :ivar audio_manager: Real-time audio synthesis
     :vartype audio_manager: AudioManager
+    :ivar pattern_manager: Musical pattern generation
+    :vartype pattern_manager: PatternManager
 
     PyGame Objects
     ==============
@@ -124,6 +126,9 @@ class Game:
         # Initialize audio manager
         self.audio_manager = AudioManager()
         self._set_up_audio()
+
+        # Initialize pattern manager for musical variation
+        self.pattern_manager = PatternManager()
 
         # Register beat resolve listener
         self.beat_tracker.register_resolve_listener(self._on_beat_resolve)
@@ -327,32 +332,54 @@ class Game:
         self.chain_tracker.on_beat_resolve(had_successful_click, had_wrong_click)
 
         # Play sounds for owned instruments
-        self._play_beat_sounds()
+        self._play_beat_sounds(beat)
 
-    def _play_beat_sounds(self) -> None:
+    def _play_beat_sounds(self, beat: Beat) -> None:
         """
         Play sounds for all owned instruments on the beat.
 
-        Each owned instrument type triggers its corresponding audio voice.
-        The note duration is based on the beat interval for musical timing.
+        Uses the pattern manager to generate appropriate notes based on
+        beat position and owned instruments. Drums follow rhythmic patterns
+        while melodic instruments play harmonically correct chord tones.
+
+        :param beat: The beat that triggered this sound event
+        :type beat: Beat
         """
         if not self.audio_manager.is_initialized():
             return
 
-        # Map instrument types to audio voices
-        voice_map = {
-            InstrumentType.DRUM: InstrumentVoice.DRUM_KIT,
-            InstrumentType.TRUMPET: InstrumentVoice.TRUMPET,
-            InstrumentType.VIOLIN: InstrumentVoice.VIOLIN,
-        }
+        # Gather owned instruments
+        owned = set()
+        for instrument_type in InstrumentType:
+            if self.instrument_manager.get_owned_count(instrument_type) > 0:
+                owned.add(instrument_type)
+
+        if not owned:
+            return
+
+        # Get notes from pattern manager
+        beat_notes = self.pattern_manager.get_notes_for_beat(beat.beat_id, owned)
 
         # Note duration: slightly less than beat interval for separation
         duration_ms = self.beat_tracker.beat_interval_ms * 0.8
 
-        for instrument_type, voice in voice_map.items():
-            if self.instrument_manager.get_owned_count(instrument_type) > 0:
-                self.audio_manager.play_voice(
-                    voice,
+        # Play drum hits
+        for drum_hit in beat_notes.drum_hits:
+            self.audio_manager.play_drum(
+                drum_note=drum_hit.note,
+                velocity=drum_hit.velocity,
+                duration_ms=duration_ms
+            )
+
+        # Play melodic notes
+        # Assign notes to instruments in order: lead first, then harmonies
+        melodic_voices = [InstrumentVoice.TRUMPET, InstrumentVoice.VIOLIN]
+        for i, melodic_note in enumerate(beat_notes.melodic_notes):
+            if i < len(melodic_voices):
+                self.audio_manager.play_note(
+                    voice=melodic_voices[i],
+                    note=melodic_note.note,
+                    velocity=melodic_note.velocity,
                     duration_ms=duration_ms
                 )
 
