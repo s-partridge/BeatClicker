@@ -1,64 +1,47 @@
 """
 Save/load management for BeatClicker.
 
-This module handles serialization and deserialization of game state
+This module handles serialization and deserialization of player state
 to JSON format for persistent saves.
 
 Classes:
-- SaveManager: Handles saving and loading game state
+- SaveManager: Handles saving and loading player state
 """
 
 import json
 import os
 from typing import Optional
 
-from beatclicker.core.currency_manager import CurrencyManager
-from beatclicker.core.instrument_manager import InstrumentManager, InstrumentType
+from beatclicker.core.player_state import PlayerState
 
 
 # Current save format version
-SAVE_VERSION = 1
-
-# Map instrument type enum to save key strings
-INSTRUMENT_SAVE_KEYS = {
-    InstrumentType.DRUM: "drum",
-    InstrumentType.TRUMPET: "trumpet",
-    InstrumentType.VIOLIN: "violin",
-}
-
-# Reverse mapping for loading
-INSTRUMENT_LOAD_KEYS = {v: k for k, v in INSTRUMENT_SAVE_KEYS.items()}
+SAVE_VERSION = 2
 
 
 class SaveManager:
     """
-    Handle saving and loading game state.
+    Handle saving and loading player state.
 
-    Serializes game state to JSON and restores it on load. Handles
-    version checking for future format migrations.
+    Serializes PlayerState to JSON and restores it on load. Handles
+    version checking for format migrations.
 
-    :ivar currency_manager: Reference to the currency manager
-    :vartype currency_manager: CurrencyManager
-    :ivar instrument_manager: Reference to the instrument manager
-    :vartype instrument_manager: InstrumentManager
+    :ivar player_state: Reference to the player state
+    :vartype player_state: PlayerState
     """
 
-    def __init__(self, currency_manager: CurrencyManager,
-                 instrument_manager: InstrumentManager) -> None:
+    def __init__(self, player_state: PlayerState) -> None:
         """
-        Initialize the save manager with references to game managers.
+        Initialize the save manager with a reference to player state.
 
-        :param currency_manager: The currency manager to save/restore
-        :type currency_manager: CurrencyManager
-        :param instrument_manager: The instrument manager to save/restore
-        :type instrument_manager: InstrumentManager
+        :param player_state: The player state to save/restore
+        :type player_state: PlayerState
         """
-        self.currency_manager = currency_manager
-        self.instrument_manager = instrument_manager
+        self.player_state = player_state
 
     def save(self, file_path: str) -> bool:
         """
-        Save current game state to a file.
+        Save current player state to a file.
 
         :param file_path: Path to the save file
         :type file_path: str
@@ -68,6 +51,8 @@ class SaveManager:
         save_data = self._build_save_data()
 
         try:
+            # Ensure directory exists
+            os.makedirs(os.path.dirname(file_path), exist_ok=True)
             with open(file_path, "w", encoding="utf-8") as f:
                 json.dump(save_data, f, indent=2)
             return True
@@ -76,7 +61,7 @@ class SaveManager:
 
     def load(self, file_path: str) -> bool:
         """
-        Load game state from a file.
+        Load player state from a file.
 
         :param file_path: Path to the save file
         :type file_path: str
@@ -96,59 +81,83 @@ class SaveManager:
 
     def _build_save_data(self) -> dict:
         """
-        Build the save data dictionary from current game state.
+        Build the save data dictionary from current player state.
 
         :returns: Save data dictionary
         :rtype: dict
         """
-        # Build instruments dict
-        instruments = {}
-        for instrument_type in InstrumentType:
-            key = INSTRUMENT_SAVE_KEYS.get(instrument_type)
-            if key:
-                instruments[key] = self.instrument_manager.get_owned_count(instrument_type)
-
         return {
             "version": SAVE_VERSION,
-            "currency": {
-                "notes": self.currency_manager.get_notes()
-            },
-            "purchases": {
-                "instruments": instruments
-            }
+            "player": self.player_state.to_dict()
         }
 
     def _apply_save_data(self, save_data: dict) -> bool:
         """
-        Apply loaded save data to the game managers.
+        Apply loaded save data to the player state.
 
         :param save_data: The loaded save data dictionary
         :type save_data: dict
         :returns: True if data was applied successfully
         :rtype: bool
         """
-        # Check version
         version = save_data.get("version")
         if version is None:
             return False
 
-        # Handle version migrations here if needed in the future
+        # Handle version migrations
         if version > SAVE_VERSION:
             # Save is from a newer version - can't load
             return False
 
-        # Restore currency
+        if version == 1:
+            # Migrate from v1 format (CurrencyManager/InstrumentManager)
+            return self._migrate_v1(save_data)
+
+        # Version 2: new PlayerState format
+        player_data = save_data.get("player", {})
+        new_state = PlayerState.from_dict(player_data)
+
+        # Apply to existing player state
+        self.player_state.notes = new_state.notes
+        self.player_state.inventory = new_state.inventory
+        self.player_state.calibration_offset = new_state.calibration_offset
+
+        return True
+
+    def _migrate_v1(self, save_data: dict) -> bool:
+        """
+        Migrate from v1 save format to current format.
+
+        V1 format:
+        {
+            "version": 1,
+            "currency": {"notes": int},
+            "purchases": {"instruments": {"drum": int, "trumpet": int, "violin": int}}
+        }
+
+        :param save_data: The v1 save data
+        :type save_data: dict
+        :returns: True if migration succeeded
+        :rtype: bool
+        """
+        # Extract currency
         currency = save_data.get("currency", {})
         notes = currency.get("notes", 0)
-        self.currency_manager.notes = notes
 
-        # Restore instruments
+        # Extract and convert instruments
+        # V1 used lowercase names, v2 uses IDs
         purchases = save_data.get("purchases", {})
-        instruments = purchases.get("instruments", {})
+        old_instruments = purchases.get("instruments", {})
 
-        for key, count in instruments.items():
-            instrument_type = INSTRUMENT_LOAD_KEYS.get(key)
-            if instrument_type and isinstance(count, int):
-                self.instrument_manager.owned[instrument_type] = count
+        # V1 keys map directly to v2 instrument IDs
+        inventory = {}
+        for key, count in old_instruments.items():
+            if isinstance(count, int) and count > 0:
+                inventory[key] = count
+
+        # Apply migrated data
+        self.player_state.notes = notes
+        self.player_state.inventory = inventory
+        self.player_state.calibration_offset = 0.0  # Not in v1
 
         return True
