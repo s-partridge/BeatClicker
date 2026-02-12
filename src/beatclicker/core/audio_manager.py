@@ -14,9 +14,12 @@ Classes:
 - AudioManager: FluidSynth wrapper for real-time synthesis
 """
 
+import contextlib
+import os
+import sys
 from enum import Enum, auto
 from pathlib import Path
-from typing import Dict, List, NamedTuple, Optional
+from typing import Dict, Generator, List, NamedTuple, Optional
 
 # FluidSynth import with error handling for missing library
 FLUIDSYNTH_ERROR: Optional[str] = None
@@ -27,6 +30,33 @@ except OSError as e:
     FLUIDSYNTH_AVAILABLE = False
     FLUIDSYNTH_ERROR = str(e)
     fluidsynth = None  # type: ignore
+
+
+@contextlib.contextmanager
+def _suppress_stderr() -> Generator[None, None, None]:
+    """
+    Temporarily suppress stderr output.
+
+    Used to silence FluidSynth's internal warnings about unavailable
+    drivers and devices that don't affect functionality.
+    """
+    # Flush any pending output
+    sys.stderr.flush()
+
+    # Save the original stderr file descriptor
+    original_stderr_fd = sys.stderr.fileno()
+    saved_stderr_fd = os.dup(original_stderr_fd)
+
+    try:
+        # Redirect stderr to devnull
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, original_stderr_fd)
+        os.close(devnull)
+        yield
+    finally:
+        # Restore stderr
+        os.dup2(saved_stderr_fd, original_stderr_fd)
+        os.close(saved_stderr_fd)
 
 
 # General MIDI program numbers for standard instruments
@@ -247,38 +277,38 @@ class AudioManager:
                   f"{soundfont_path}")
             return False
 
-        # Create synthesizer
-        try:
-            self.synth = fluidsynth.Synth()
-        except Exception as e:
-            print(f"[AudioManager] ERROR: Failed to create FluidSynth "
-                  f"synthesizer: {e}")
-            return False
+        # Create synthesizer and start audio driver
+        # Suppress FluidSynth's warnings about unavailable drivers/devices
+        with _suppress_stderr():
+            try:
+                self.synth = fluidsynth.Synth()
+            except Exception as e:
+                print(f"[AudioManager] ERROR: Failed to create FluidSynth "
+                      f"synthesizer: {e}")
+                return False
 
-        # Start audio driver
-        try:
-            if audio_driver:
-                self.synth.start(driver=audio_driver)
-            else:
-                self.synth.start()
-        except Exception as e:
-            print(f"[AudioManager] ERROR: Failed to start audio driver: {e}")
-            if audio_driver:
-                print(f"[AudioManager] Requested driver: {audio_driver}")
-            print("[AudioManager] Available drivers depend on your system "
-                  "configuration.")
-            print("[AudioManager] On Windows, try: dsound, wasapi, or waveout")
-            print("[AudioManager] On Linux, try: pulseaudio, alsa, or jack")
-            self.shutdown()
-            return False
+            try:
+                if audio_driver:
+                    self.synth.start(driver=audio_driver)
+                else:
+                    self.synth.start()
+            except Exception as e:
+                print(f"[AudioManager] ERROR: Failed to start audio driver: {e}")
+                if audio_driver:
+                    print(f"[AudioManager] Requested driver: {audio_driver}")
+                print("[AudioManager] Available drivers depend on your system "
+                      "configuration.")
+                print("[AudioManager] On Windows, try: dsound, wasapi, or waveout")
+                print("[AudioManager] On Linux, try: pulseaudio, alsa, or jack")
+                self.shutdown()
+                return False
 
-        # Load soundfont
-        try:
-            self.soundfont_id = self.synth.sfload(str(soundfont_path))
-        except Exception as e:
-            print(f"[AudioManager] ERROR: Exception loading soundfont: {e}")
-            self.shutdown()
-            return False
+            try:
+                self.soundfont_id = self.synth.sfload(str(soundfont_path))
+            except Exception as e:
+                print(f"[AudioManager] ERROR: Exception loading soundfont: {e}")
+                self.shutdown()
+                return False
 
         if self.soundfont_id == -1:
             print(f"[AudioManager] ERROR: Failed to load soundfont: "
