@@ -16,6 +16,17 @@ Classes:
 - SaveManager: Handles saving and loading game state
 - AudioManager: FluidSynth wrapper for real-time audio synthesis
 - InstrumentVoice: Enum of available audio voices
+- Scale: Musical scale with note generation and membership checking
+- ScaleType: Enum of available musical scale types
+- MeasureTracker: Tracks beat position within measures
+- TimeSignature: Named tuple representing a time signature
+- PatternManager: Orchestrates pattern selection and note generation
+- PatternMode: Enum of melodic pattern selection modes
+- DrumPattern: Maps beat positions to drum hits
+- MelodicPattern: Maps beat positions to scale degrees
+- DrumHit: A single drum note with velocity
+- MelodicNote: A single melodic note with velocity
+- BeatNotes: Complete note data for a single beat
 """
 
 from beatclicker.core.beat import Beat, BeatState
@@ -25,17 +36,36 @@ from beatclicker.core.currency_manager import CurrencyManager
 from beatclicker.core.instrument_manager import InstrumentManager, InstrumentType
 from beatclicker.core.save_manager import SaveManager
 from beatclicker.core.audio_manager import AudioManager, InstrumentVoice
+from beatclicker.core.music_theory import Scale, ScaleType
+from beatclicker.core.measure_tracker import MeasureTracker, TimeSignature, TIME_4_4, TIME_3_4
+from beatclicker.core.pattern_manager import (
+    PatternManager, PatternMode, DrumPattern, MelodicPattern,
+    DrumHit, MelodicNote, BeatNotes
+)
 
 __all__ = [
     "AudioManager",
     "Beat",
+    "BeatNotes",
     "BeatState",
     "BeatTracker",
     "ClickResult",
     "ChainTracker",
     "CurrencyManager",
+    "DrumHit",
+    "DrumPattern",
     "InstrumentManager",
     "InstrumentType",
     "InstrumentVoice",
+    "MeasureTracker",
+    "MelodicNote",
+    "MelodicPattern",
+    "PatternManager",
+    "PatternMode",
     "SaveManager",
+    "Scale",
+    "ScaleType",
+    "TIME_3_4",
+    "TIME_4_4",
+    "TimeSignature",
 ]
