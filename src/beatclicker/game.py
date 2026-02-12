@@ -16,7 +16,7 @@ import pygame
 from beatclicker.core import (
     AudioManager, Beat, BeatTracker, ChainTracker, CurrencyManager,
     ClickResult, InstrumentManager, InstrumentType, InstrumentVoice,
-    PatternManager, SaveManager
+    PatternManager, SaveManager, load_catalog
 )
 from beatclicker.ui.components import Component
 from beatclicker.ui.currency_display import CurrencyDisplay
@@ -109,6 +109,9 @@ class Game:
 
         self.clock: pygame.time.Clock = pygame.time.Clock()
         self.running: bool = True
+
+        # Load static game data
+        self.catalog = load_catalog()
 
         # Initialize core objects
         self.beat_tracker = BeatTracker(bpm=DEFAULT_BPM)

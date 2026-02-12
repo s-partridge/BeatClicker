@@ -29,6 +29,10 @@ Classes:
 - DrumHit: A single drum note with velocity
 - MelodicNote: A single melodic note with velocity
 - BeatNotes: Complete note data for a single beat
+- Instrument: Complete instrument definition with economy and audio properties
+
+Functions:
+- load_catalog: Load instrument definitions from config
 """
 
 from beatclicker.core.beat import Beat, BeatState
@@ -46,6 +50,8 @@ from beatclicker.core.pattern_manager import (
     PatternManager, PatternMode, ChordProgression,
     DrumPattern, MelodicPattern, DrumHit, MelodicNote, BeatNotes
 )
+from beatclicker.core.instrument import Instrument
+from beatclicker.core.catalog import load_catalog
 
 __all__ = [
     "AudioManager",
@@ -59,9 +65,11 @@ __all__ = [
     "CurrencyManager",
     "DrumHit",
     "DrumPattern",
+    "Instrument",
     "InstrumentManager",
     "InstrumentType",
     "InstrumentVoice",
+    "load_catalog",
     "MeasureTracker",
     "MelodicNote",
     "MelodicPattern",
