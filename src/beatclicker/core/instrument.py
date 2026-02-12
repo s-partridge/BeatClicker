@@ -1,15 +1,14 @@
 """
-Instrument definitions for BeatClicker.
+Instrument definition for BeatClicker.
 
 This module defines the Instrument class, which consolidates all properties
 of a purchasable instrument: identity, economy stats, and MIDI configuration.
-Static instrument definitions are provided as module-level constants.
 
 Classes:
 - Instrument: Complete instrument definition with economy and audio properties
 """
 
-from typing import Dict, Optional
+from typing import Any, Dict
 
 
 # Default cost scaling: cost doubles every 3 purchases
@@ -21,8 +20,7 @@ class Instrument:
     Complete definition of a purchasable instrument.
 
     Consolidates identity, economy configuration, and MIDI audio settings
-    into a single class. Static instrument definitions are created as
-    module-level constants and referenced by their string ID.
+    into a single class.
 
     Identity
     ========
@@ -134,6 +132,38 @@ class Instrument:
         self.release = release
         self.cutoff = cutoff
 
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "Instrument":
+        """
+        Construct an Instrument from a dictionary.
+
+        Creates an Instrument instance from a dictionary, typically loaded
+        from JSON configuration. Required keys: id, name, base_cost,
+        income_per_beat, midi_program, midi_channel, default_note.
+        Optional keys use class defaults if not present.
+
+        :param data: Dictionary containing instrument properties
+        :type data: Dict[str, Any]
+        :returns: New Instrument instance
+        :rtype: Instrument
+        :raises KeyError: If a required key is missing
+        """
+        return cls(
+            id=data["id"],
+            name=data["name"],
+            base_cost=data["base_cost"],
+            income_per_beat=data["income_per_beat"],
+            midi_program=data["midi_program"],
+            midi_channel=data["midi_channel"],
+            default_note=data["default_note"],
+            is_percussion=data.get("is_percussion", False),
+            cost_scale=data.get("cost_scale", DEFAULT_COST_SCALE),
+            velocity=data.get("velocity", 100),
+            attack=data.get("attack", 10),
+            release=data.get("release", 100),
+            cutoff=data.get("cutoff", 127)
+        )
+
     def get_cost(self, owned_count: int) -> int:
         """
         Calculate the purchase cost based on how many are already owned.
@@ -144,89 +174,3 @@ class Instrument:
         :rtype: int
         """
         return round(self.base_cost * (self.cost_scale ** owned_count))
-
-
-# General MIDI program numbers
-GM_TRUMPET = 56
-GM_VIOLIN = 40
-
-# General MIDI drum notes
-GM_DRUM_BASS = 36
-
-# MIDI channel constants
-CHANNEL_PERCUSSION = 9
-
-
-# Static instrument definitions
-DRUM = Instrument(
-    id="drum",
-    name="Drum",
-    base_cost=20,
-    income_per_beat=1,
-    midi_program=0,
-    midi_channel=CHANNEL_PERCUSSION,
-    default_note=GM_DRUM_BASS,
-    is_percussion=True,
-    velocity=100,
-    attack=5,
-    release=50,
-    cutoff=127
-)
-
-TRUMPET = Instrument(
-    id="trumpet",
-    name="Trumpet",
-    base_cost=200,
-    income_per_beat=3,
-    midi_program=GM_TRUMPET,
-    midi_channel=0,
-    default_note=60,
-    velocity=100,
-    attack=20,
-    release=150,
-    cutoff=100
-)
-
-VIOLIN = Instrument(
-    id="violin",
-    name="Violin",
-    base_cost=2000,
-    income_per_beat=10,
-    midi_program=GM_VIOLIN,
-    midi_channel=1,
-    default_note=60,
-    velocity=90,
-    attack=30,
-    release=200,
-    cutoff=110
-)
-
-
-# Registry of all instruments by ID
-INSTRUMENTS: Dict[str, Instrument] = {
-    DRUM.id: DRUM,
-    TRUMPET.id: TRUMPET,
-    VIOLIN.id: VIOLIN,
-}
-
-
-def get_instrument(instrument_id: str) -> Optional[Instrument]:
-    """
-    Look up an instrument by its ID.
-
-    :param instrument_id: The instrument's unique identifier
-    :type instrument_id: str
-    :returns: The instrument, or None if not found
-    :rtype: Optional[Instrument]
-    """
-    return INSTRUMENTS.get(instrument_id)
-
-
-def get_all_instruments() -> list:
-    """
-    Return a list of all defined instruments.
-
-    :returns: List of all Instrument objects
-    :rtype: list
-    """
-    return list(INSTRUMENTS.values())
