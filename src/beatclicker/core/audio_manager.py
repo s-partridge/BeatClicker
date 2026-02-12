@@ -18,7 +18,15 @@ from enum import Enum, auto
 from pathlib import Path
 from typing import Dict, List, NamedTuple, Optional
 
-import fluidsynth
+# FluidSynth import with error handling for missing library
+FLUIDSYNTH_ERROR: Optional[str] = None
+try:
+    import fluidsynth
+    FLUIDSYNTH_AVAILABLE = True
+except OSError as e:
+    FLUIDSYNTH_AVAILABLE = False
+    FLUIDSYNTH_ERROR = str(e)
+    fluidsynth = None  # type: ignore
 
 
 # General MIDI program numbers for standard instruments
@@ -181,6 +189,28 @@ class AudioManager:
         self.initialized = False
         self.master_volume = 1.0
 
+    @staticmethod
+    def is_available() -> bool:
+        """
+        Check if FluidSynth library is available on this system.
+
+        :returns: True if FluidSynth can be loaded
+        :rtype: bool
+        """
+        return FLUIDSYNTH_AVAILABLE
+
+    @staticmethod
+    def get_availability_error() -> Optional[str]:
+        """
+        Return the error message if FluidSynth is not available.
+
+        :returns: Error message, or None if available
+        :rtype: Optional[str]
+        """
+        if FLUIDSYNTH_AVAILABLE:
+            return None
+        return FLUIDSYNTH_ERROR
+
     def initialize(self, soundfont_path: Path,
                    audio_driver: Optional[str] = None) -> bool:
         """
@@ -197,26 +227,72 @@ class AudioManager:
         if self.initialized:
             self.shutdown()
 
+        # Check if FluidSynth library is available
+        if not FLUIDSYNTH_AVAILABLE:
+            print("[AudioManager] ERROR: FluidSynth library not available.")
+            print(f"[AudioManager] Details: {FLUIDSYNTH_ERROR}")
+            print("[AudioManager] On Windows: Install FluidSynth and ensure "
+                  "libfluidsynth.dll is in PATH.")
+            print("[AudioManager] On Linux: Run 'sudo apt install fluidsynth'")
+            return False
+
+        # Verify soundfont file exists
+        if not soundfont_path.exists():
+            print(f"[AudioManager] ERROR: Soundfont file not found: "
+                  f"{soundfont_path}")
+            return False
+
+        if not soundfont_path.is_file():
+            print(f"[AudioManager] ERROR: Soundfont path is not a file: "
+                  f"{soundfont_path}")
+            return False
+
+        # Create synthesizer
         try:
             self.synth = fluidsynth.Synth()
+        except Exception as e:
+            print(f"[AudioManager] ERROR: Failed to create FluidSynth "
+                  f"synthesizer: {e}")
+            return False
 
+        # Start audio driver
+        try:
             if audio_driver:
                 self.synth.start(driver=audio_driver)
             else:
                 self.synth.start()
-
-            self.soundfont_id = self.synth.sfload(str(soundfont_path))
-            if self.soundfont_id == -1:
-                self.shutdown()
-                return False
-
-            self._configure_channels()
-            self.initialized = True
-            return True
-
-        except Exception:
+        except Exception as e:
+            print(f"[AudioManager] ERROR: Failed to start audio driver: {e}")
+            if audio_driver:
+                print(f"[AudioManager] Requested driver: {audio_driver}")
+            print("[AudioManager] Available drivers depend on your system "
+                  "configuration.")
+            print("[AudioManager] On Windows, try: dsound, wasapi, or waveout")
+            print("[AudioManager] On Linux, try: pulseaudio, alsa, or jack")
             self.shutdown()
             return False
+
+        # Load soundfont
+        try:
+            self.soundfont_id = self.synth.sfload(str(soundfont_path))
+        except Exception as e:
+            print(f"[AudioManager] ERROR: Exception loading soundfont: {e}")
+            self.shutdown()
+            return False
+
+        if self.soundfont_id == -1:
+            print(f"[AudioManager] ERROR: Failed to load soundfont: "
+                  f"{soundfont_path}")
+            print("[AudioManager] The file may be corrupted or in an "
+                  "unsupported format.")
+            self.shutdown()
+            return False
+
+        self._configure_channels()
+        self.initialized = True
+        print(f"[AudioManager] Initialized successfully with soundfont: "
+              f"{soundfont_path.name}")
+        return True
 
     def _configure_channels(self) -> None:
         """
@@ -240,6 +316,8 @@ class AudioManager:
         Stops all notes, deletes the synthesizer, and releases resources.
         Safe to call multiple times or when not initialized.
         """
+        was_initialized = self.initialized
+
         if self.synth is not None:
             self.stop_all_notes()
             self.synth.delete()
@@ -248,6 +326,9 @@ class AudioManager:
         self.soundfont_id = None
         self.active_notes.clear()
         self.initialized = False
+
+        if was_initialized:
+            print("[AudioManager] Shut down.")
 
     def update(self, dt_ms: float) -> None:
         """
