@@ -10,10 +10,9 @@ Classes:
 - ClickResult: Enum representing the result of a click evaluation
 - BeatTracker: Central timing authority managing beats and evaluation
 - ChainTracker: Tracks consecutive successful clicks
-- CurrencyManager: Manages note currency
-- InstrumentType: Enum of available instrument types
-- InstrumentManager: Tracks owned instruments and calculates idle income
-- SaveManager: Handles saving and loading game state
+- PlayerState: Persistent player data (currency, inventory, calibration)
+- MusicState: Runtime musical state (timing, patterns)
+- SaveManager: Handles saving and loading player state
 - AudioManager: FluidSynth wrapper for real-time audio synthesis
 - InstrumentVoice: Enum of available audio voices
 - Scale: Musical scale with note generation and membership checking
@@ -33,13 +32,16 @@ Classes:
 
 Functions:
 - load_catalog: Load instrument definitions from config
+
+Deprecated (kept for compatibility):
+- InstrumentType: Enum of instrument types (used by PatternManager)
 """
 
 from beatclicker.core.beat import Beat, BeatState
 from beatclicker.core.beat_tracker import BeatTracker, ClickResult
 from beatclicker.core.chain_tracker import ChainTracker
-from beatclicker.core.currency_manager import CurrencyManager
-from beatclicker.core.instrument_manager import InstrumentManager, InstrumentType
+from beatclicker.core.player_state import PlayerState
+from beatclicker.core.music_state import MusicState
 from beatclicker.core.save_manager import SaveManager
 from beatclicker.core.audio_manager import AudioManager, InstrumentVoice
 from beatclicker.core.music_theory import Scale, ScaleType
@@ -53,6 +55,9 @@ from beatclicker.core.pattern_manager import (
 from beatclicker.core.instrument import Instrument
 from beatclicker.core.catalog import load_catalog
 
+# Deprecated: kept for PatternManager compatibility
+from beatclicker.core.instrument_manager import InstrumentType
+
 __all__ = [
     "AudioManager",
     "Beat",
@@ -62,20 +67,20 @@ __all__ = [
     "ChordProgression",
     "ClickResult",
     "ChainTracker",
-    "CurrencyManager",
     "DrumHit",
     "DrumPattern",
     "Instrument",
-    "InstrumentManager",
-    "InstrumentType",
+    "InstrumentType",  # Deprecated: kept for PatternManager
     "InstrumentVoice",
     "load_catalog",
     "MeasureTracker",
     "MelodicNote",
     "MelodicPattern",
+    "MusicState",
     "PatternManager",
     "PatternMode",
     "PhraseTracker",
+    "PlayerState",
     "SaveManager",
     "Scale",
     "ScaleType",
