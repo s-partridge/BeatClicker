@@ -8,7 +8,7 @@ Classes:
 - Game: Main game controller and loop manager
 """
 
-from pathlib import Path
+from beatclicker.core import config
 from typing import List, Tuple
 
 import pygame
@@ -42,10 +42,6 @@ COLOR_BACKGROUND = (26, 26, 46)  # #1a1a2e - dark navy
 # Game settings
 DEFAULT_BPM = 120.0
 BASE_NOTES_PER_CLICK = 1
-SAVE_FILE_PATH = "beatclicker_save.json"
-
-# Audio settings
-SOUNDFONT_PATH = Path("assets/audio/FluidR3_GM/FluidR3_GM.sf2")
 
 # Timing multipliers
 PERFECT_MULTIPLIER = 3.0
@@ -124,7 +120,7 @@ class Game:
             self.currency_manager,
             self.instrument_manager
         )
-        self.save_manager.load(SAVE_FILE_PATH)
+        self.save_manager.load(config.DEFAULT_SAVE_PATH)
 
         # Initialize audio manager
         self.audio_manager = AudioManager()
@@ -247,7 +243,7 @@ class Game:
                 print(f"[Game] Details: {error}")
             return
 
-        if not self.audio_manager.initialize(SOUNDFONT_PATH):
+        if not self.audio_manager.initialize(config.SOUNDFONT_PATH):
             print("[Game] Audio disabled: Failed to initialize audio system.")
             return
 
@@ -403,13 +399,13 @@ class Game:
         """
         Handle save button click from menu.
         """
-        self.save_manager.save(SAVE_FILE_PATH)
+        self.save_manager.save(config.DEFAULT_SAVE_PATH)
 
     def _on_menu_load(self) -> None:
         """
         Handle load button click from menu.
         """
-        self.save_manager.load(SAVE_FILE_PATH)
+        self.save_manager.load(config.DEFAULT_SAVE_PATH)
 
     def run(self) -> None:
         """
@@ -425,7 +421,7 @@ class Game:
             self._render()
 
         # Cleanup on exit
-        self.save_manager.save(SAVE_FILE_PATH)
+        self.save_manager.save(config.DEFAULT_SAVE_PATH)
         self.audio_manager.shutdown()
 
     def _handle_events(self) -> None:

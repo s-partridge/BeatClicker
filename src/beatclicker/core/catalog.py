@@ -12,7 +12,7 @@ import json
 from pathlib import Path
 from typing import Dict, Optional
 
-from beatclicker.core.game_config import INSTRUMENTS_CONFIG_PATH
+from beatclicker.core import config
 from beatclicker.core.instrument import Instrument
 
 
@@ -30,7 +30,7 @@ def load_catalog(config_path: Optional[Path] = None) -> Dict[str, Instrument]:
     :raises FileNotFoundError: If the configuration file does not exist
     :raises json.JSONDecodeError: If the configuration file is invalid JSON
     """
-    path = config_path or INSTRUMENTS_CONFIG_PATH
+    path = config_path or config.INSTRUMENTS_CONFIG_PATH
 
     with open(path, "r", encoding="utf-8") as f:
         data = json.load(f)
