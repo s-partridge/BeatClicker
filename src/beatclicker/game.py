@@ -204,12 +204,8 @@ class Game:
             position=(store_x, store_y),
             width=store_width,
             height=store_height,
-            get_instrument_types=self._get_instrument_ids,
-            get_instrument_name=self._get_instrument_name,
-            get_instrument_cost=self._get_instrument_cost,
-            get_instrument_income=self._get_instrument_income,
-            get_owned_count=self._get_owned_count,
-            can_afford=self.player_state.can_afford,
+            catalog=self.catalog,
+            player_state=self.player_state,
             on_purchase=self._on_instrument_purchase
         )
         self.components.append(self.store_panel)
@@ -250,61 +246,6 @@ class Game:
         """
         self.music_state.set_offset(offset_ms)
         self.player_state.calibration_offset = offset_ms
-
-    def _get_instrument_ids(self) -> List[str]:
-        """
-        Return list of all instrument IDs.
-
-        :returns: List of instrument IDs
-        :rtype: List[str]
-        """
-        return list(self.catalog.keys())
-
-    def _get_instrument_name(self, instrument_id: str) -> str:
-        """
-        Return the display name of an instrument.
-
-        :param instrument_id: The instrument ID
-        :type instrument_id: str
-        :returns: Display name
-        :rtype: str
-        """
-        instrument = self.catalog.get(instrument_id)
-        return instrument.name if instrument else "Unknown"
-
-    def _get_instrument_cost(self, instrument_id: str) -> int:
-        """
-        Return the current cost to purchase an instrument.
-
-        :param instrument_id: The instrument ID
-        :type instrument_id: str
-        :returns: Cost in notes
-        :rtype: int
-        """
-        return self.player_state.get_instrument_cost(instrument_id, self.catalog)
-
-    def _get_instrument_income(self, instrument_id: str) -> int:
-        """
-        Return the income per beat for an instrument.
-
-        :param instrument_id: The instrument ID
-        :type instrument_id: str
-        :returns: Notes per beat
-        :rtype: int
-        """
-        instrument = self.catalog.get(instrument_id)
-        return instrument.income_per_beat if instrument else 0
-
-    def _get_owned_count(self, instrument_id: str) -> int:
-        """
-        Return the count of owned instruments.
-
-        :param instrument_id: The instrument ID
-        :type instrument_id: str
-        :returns: Number owned
-        :rtype: int
-        """
-        return self.player_state.get_owned_count(instrument_id)
 
     def _set_up_audio(self) -> None:
         """

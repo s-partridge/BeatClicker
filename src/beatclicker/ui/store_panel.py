@@ -12,6 +12,8 @@ from typing import Tuple, Callable, List, Dict
 
 import pygame
 
+from beatclicker.core.instrument import Instrument
+from beatclicker.core.player_state import PlayerState
 from beatclicker.ui.components import (
     Component, Panel, Label, Button,
     COLOR_PANEL_BG, COLOR_TEXT, COLOR_ACCENT_SECONDARY, COLOR_ACCENT_PRIMARY
@@ -42,6 +44,10 @@ class StorePanel(Component):
     :vartype width: int
     :ivar height: The panel height in pixels
     :vartype height: int
+    :ivar catalog: Dictionary of instrument definitions
+    :vartype catalog: Dict[str, Instrument]
+    :ivar player_state: Player state for inventory and currency
+    :vartype player_state: PlayerState
     :ivar panel: The background panel component
     :vartype panel: Panel
     :ivar header_label: The "Store" header label
@@ -58,15 +64,11 @@ class StorePanel(Component):
 
     def __init__(self, surface: pygame.Surface, position: Tuple[int, int],
                  width: int, height: int,
-                 get_instrument_types: Callable[[], List[str]],
-                 get_instrument_name: Callable[[str], str],
-                 get_instrument_cost: Callable[[str], int],
-                 get_instrument_income: Callable[[str], int],
-                 get_owned_count: Callable[[str], int],
-                 can_afford: Callable[[int], bool],
+                 catalog: Dict[str, Instrument],
+                 player_state: PlayerState,
                  on_purchase: Callable[[str], None]) -> None:
         """
-        Initialize the store panel with instrument data callbacks.
+        Initialize the store panel with instrument catalog and player state.
 
         :param surface: The PyGame surface to draw on
         :type surface: pygame.Surface
@@ -76,18 +78,10 @@ class StorePanel(Component):
         :type width: int
         :param height: The panel height in pixels
         :type height: int
-        :param get_instrument_types: Return list of all instrument IDs
-        :type get_instrument_types: Callable[[], List[str]]
-        :param get_instrument_name: Return display name for instrument
-        :type get_instrument_name: Callable[[str], str]
-        :param get_instrument_cost: Return current cost for instrument
-        :type get_instrument_cost: Callable[[str], int]
-        :param get_instrument_income: Return income per beat for instrument
-        :type get_instrument_income: Callable[[str], int]
-        :param get_owned_count: Return owned count for instrument
-        :type get_owned_count: Callable[[str], int]
-        :param can_afford: Return whether player can afford amount
-        :type can_afford: Callable[[int], bool]
+        :param catalog: Dictionary of instrument definitions
+        :type catalog: Dict[str, Instrument]
+        :param player_state: Player state for inventory and currency
+        :type player_state: PlayerState
         :param on_purchase: Callback when purchasing an instrument
         :type on_purchase: Callable[[str], None]
         """
@@ -95,13 +89,9 @@ class StorePanel(Component):
         self.width = width
         self.height = height
 
-        # Store callbacks
-        self.get_instrument_types = get_instrument_types
-        self.get_instrument_name = get_instrument_name
-        self.get_instrument_cost = get_instrument_cost
-        self.get_instrument_income = get_instrument_income
-        self.get_owned_count = get_owned_count
-        self.can_afford = can_afford
+        # Store references
+        self.catalog = catalog
+        self.player_state = player_state
         self.on_purchase = on_purchase
 
         # Create background panel
@@ -127,7 +117,7 @@ class StorePanel(Component):
         )
 
         # Create instrument UI elements
-        self.instrument_ids: List[str] = get_instrument_types()
+        self.instrument_ids: List[str] = list(catalog.keys())
         self.name_labels: Dict[str, Label] = {}
         self.info_labels: Dict[str, Label] = {}
         self.buy_buttons: Dict[str, Button] = {}
@@ -145,8 +135,9 @@ class StorePanel(Component):
             row_y = base_y + i * ROW_HEIGHT + ROW_PADDING
 
             # Name label (includes income info)
-            name = self.get_instrument_name(instrument_id)
-            income = self.get_instrument_income(instrument_id)
+            instrument = self.catalog[instrument_id]
+            name = instrument.name
+            income = instrument.income_per_beat
             name_text = f"{name} (+{income}/beat)"
             name_label = Label(
                 surface=self.surface,
@@ -198,8 +189,10 @@ class StorePanel(Component):
         :rtype: Callable[[], None]
         """
         def purchase_callback() -> None:
-            cost = self.get_instrument_cost(instrument_id)
-            if self.can_afford(cost):
+            cost = self.player_state.get_instrument_cost(
+                instrument_id, self.catalog
+            )
+            if self.player_state.can_afford(cost):
                 self.on_purchase(instrument_id)
 
         return purchase_callback
@@ -222,9 +215,11 @@ class StorePanel(Component):
         :type dt: int
         """
         for instrument_id in self.instrument_ids:
-            cost = self.get_instrument_cost(instrument_id)
-            owned = self.get_owned_count(instrument_id)
-            affordable = self.can_afford(cost)
+            cost = self.player_state.get_instrument_cost(
+                instrument_id, self.catalog
+            )
+            owned = self.player_state.get_owned_count(instrument_id)
+            affordable = self.player_state.can_afford(cost)
 
             # Update info label
             info_text = f"Cost: {cost}  |  Owned: {owned}"
