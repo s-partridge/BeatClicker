@@ -82,6 +82,7 @@ Systems implement only the hooks they need. The Engine calls what's implemented.
 
 | System | Location | Responsibility |
 |--------|----------|----------------|
+| **EventDispatcher** | `engine/systems/` | Pub/sub event channels for decoupled communication |
 | **WindowSystem** | `engine/systems/` | PyGame window, display surface, clock |
 | **AudioSystem** | `engine/systems/` | FluidSynth wrapper, note playback, soundfonts |
 | **FileSystem** | `engine/systems/` | JSON save/load |
@@ -240,55 +241,52 @@ Engine.run()  [MAIN LOOP]
 
 ---
 
-## Dependency Injection Strategy
+## Event System
 
-### Rules
+### Overview
 
-1. **Systems/Actors access each other via Engine**
-   ```python
-   class Store(Actor):
-       def set_up(self) -> None:
-           audio_list = engine.get_systems_by_type(AudioSystem)
-           self.audio = audio_list[0] if audio_list else None
-           # Or by name if known:
-           self.audio = engine.get_system_by_name("AudioSystem")
-   ```
+The EventDispatcher provides decoupled communication between components. Publishers
+fire events on named channels without knowing who's listening. Subscribers register
+for channels they care about without knowing who's publishing.
 
-2. **Prefer object references over callbacks for data access**
-   ```python
-   # BAD: 6 callbacks
-   def __init__(self, get_bpm, set_bpm, get_offset, set_offset, ...):
+This solves the dangling reference problem: widgets don't hold references to actors,
+they subscribe to event channels. When an actor dies, it fires a death event (or
+simply stops publishing), and widgets handle it gracefully.
 
-   # GOOD: Object references
-   def __init__(self, music: MusicController, player_state: PlayerState):
-       self.music = music
-       # Access directly: self.music.bpm
-   ```
+### EventDispatcher API
 
-3. **Use callbacks for actions that cross boundaries**
-   ```python
-   on_click: Callable[[], None]           # User action → actor
-   on_purchase: Callable[[str], None]     # Widget → actor
-   ```
+```python
+class EventDispatcher:
+    def subscribe(self, channel: str, callback: Callable[[dict], None]) -> int
+    def unsubscribe(self, subscription_id: int) -> None
+    def publish(self, channel: str, data: dict) -> None
+```
 
-4. **Display widgets receive actor/state references**
-   ```python
-   class ChainDisplay(ReadOnlyView):
-       def __init__(self, chain_tracker: ChainTracker):
-           self.chain_tracker = chain_tracker
+- `subscribe()` returns a subscription ID for later unsubscription
+- `callback` receives a dict with event data
+- `publish()` delivers to all subscribers on that channel synchronously
 
-       def draw(self, surface):
-           chain = self.chain_tracker.get_chain()
-   ```
+### Event Channels (Examples)
 
-### Current Inconsistencies to Fix
+| Channel | Data | Publisher | Subscribers |
+|---------|------|-----------|-------------|
+| `beat_hit` | `{timing, accuracy}` | MusicController | ChainTracker, UI |
+| `chain_changed` | `{chain, multiplier}` | ChainTracker | ChainDisplay |
+| `notes_changed` | `{notes}` | PlayerState | CurrencyDisplay |
+| `actor_removed` | `{actor_id}` | Engine | Any interested widgets |
 
-| Widget | Current | Target |
-|--------|---------|--------|
-| CalibrationPanel | 6 getter/setter callbacks | MusicController + PlayerState refs |
-| TempoBar | 5 getter callbacks | MusicController ref |
-| ChainDisplay | 2 getter callbacks | ChainTracker ref |
-| StorePanel | callbacks | Store ref |
+### Service Access
+
+Systems can hold references to other systems directly. Systems always exist for
+the lifetime of the engine, so dangling references aren't a concern. Actors look
+up systems via engine getter functions:
+
+```python
+class Store(Actor):
+    def set_up(self) -> None:
+        self.audio = engine.get_system_by_name("AudioSystem")
+        self.events = engine.get_system_by_name("EventDispatcher")
+```
 
 ---
 
@@ -309,6 +307,7 @@ src/beatclicker/
 │   ├── readonly_view.py              # Widget subtype - display only
 │   └── systems/
 │       ├── __init__.py
+│       ├── event_dispatcher.py       # Pub/sub event system [NEW]
 │       ├── window_system.py          # PyGame window management [NEW]
 │       ├── audio_system.py           # FluidSynth wrapper [MOVED from core/audio_manager.py]
 │       └── file_system.py            # JSON save/load [MOVED from core/save_manager.py]
@@ -381,6 +380,7 @@ Everything in `core/` and `ui/` is BeatClicker-specific.
 | (new) | `engine/engine.py` | Core engine class |
 | (new) | `engine/system.py` | System ABC |
 | (new) | `engine/actor.py` | Actor ABC |
+| (new) | `engine/systems/event_dispatcher.py` | Pub/sub event system |
 | (new) | `engine/widgets/widget.py` | Widget ABC |
 | (new) | `engine/widgets/container.py` | Widget subtype |
 | (new) | `engine/widgets/readonly_view.py` | Widget subtype |
@@ -402,10 +402,11 @@ Create the core engine infrastructure:
 2. Create `engine/system.py` - System ABC with lifecycle hooks
 3. Create `engine/actor.py` - Actor ABC with lifecycle hooks
 4. Create `engine/engine.py` - Engine class (systems + actors registries, runs loop)
-5. Create `engine/systems/window_system.py` - PyGame window management
-6. Move `core/audio_manager.py` → `engine/systems/audio_system.py`
-7. Move `core/save_manager.py` → `engine/systems/file_system.py`
-8. Add re-export aliases at old locations for backward compatibility
+5. Create `engine/systems/event_dispatcher.py` - Pub/sub event system
+6. Create `engine/systems/window_system.py` - PyGame window management
+7. Move `core/audio_manager.py` → `engine/systems/audio_system.py`
+8. Move `core/save_manager.py` → `engine/systems/file_system.py`
+9. Add re-export aliases at old locations for backward compatibility
 
 ### Phase 2: Widget Infrastructure
 
@@ -438,14 +439,14 @@ Migrate UI widgets to extend concrete base classes:
 4. Migrate CurrencyDisplay to extend Label
 5. Migrate ChainDisplay to extend Label
 
-### Phase 5: Dependency Injection Cleanup
+### Phase 5: Event Integration
 
-Standardize how widgets access actors and state:
+Wire up event-based communication:
 
-1. CalibrationPanel: Replace callbacks with actor/state refs
-2. TempoBar: Replace callbacks with MusicController actor ref
-3. ChainDisplay: Replace callbacks with ChainTracker actor ref
-4. StorePanel: Replace callbacks with Store actor ref
+1. Define event channels for game state changes (beat_hit, chain_changed, notes_changed, etc.)
+2. Actors publish events when state changes
+3. Widgets subscribe to relevant channels instead of holding actor references
+4. Replace callback patterns with event subscriptions
 
 ### Phase 6: Refactor Game
 
