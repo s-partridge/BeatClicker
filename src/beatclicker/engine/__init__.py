@@ -1,5 +1,5 @@
 """
-BeatClicker game engine infrastructure.
+Game engine infrastructure.
 
 This package contains reusable engine components that could work for any game.
 The engine manages systems (infrastructure) and actors (game entities) through
