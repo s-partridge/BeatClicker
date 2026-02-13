@@ -12,15 +12,10 @@ Entry Point:
     engine: Module-level Engine singleton
 """
 
-from typing import TypeVar
-
 import pygame
 
 from beatclicker.engine.system import System
 from beatclicker.engine.actor import Actor
-
-T = TypeVar("T", bound=System)
-U = TypeVar("U", bound=Actor)
 
 
 class Engine:
@@ -28,8 +23,8 @@ class Engine:
     Main game engine that manages systems, actors, and the game loop.
 
     The Engine maintains two registries: systems (infrastructure) and actors
-    (game entities). It runs the main loop, calling lifecycle hooks on
-    registered components in the appropriate order.
+    (game entities), both keyed by unique ID. It runs the main loop, calling
+    lifecycle hooks on registered components in the appropriate order.
 
     Any game should only ever have one Engine. Use the module-level `engine`
     singleton rather than instantiating this class directly.
@@ -46,10 +41,10 @@ class Engine:
 
     :ivar running: Whether the main loop is currently running
     :vartype running: bool
-    :ivar _systems: Registry of systems by type
-    :vartype _systems: dict[type[System], System]
-    :ivar _actors: Registry of actors by type
-    :vartype _actors: dict[type[Actor], Actor]
+    :ivar _systems: Registry of systems by ID
+    :vartype _systems: dict[int, System]
+    :ivar _actors: Registry of actors by ID
+    :vartype _actors: dict[int, Actor]
     :ivar _clock: Pygame clock for frame timing
     :vartype _clock: pygame.time.Clock or None
     """
@@ -59,8 +54,8 @@ class Engine:
         Initialize the engine with empty registries.
         """
         self.running: bool = False
-        self._systems: dict[type[System], System] = {}
-        self._actors: dict[type[Actor], Actor] = {}
+        self._systems: dict[int, System] = {}
+        self._actors: dict[int, Actor] = {}
         self._clock: pygame.time.Clock | None = None
 
     def register_system(self, system: System) -> None:
@@ -71,12 +66,11 @@ class Engine:
 
         :param system: The system to register
         :type system: System
-        :raises TypeError: If a system of the same type is already registered
+        :raises ValueError: If a system with this ID is already registered
         """
-        system_type = type(system)
-        if system_type in self._systems:
-            raise TypeError(f"System of type {system_type.__name__} already registered")
-        self._systems[system_type] = system
+        if system.system_id in self._systems:
+            raise ValueError(f"System with ID {system.system_id} already registered")
+        self._systems[system.system_id] = system
         system.set_up()
 
     def register_actor(self, actor: Actor) -> None:
@@ -87,41 +81,96 @@ class Engine:
 
         :param actor: The actor to register
         :type actor: Actor
-        :raises TypeError: If an actor of the same type is already registered
+        :raises ValueError: If an actor with this ID is already registered
         """
-        actor_type = type(actor)
-        if actor_type in self._actors:
-            raise TypeError(f"Actor of type {actor_type.__name__} already registered")
-        self._actors[actor_type] = actor
+        if actor.actor_id in self._actors:
+            raise ValueError(f"Actor with ID {actor.actor_id} already registered")
+        self._actors[actor.actor_id] = actor
         actor.set_up()
 
-    def get_system(self, system_type: type[T]) -> T:
+    def get_system_by_id(self, system_id: int) -> System:
         """
-        Retrieve a registered system by type.
+        Retrieve a registered system by its unique ID.
 
-        :param system_type: The type of system to retrieve
-        :type system_type: type[T]
+        :param system_id: The unique ID of the system
+        :type system_id: int
         :returns: The registered system
-        :rtype: T
-        :raises KeyError: If no system of that type is registered
+        :rtype: System
+        :raises KeyError: If no system with that ID is registered
         """
-        if system_type not in self._systems:
-            raise KeyError(f"No system of type {system_type.__name__} registered")
-        return self._systems[system_type]  # type: ignore[return-value]
+        if system_id not in self._systems:
+            raise KeyError(f"No system with ID {system_id} registered")
+        return self._systems[system_id]
 
-    def get_actor(self, actor_type: type[U]) -> U:
+    def get_actor_by_id(self, actor_id: int) -> Actor:
         """
-        Retrieve a registered actor by type.
+        Retrieve a registered actor by its unique ID.
 
-        :param actor_type: The type of actor to retrieve
-        :type actor_type: type[U]
+        :param actor_id: The unique ID of the actor
+        :type actor_id: int
         :returns: The registered actor
-        :rtype: U
-        :raises KeyError: If no actor of that type is registered
+        :rtype: Actor
+        :raises KeyError: If no actor with that ID is registered
         """
-        if actor_type not in self._actors:
-            raise KeyError(f"No actor of type {actor_type.__name__} registered")
-        return self._actors[actor_type]  # type: ignore[return-value]
+        if actor_id not in self._actors:
+            raise KeyError(f"No actor with ID {actor_id} registered")
+        return self._actors[actor_id]
+
+    def get_system_by_name(self, name: str) -> System:
+        """
+        Retrieve a registered system by name.
+
+        If multiple systems share the same name, returns the first match.
+
+        :param name: The name of the system
+        :type name: str
+        :returns: The registered system
+        :rtype: System
+        :raises KeyError: If no system with that name is registered
+        """
+        for system in self._systems.values():
+            if system.system_name == name:
+                return system
+        raise KeyError(f"No system with name {name!r} registered")
+
+    def get_actor_by_name(self, name: str) -> Actor:
+        """
+        Retrieve a registered actor by name.
+
+        If multiple actors share the same name, returns the first match.
+
+        :param name: The name of the actor
+        :type name: str
+        :returns: The registered actor
+        :rtype: Actor
+        :raises KeyError: If no actor with that name is registered
+        """
+        for actor in self._actors.values():
+            if actor.actor_name == name:
+                return actor
+        raise KeyError(f"No actor with name {name!r} registered")
+
+    def get_systems_by_type(self, system_type: type) -> list[System]:
+        """
+        Retrieve all registered systems of a given type.
+
+        :param system_type: The type of systems to retrieve
+        :type system_type: type
+        :returns: List of matching systems (empty if none found)
+        :rtype: list[System]
+        """
+        return [s for s in self._systems.values() if isinstance(s, system_type)]
+
+    def get_actors_by_type(self, actor_type: type) -> list[Actor]:
+        """
+        Retrieve all registered actors of a given type.
+
+        :param actor_type: The type of actors to retrieve
+        :type actor_type: type
+        :returns: List of matching actors (empty if none found)
+        :rtype: list[Actor]
+        """
+        return [a for a in self._actors.values() if isinstance(a, actor_type)]
 
     def run(self) -> None:
         """

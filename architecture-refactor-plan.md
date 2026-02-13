@@ -39,18 +39,23 @@ The Game class becomes pure configuration:
 ### 2. Engine
 
 The Engine is reusable infrastructure that runs any game:
-- Maintains two registries: Systems (infrastructure) and Actors (game entities)
+- Maintains two registries: Systems (infrastructure) and Actors (game entities), both keyed by ID
 - Runs the main loop: `handle_events() → update(dt) → render()`
 - Calls lifecycle hooks on systems and actors that implement them
-- Provides access to systems and actors by type
 - Fully agnostic—makes no assumptions about what's registered
 
 ```python
 class Engine:
+    _systems: dict[int, System]             # Registry keyed by system_id
+    _actors: dict[int, Actor]               # Registry keyed by actor_id
     def register_system(self, system: System) -> None
     def register_actor(self, actor: Actor) -> None
-    def get_system(self, system_type: Type[T]) -> T
-    def get_actor(self, actor_type: Type[T]) -> T
+    def get_system_by_id(self, system_id: int) -> System
+    def get_actor_by_id(self, actor_id: int) -> Actor
+    def get_system_by_name(self, name: str) -> System
+    def get_actor_by_name(self, name: str) -> Actor
+    def get_systems_by_type(self, system_type: type) -> list[System]
+    def get_actors_by_type(self, actor_type: type) -> list[Actor]
     def run(self) -> None      # Main loop
     def shutdown(self) -> None
 ```
@@ -92,9 +97,9 @@ and receive lifecycle hooks.
 class Actor(ABC):
     _actor_id : int                # Unique actor identifier, set on creation
     actor_name : str               # Name for an actor, not unique, editable
-    def tear_down(self) -> None:   # Called once after object creation
+    def set_up(self) -> None:      # Called once after registration
     def update(self, dt: float) -> None:  # Called each frame (optional)
-    def tear_down(self) -> None:     # Called once before object destruction
+    def tear_down(self) -> None:   # Called once before object destruction
 ```
 
 | Actor | Location | Responsibility |
@@ -242,9 +247,11 @@ Engine.run()  [MAIN LOOP]
 1. **Systems/Actors access each other via Engine**
    ```python
    class Store(Actor):
-       def initialize(self) -> None:
-           self.audio = self.engine.get_system(AudioSystem)
-           self.player_state = self.engine.get_actor(PlayerController).player_state
+       def set_up(self) -> None:
+           audio_list = engine.get_systems_by_type(AudioSystem)
+           self.audio = audio_list[0] if audio_list else None
+           # Or by name if known:
+           self.audio = engine.get_system_by_name("AudioSystem")
    ```
 
 2. **Prefer object references over callbacks for data access**
