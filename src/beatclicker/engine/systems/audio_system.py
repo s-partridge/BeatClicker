@@ -1,16 +1,17 @@
 """
-Audio synthesis management for BeatClicker.
+Audio synthesis system for real-time sound playback.
 
-This module provides real-time audio synthesis using FluidSynth and
+This system provides real-time audio synthesis using FluidSynth and
 soundfonts. It reads MIDI configuration from Instrument objects and
 provides functions for triggering notes with control over pitch,
 velocity, and duration.
 
-The AudioManager is designed to integrate with the game's beat system,
+The AudioSystem is designed to integrate with the game's beat system,
 allowing instruments to play harmonically on beat events.
 
 Classes:
-- AudioManager: FluidSynth wrapper for real-time synthesis
+    AudioSystem: FluidSynth wrapper System for real-time synthesis
+    ActiveNote: Internal tracking of playing notes
 """
 
 import contextlib
@@ -19,6 +20,7 @@ import sys
 from pathlib import Path
 from typing import Dict, Generator, List, Optional
 
+from beatclicker.engine.system import System
 from beatclicker.core.instrument import Instrument
 
 # FluidSynth import with error handling for missing library
@@ -85,7 +87,7 @@ class ActiveNote:
     """
     Track an active (currently playing) note.
 
-    Used internally by AudioManager to manage note lifetimes and
+    Used internally by AudioSystem to manage note lifetimes and
     handle note-off events after duration expires.
 
     :ivar channel: MIDI channel the note is playing on
@@ -127,13 +129,26 @@ class ActiveNote:
         return self.remaining_ms <= 0
 
 
-class AudioManager:
+class AudioSystem(System):
     """
-    Manage real-time audio synthesis using FluidSynth.
+    System for real-time audio synthesis using FluidSynth.
 
     Wraps the FluidSynth synthesizer to provide a simple interface for
     playing instrument sounds. Handles soundfont loading, channel
     configuration, and note lifetime management.
+
+    Two-Phase Initialization
+    ========================
+
+    The AudioSystem has a two-phase initialization:
+    1. __init__() creates the system in an uninitialized state
+    2. initialize() is called by the game with soundfont and catalog
+
+    This is necessary because the soundfont path and instrument catalog
+    are game-specific data not known at engine initialization time.
+
+    Instance Variables
+    ==================
 
     :ivar synth: FluidSynth synthesizer object
     :vartype synth: Optional[fluidsynth.Synth]
@@ -142,24 +157,28 @@ class AudioManager:
     :ivar catalog: Instrument catalog for MIDI configuration
     :vartype catalog: Dict[str, Instrument]
     :ivar active_notes: Currently playing notes
-    :vartype active_notes: List[ActiveNote]
-    :ivar initialized: Whether audio is ready for playback
-    :vartype initialized: bool
+    :vartype active_notes: list[ActiveNote]
+    :ivar audio_initialized: Whether audio is ready for playback
+    :vartype audio_initialized: bool
     :ivar master_volume: Master volume level (0.0 to 1.0)
     :vartype master_volume: float
     """
 
-    def __init__(self) -> None:
+    def __init__(self, name: str | None = None) -> None:
         """
-        Initialize the audio manager in an uninitialized state.
+        Initialize the audio system in an uninitialized state.
 
         Call initialize() with a soundfont path to enable audio playback.
+
+        :param name: Human-readable name. Defaults to "AudioSystem".
+        :type name: str or None
         """
+        super().__init__(name)
         self.synth: Optional[fluidsynth.Synth] = None
         self.soundfont_id: Optional[int] = None
         self.catalog: Dict[str, Instrument] = {}
-        self.active_notes: List[ActiveNote] = []
-        self.initialized = False
+        self.active_notes: list[ActiveNote] = []
+        self.audio_initialized = False
         self.master_volume = 1.0
 
     @staticmethod
@@ -200,26 +219,26 @@ class AudioManager:
         :returns: True if initialization succeeded
         :rtype: bool
         """
-        if self.initialized:
+        if self.audio_initialized:
             self.shutdown()
 
         # Check if FluidSynth library is available
         if not FLUIDSYNTH_AVAILABLE:
-            print("[AudioManager] ERROR: FluidSynth library not available.")
-            print(f"[AudioManager] Details: {FLUIDSYNTH_ERROR}")
-            print("[AudioManager] On Windows: Install FluidSynth and ensure "
+            print("[AudioSystem] ERROR: FluidSynth library not available.")
+            print(f"[AudioSystem] Details: {FLUIDSYNTH_ERROR}")
+            print("[AudioSystem] On Windows: Install FluidSynth and ensure "
                   "libfluidsynth.dll is in PATH.")
-            print("[AudioManager] On Linux: Run 'sudo apt install fluidsynth'")
+            print("[AudioSystem] On Linux: Run 'sudo apt install fluidsynth'")
             return False
 
         # Verify soundfont file exists
         if not soundfont_path.exists():
-            print(f"[AudioManager] ERROR: Soundfont file not found: "
+            print(f"[AudioSystem] ERROR: Soundfont file not found: "
                   f"{soundfont_path}")
             return False
 
         if not soundfont_path.is_file():
-            print(f"[AudioManager] ERROR: Soundfont path is not a file: "
+            print(f"[AudioSystem] ERROR: Soundfont path is not a file: "
                   f"{soundfont_path}")
             return False
 
@@ -229,7 +248,7 @@ class AudioManager:
             try:
                 self.synth = fluidsynth.Synth()
             except Exception as e:
-                print(f"[AudioManager] ERROR: Failed to create FluidSynth "
+                print(f"[AudioSystem] ERROR: Failed to create FluidSynth "
                       f"synthesizer: {e}")
                 return False
 
@@ -239,35 +258,35 @@ class AudioManager:
                 else:
                     self.synth.start()
             except Exception as e:
-                print(f"[AudioManager] ERROR: Failed to start audio driver: {e}")
+                print(f"[AudioSystem] ERROR: Failed to start audio driver: {e}")
                 if audio_driver:
-                    print(f"[AudioManager] Requested driver: {audio_driver}")
-                print("[AudioManager] Available drivers depend on your system "
+                    print(f"[AudioSystem] Requested driver: {audio_driver}")
+                print("[AudioSystem] Available drivers depend on your system "
                       "configuration.")
-                print("[AudioManager] On Windows, try: dsound, wasapi, or waveout")
-                print("[AudioManager] On Linux, try: pulseaudio, alsa, or jack")
+                print("[AudioSystem] On Windows, try: dsound, wasapi, or waveout")
+                print("[AudioSystem] On Linux, try: pulseaudio, alsa, or jack")
                 self.shutdown()
                 return False
 
             try:
                 self.soundfont_id = self.synth.sfload(str(soundfont_path))
             except Exception as e:
-                print(f"[AudioManager] ERROR: Exception loading soundfont: {e}")
+                print(f"[AudioSystem] ERROR: Exception loading soundfont: {e}")
                 self.shutdown()
                 return False
 
         if self.soundfont_id == -1:
-            print(f"[AudioManager] ERROR: Failed to load soundfont: "
+            print(f"[AudioSystem] ERROR: Failed to load soundfont: "
                   f"{soundfont_path}")
-            print("[AudioManager] The file may be corrupted or in an "
+            print("[AudioSystem] The file may be corrupted or in an "
                   "unsupported format.")
             self.shutdown()
             return False
 
         self.catalog = catalog
         self._configure_channels()
-        self.initialized = True
-        print(f"[AudioManager] Initialized successfully with soundfont: "
+        self.audio_initialized = True
+        print(f"[AudioSystem] Initialized successfully with soundfont: "
               f"{soundfont_path.name}")
         return True
 
@@ -294,7 +313,7 @@ class AudioManager:
         Stops all notes, deletes the synthesizer, and releases resources.
         Safe to call multiple times or when not initialized.
         """
-        was_initialized = self.initialized
+        was_initialized = self.audio_initialized
 
         if self.synth is not None:
             self.stop_all_notes()
@@ -303,22 +322,33 @@ class AudioManager:
 
         self.soundfont_id = None
         self.active_notes.clear()
-        self.initialized = False
+        self.audio_initialized = False
 
         if was_initialized:
-            print("[AudioManager] Shut down.")
+            print("[AudioSystem] Shut down.")
 
-    def update(self, dt_ms: float) -> None:
+    def tear_down(self) -> None:
+        """
+        Release resources before Engine shutdown.
+
+        Called by the Engine during shutdown.
+        """
+        self.shutdown()
+
+    def update(self, dt: float) -> None:
         """
         Update active notes and handle expiration.
 
-        Call this each frame to manage note lifetimes.
+        Called each frame by the Engine.
 
-        :param dt_ms: Elapsed time in milliseconds
-        :type dt_ms: float
+        :param dt: Elapsed time in seconds
+        :type dt: float
         """
-        if not self.initialized:
+        if not self.audio_initialized:
             return
+
+        # Convert to milliseconds for internal note tracking
+        dt_ms = dt * 1000.0
 
         # Update notes and collect expired ones
         expired = []
@@ -347,7 +377,7 @@ class AudioManager:
         :param duration_ms: Note duration in milliseconds, or None for sustained
         :type duration_ms: Optional[float]
         """
-        if not self.initialized or self.synth is None:
+        if not self.audio_initialized or self.synth is None:
             return
 
         instrument = self.catalog.get(instrument_id)
@@ -415,7 +445,7 @@ class AudioManager:
         :param instrument_id: The instrument ID to silence
         :type instrument_id: str
         """
-        if not self.initialized:
+        if not self.audio_initialized:
             return
 
         instrument = self.catalog.get(instrument_id)
@@ -433,7 +463,7 @@ class AudioManager:
         """
         Stop all currently playing notes.
         """
-        if not self.initialized or self.synth is None:
+        if not self.audio_initialized or self.synth is None:
             return
 
         for note in self.active_notes:
@@ -475,4 +505,4 @@ class AudioManager:
         :returns: True if initialized and ready
         :rtype: bool
         """
-        return self.initialized
+        return self.audio_initialized
