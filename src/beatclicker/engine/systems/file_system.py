@@ -34,17 +34,22 @@ class FileSystem(System):
     :vartype player_state: PlayerState or None
     """
 
-    def __init__(self, name: str | None = None) -> None:
+    def __init__(
+        self,
+        player_state: PlayerState | None = None,
+        name: str | None = None
+    ) -> None:
         """
         Initialize the file system.
 
-        Call set_player_state() before using save/load operations.
-
+        :param player_state: The player state to save/restore. Can also be
+            set later via set_player_state().
+        :type player_state: PlayerState or None
         :param name: Human-readable name. Defaults to "FileSystem".
         :type name: str or None
         """
         super().__init__(name)
-        self.player_state: PlayerState | None = None
+        self.player_state: PlayerState | None = player_state
 
     def set_player_state(self, player_state: PlayerState) -> None:
         """
