@@ -4,105 +4,111 @@
 
 This document describes a **full architectural conversion** of BeatClicker from a monolithic
 Game class into a proper game engine structure. The current codebase has all logic crammed
-into `game.py` (~500+ lines) with inconsistent patterns across UI components. This refactor
-separates concerns into distinct layers: Application, Services, Controllers, State, Components,
+into `game.py` (~500+ lines) with inconsistent patterns across UI elements. This refactor
+separates concerns into distinct layers: Engine, Systems, Actors, State, Widgets,
 and Static Data.
 
-**Goal**: Game.py becomes a thin shell (~100-150 lines) that only owns the PyGame window,
-runs the main loop, and delegates everything else to specialized subsystems.
+**Goal**: Game.py becomes pure setup (~50-100 lines) that instantiates systems and actors,
+registers them with the Engine, and starts the loop. The Engine owns the main loop and all
+lifecycle management. The Engine is fully agnostic—it could run a game with a window, a
+headless server, or anything else depending on what's registered.
 
----
+The Engine maintains two registries:
+- **Systems**: Infrastructure (WindowSystem, AudioSystem, FileSystem)
+- **Actors**: Game entities with behavior (PlayerController, Store, BeatTracker, ChainTracker)
 
-## Architecture Overview
-
-```
-                            ┌─────────────────────────────────────────┐
-                            │           Game (Application Shell)       │
-                            │  - Owns PyGame window/clock              │
-                            │  - Runs main loop                        │
-                            │  - Delegates input to PlayerController   │
-                            │  - Coordinates initialization/shutdown   │
-                            └────────────────────┬────────────────────┘
-                                                 │
-          ┌──────────────────────────────────────┼──────────────────────────────────────┐
-          │                                      │                                      │
-          ▼                                      ▼                                      ▼
-┌─────────────────────┐              ┌─────────────────────┐              ┌─────────────────────┐
-│      Services       │              │     Controllers     │              │    Static Data      │
-│  (Stateless/Lazy)   │              │                     │              │                     │
-├─────────────────────┤              ├─────────────────────┤              ├─────────────────────┤
-│ AudioService        │              │ PlayerController    │              │ Catalog             │
-│ FileService         │              │  - handle_beat_click│              │  (Instruments)      │
-└─────────────────────┘              │  - handle_purchase  │              └─────────────────────┘
-                                     └──────────┬──────────┘
-                                                │
-                    ┌───────────────────────────┴───────────────────────────┐
-                    │                                                       │
-                    ▼                                                       ▼
-          ┌─────────────────────┐                              ┌─────────────────────┐
-          │       State         │                              │    Components       │
-          │    (Pure Data)      │                              │ (Lifecycle-Managed) │
-          ├─────────────────────┤                              ├─────────────────────┤
-          │ PlayerState         │◄────── reads/writes ────────►│ ComponentManager    │
-          │  - notes            │                              │  - register()       │
-          │  - inventory        │                              │  - update_all(dt)   │
-          │  - calibration      │                              │  - render_all()     │
-          ├─────────────────────┤                              │  - handle_event()   │
-          │ SessionState        │                              └──────────┬──────────┘
-          │  - chain_tracker    │                                         │
-          └─────────────────────┘                              ┌──────────┴──────────┐
-                                                               │                     │
-                                                               ▼                     ▼
-                                                    ┌─────────────────┐   ┌─────────────────┐
-                                                    │  MusicSystem    │   │  UI Components  │
-                                                    │  (non-visual)   │   │  (visual)       │
-                                                    │  needs_render=  │   │  needs_render=  │
-                                                    │  False          │   │  True           │
-                                                    └─────────────────┘   └─────────────────┘
-```
+**Diagram**: See `architecture-diagram.mmd` for a visual overview (Mermaid format).
 
 ---
 
 ## Layer Definitions
 
-### 1. Application Shell (Game)
+### 1. Game (Setup Only)
 
-The Game class becomes a thin orchestrator:
-- Owns PyGame window and clock
-- Runs main loop: `handle_events() → update(dt) → render()`
-- Routes input events to ComponentManager
-- Calls MusicSystem.update(dt) explicitly each frame
-- Coordinates initialization and shutdown sequence
+The Game class becomes pure configuration:
+- Instantiates systems (UISystem, etc.) and actors (Store, BeatTracker, etc.)
+- Registers all systems and actors with the Engine
+- Starts the Engine
 
-**Game does NOT know**:
-- What a click "means" (that's PlayerController)
-- How to calculate costs or income (that's PlayerState + Catalog)
-- What notes to play (that's MusicSystem + AudioService)
+**Game does NOT**:
+- Own the window (that's WindowSystem)
+- Run the main loop (that's Engine)
+- Know what a click "means" (that's PlayerController)
+- Know how to calculate costs or income (that's Store)
 
-### 2. Services (Stateless Helpers)
+### 2. Engine
 
-Services are instantiated once and called when needed. They don't participate in the
-per-frame lifecycle - no update() calls. Services live in `engine/services/` because
-they're reusable infrastructure.
+The Engine is reusable infrastructure that runs any game:
+- Maintains two registries: Systems (infrastructure) and Actors (game entities)
+- Runs the main loop: `handle_events() → update(dt) → render()`
+- Calls lifecycle hooks on systems and actors that implement them
+- Provides access to systems and actors by type
+- Fully agnostic—makes no assumptions about what's registered
 
-| Service | Responsibility |
-|---------|----------------|
-| **AudioService** | FluidSynth wrapper. Play notes, manage active note lifetimes, load soundfonts. Has update(dt) only for note expiration. |
-| **FileService** | Save/load PlayerState to disk. JSON serialization. Replaces SaveManager. |
+```python
+class Engine:
+    def register_system(self, system: System) -> None
+    def register_actor(self, actor: Actor) -> None
+    def get_system(self, system_type: Type[T]) -> T
+    def get_actor(self, actor_type: Type[T]) -> T
+    def run(self) -> None      # Main loop
+    def shutdown(self) -> None
+```
 
-### 3. Controllers
+Any game should only ever have one Engine. The single engine should be module-accessible, instantiated the first time the module is loaded.
 
-Controllers interpret input and update state. They know the game rules.
+### 3. Systems
 
-**PlayerController**:
-- `handle_beat_click()` → evaluate timing via MusicSystem, update chain via SessionState, award notes via PlayerState
-- `handle_purchase(instrument_id)` → check affordability, deduct notes, add to inventory
-- `handle_beat_resolve(had_success, had_wrong)` → award idle income, update chain
+Systems are infrastructure—reusable building blocks that could work in any game.
+They register with the Engine and respond to lifecycle hooks.
 
-**Key insight**: Game routes events to PlayerController. PlayerController knows what
-"perfect timing" means (3x multiplier) and how chains work. Game doesn't.
+```python
+class System(ABC):
+    _system_id : int            # Unique system identifier, set on creation
+    system_name : str           # Name for a system, not unique, editable
+    def set_up(self) -> None:   # Called once after object creation
+    def update(self, dt: float) -> None:  # Called each frame (optional)
+    def render(self) -> None:       # Called each frame (optional)
+    def handle_event(self, event) -> bool:  # Return True if consumed (optional)
+    def tear_down(self) -> None:     # Called once before object destruction
+```
 
-### 4. State (Pure Data)
+Systems implement only the hooks they need. The Engine calls what's implemented.
+
+| System | Location | Responsibility |
+|--------|----------|----------------|
+| **WindowSystem** | `engine/systems/` | PyGame window, display surface, clock |
+| **AudioSystem** | `engine/systems/` | FluidSynth wrapper, note playback, soundfonts |
+| **FileSystem** | `engine/systems/` | JSON save/load |
+| **UISystem** | `ui/` | Widget management, rendering (game-specific) |
+
+### 4. Actors
+
+Actors are game entities with behavior—the "people" in the game world. Each actor has
+responsibilities and makes decisions within its domain. Actors register with the Engine
+and receive lifecycle hooks.
+
+```python
+class Actor(ABC):
+    _actor_id : int                # Unique actor identifier, set on creation
+    actor_name : str               # Name for an actor, not unique, editable
+    def tear_down(self) -> None:   # Called once after object creation
+    def update(self, dt: float) -> None:  # Called each frame (optional)
+    def tear_down(self) -> None:     # Called once before object destruction
+```
+
+| Actor | Location | Responsibility |
+|-------|----------|----------------|
+| **PlayerController** | `core/` | Handles user input, coordinates with other actors |
+| **Store** | `core/` | Pricing logic, transactions |
+| **MusicController** | `core/` | Beat tracking, pattern generation (contains BeatTracker, PatternManager internally) |
+| **ChainTracker** | `core/` | Combo tracking, multipliers |
+
+**Key insight**: Actors are MVC Controllers. They contain the game logic. The Store knows
+pricing rules. The BeatTracker knows timing rules. PlayerController routes user input
+to the appropriate actors.
+
+### 5. State (Pure Data)
 
 State classes hold data. They may have helper functions but minimal logic.
 
@@ -111,59 +117,50 @@ State classes hold data. They may have helper functions but minimal logic.
 | **PlayerState** | Saved to disk | notes, inventory (Dict[str, int]), calibration_offset |
 | **SessionState** | Runtime only | chain_tracker (resets each launch) |
 
-### 5. Components (Lifecycle-Managed)
+### 6. Widgets (UI Elements)
 
-Components register with ComponentManager for standardized lifecycle:
+Widgets are visual UI elements managed by UISystem. They are NOT Systems—they're a
+separate hierarchy for building user interfaces.
 
 ```python
-class Component(ABC):
+class Widget(ABC):
     z_index: int        # Render ordering (higher = on top)
     visible: bool       # Skip draw() if False
     enabled: bool       # Skip handle_event() if False
 
     def handle_event(self, event) -> bool:  # Return True if consumed
-    def update(self, dt) -> None:
-    def draw(self) -> None:
+    def update(self, dt: float) -> None:
+    def draw(self, surface) -> None:
     def shutdown(self) -> None:
 ```
 
-**Two categories of components**:
-
-1. **MusicSystem** (non-visual)
-   - Contains BeatTracker and PatternManager
-   - Registered with `needs_render=False`
-   - Game calls `music_system.update(dt)` explicitly
-   - Lives in `core/music_system.py`
-
-2. **UI Components** (visual)
-   - All the visual elements: TempoBar, BeatIcon, StorePanel, etc.
-   - Registered with `needs_render=True`
-   - ComponentManager handles their lifecycle
-
-### 6. Static Data
+### 7. Static Data
 
 **Catalog**: Dict[str, Instrument] loaded once at startup from `config/instruments.json`.
 Immutable reference data for instrument definitions (costs, MIDI config, etc.).
 
 ---
 
-## Component Hierarchy
+## Widget Hierarchy
 
-### Base Classes
+### Base Classes (engine/widgets/)
 
 ```
-Component (ABC)
-├── Container           # Owns children, auto-delegates lifecycle
-│   ├── StorePanel
-│   ├── MenuTab
-│   └── CalibrationPanel
-└── ReadOnlyView        # Display-only, no-op handle_event/update
-    ├── CurrencyDisplay
-    └── ChainDisplay
+Widget (ABC)
+├── Container (ABC)           # Owns children, auto-delegates lifecycle
+│   └── Panel                 # Concrete (ui/widgets.py)
+│       ├── StorePanel
+│       ├── MenuTab
+│       └── CalibrationPanel
+├── ReadOnlyView (ABC)        # Display-only, no-op handle_event/update
+│   └── Label                 # Concrete (ui/widgets.py)
+│       ├── CurrencyDisplay
+│       └── ChainDisplay
+└── Button                    # Concrete clickable widget (ui/widgets.py)
 ```
 
 ### Container Behavior
-- Maintains `_children: List[Component]`
+- Maintains `_children: List[Widget]`
 - `handle_event()`: Routes to children in reverse z-order (top first), stops on first consumer
 - `update(dt)`: Calls update on all children
 - `draw()`: Draws children in z-order (bottom first)
@@ -191,39 +188,49 @@ Z_MODAL = 100         # Future: modal dialogs
 ## Lifecycle Flow
 
 ```
-Game.run()
+Game.__init__()
+    │
+    ├── Create Engine
+    │
+    ├── Create and register systems:
+    │       ├── WindowSystem
+    │       ├── AudioSystem
+    │       ├── FileSystem
+    │       └── UISystem
+    │
+    ├── Create and register actors:
+    │       ├── PlayerController
+    │       ├── Store
+    │       ├── MusicController
+    │       └── ChainTracker
+    │
+    └── engine.run()
+            │
+            ▼
+Engine.run()  [MAIN LOOP]
     │
     ├── _handle_events()
     │       │
-    │       ├── QUIT/ESC → Game.running = False
+    │       ├── QUIT → Engine.running = False
     │       │
-    │       └── Other events → component_manager.handle_event(event)
-    │                               │
-    │                               └── Reverse z-order traversal
-    │                                   First component returning True wins
+    │       └── For each system/actor with handle_event():
+    │               └── First returning True wins
     │
     ├── _update(dt)
     │       │
-    │       ├── music_system.update(dt)         # Explicit, not via manager
-    │       │       │
-    │       │       └── BeatTracker advances timing
-    │       │           If beat resolves → callback to Game._on_beat_resolve()
-    │       │               → PlayerController.handle_beat_resolve()
-    │       │               → AudioService plays sounds
+    │       ├── For each system with update():
+    │       │       ├── AudioSystem.update(dt) → Note expiration
+    │       │       └── UISystem.update(dt) → Updates widgets
     │       │
-    │       ├── audio_service.update(dt)        # Note expiration
-    │       │
-    │       └── component_manager.update_all(dt)
-    │               │
-    │               └── Each registered component.update(dt)
+    │       └── For each actor with update():
+    │               ├── MusicController.update(dt) → Advances timing, manages patterns
+    │               └── ChainTracker.update(dt) → Updates combo state
     │
     └── _render()
             │
-            ├── screen.fill(background)
-            │
-            └── component_manager.render_all()
-                    │
-                    └── Components drawn in z-order (low to high)
+            └── For each system with render():
+                    ├── WindowSystem clears screen
+                    └── UISystem.render() → Widgets in z-order
 ```
 
 ---
@@ -232,40 +239,49 @@ Game.run()
 
 ### Rules
 
-1. **Prefer object references over callbacks for data access**
+1. **Systems/Actors access each other via Engine**
+   ```python
+   class Store(Actor):
+       def initialize(self) -> None:
+           self.audio = self.engine.get_system(AudioSystem)
+           self.player_state = self.engine.get_actor(PlayerController).player_state
+   ```
+
+2. **Prefer object references over callbacks for data access**
    ```python
    # BAD: 6 callbacks
    def __init__(self, get_bpm, set_bpm, get_offset, set_offset, ...):
 
    # GOOD: Object references
-   def __init__(self, music_system: MusicSystem, player_state: PlayerState):
-       self.music_system = music_system
-       # Access directly: self.music_system.bpm
+   def __init__(self, music: MusicController, player_state: PlayerState):
+       self.music = music
+       # Access directly: self.music.bpm
    ```
 
-2. **Use callbacks for actions that cross boundaries**
+3. **Use callbacks for actions that cross boundaries**
    ```python
-   on_click: Callable[[], None]           # User action → controller
-   on_purchase: Callable[[str], None]     # Component → controller
+   on_click: Callable[[], None]           # User action → actor
+   on_purchase: Callable[[str], None]     # Widget → actor
    ```
 
-3. **Display components receive state objects**
+4. **Display widgets receive actor/state references**
    ```python
    class ChainDisplay(ReadOnlyView):
-       def __init__(self, session_state: SessionState):
-           self.session_state = session_state
+       def __init__(self, chain_tracker: ChainTracker):
+           self.chain_tracker = chain_tracker
 
-       def draw(self):
-           chain = self.session_state.chain_tracker.get_chain()
+       def draw(self, surface):
+           chain = self.chain_tracker.get_chain()
    ```
 
 ### Current Inconsistencies to Fix
 
-| Component | Current | Target |
-|-----------|---------|--------|
-| CalibrationPanel | 6 getter/setter callbacks | music_system + player_state refs |
-| TempoBar | 5 getter callbacks | music_system ref |
-| ChainDisplay | 2 getter callbacks | session_state ref |
+| Widget | Current | Target |
+|--------|---------|--------|
+| CalibrationPanel | 6 getter/setter callbacks | MusicController + PlayerState refs |
+| TempoBar | 5 getter callbacks | MusicController ref |
+| ChainDisplay | 2 getter callbacks | ChainTracker ref |
+| StorePanel | callbacks | Store ref |
 
 ---
 
@@ -274,41 +290,51 @@ Game.run()
 ```
 src/beatclicker/
 ├── main.py                           # Entry point
-├── game.py                           # Thin application shell (~150 lines)
+├── game.py                           # Setup only (~50-100 lines)
 │
 ├── engine/                           # REUSABLE ENGINE INFRASTRUCTURE
 │   ├── __init__.py
-│   ├── component.py                  # Component ABC (lifecycle interface)
-│   ├── container.py                  # Container base class
-│   ├── readonly_view.py              # ReadOnlyView base class
-│   ├── component_manager.py          # Lifecycle management
-│   └── services/
+│   ├── engine.py                     # Engine class - systems + actors, runs loop
+│   ├── system.py                     # System ABC - infrastructure lifecycle
+│   ├── actor.py                      # Actor ABC - game entity lifecycle [NEW]
+│   ├── widget.py                     # Widget ABC - UI elements
+│   ├── container.py                  # Widget subtype - owns children
+│   ├── readonly_view.py              # Widget subtype - display only
+│   └── systems/
 │       ├── __init__.py
-│       ├── audio_service.py          # FluidSynth wrapper [MOVED from core/audio_manager.py]
-│       └── file_service.py           # JSON save/load [MOVED from core/save_manager.py]
+│       ├── window_system.py          # PyGame window management [NEW]
+│       ├── audio_system.py           # FluidSynth wrapper [MOVED from core/audio_manager.py]
+│       └── file_system.py            # JSON save/load [MOVED from core/save_manager.py]
 │
-├── core/                             # GAME-SPECIFIC LOGIC
+├── core/                             # GAME-SPECIFIC: ACTORS + STATE + DATA
 │   ├── __init__.py
 │   ├── config.py                     # Path constants
+│   │
+│   │   # Actors (game entities with behavior)
+│   ├── player_controller.py          # Actor: handles user input [NEW]
+│   ├── store.py                      # Actor: pricing, transactions [NEW]
+│   ├── music_controller.py               # Actor: beat/pattern coordination [RENAMED from music_state.py]
+│   ├── chain_tracker.py              # Actor: chain/combo logic
+│   │
+│   │   # Internal to MusicController
+│   ├── beat_tracker.py               # Beat timing logic
+│   ├── pattern_manager.py            # Pattern generation
+│   │
+│   │   # State (pure data)
+│   ├── player_state.py               # Data: notes, inventory, calibration
+│   ├── session_state.py              # Data: runtime state [NEW]
+│   │
+│   │   # Supporting modules
 │   ├── catalog.py                    # load_catalog() → Dict[str, Instrument]
 │   ├── instrument.py                 # Instrument data class
-│   ├── player_state.py               # Persistent state (notes, inventory, calibration)
-│   ├── session_state.py              # Runtime state (chain_tracker) [NEW]
-│   ├── music_system.py               # BeatTracker + PatternManager [RENAMED from music_state.py]
 │   ├── beat.py                       # Beat data class
-│   ├── beat_tracker.py               # Beat timing logic
-│   ├── chain_tracker.py              # Chain/combo logic
 │   ├── measure_tracker.py            # Measure/phrase tracking
-│   ├── music_theory.py               # Scale, chord helpers
-│   └── pattern_manager.py            # Pattern generation
+│   └── music_theory.py               # Scale, chord helpers
 │
-├── controllers/                      # GAME-SPECIFIC CONTROLLERS
-│   ├── __init__.py
-│   └── player_controller.py          # Input interpretation [NEW]
-│
-└── ui/                               # GAME-SPECIFIC UI (extends engine bases)
+└── ui/                               # GAME-SPECIFIC WIDGETS (View layer)
     ├── __init__.py
-    ├── components.py                 # Label, Panel, Button primitives
+    ├── ui_system.py                  # UISystem - manages widgets [NEW]
+    ├── widgets.py                    # Label, Panel, Button primitives [RENAMED from components.py]
     ├── beat_icon.py
     ├── tempo_bar.py
     ├── store_panel.py                # Extends engine.Container
@@ -320,165 +346,191 @@ src/beatclicker/
 
 ### Engine vs Game-Specific
 
-The `engine/` folder contains **reusable infrastructure** that could be copied to another PyGame project:
+The `engine/` folder contains **reusable infrastructure** that could be used for any game:
 
 | Module | Purpose |
 |--------|---------|
-| `engine/component.py` | Component ABC with z_index, visible, enabled, lifecycle methods |
-| `engine/container.py` | Base class for components that own children |
-| `engine/readonly_view.py` | Base class for display-only components |
-| `engine/component_manager.py` | Registry that calls lifecycle methods in order |
-| `engine/services/audio_service.py` | FluidSynth wrapper (reusable for any soundfont-based game) |
-| `engine/services/file_service.py` | JSON save/load (reusable for any game with save files) |
+| `engine/engine.py` | Engine class - systems + actors registries, runs main loop |
+| `engine/system.py` | System ABC - infrastructure lifecycle hooks |
+| `engine/actor.py` | Actor ABC - game entity lifecycle hooks |
+| `engine/widgets/widget.py` | Widget ABC - UI element base with z_index, visible, enabled |
+| `engine/widgets/container.py` | Widget subtype for widgets that own children |
+| `engine/widgets/readonly_view.py` | Widget subtype for display-only widgets |
+| `engine/systems/window_system.py` | PyGame window, surface, clock |
+| `engine/systems/audio_system.py` | FluidSynth wrapper (reusable for soundfont-based games) |
+| `engine/systems/file_system.py` | JSON save/load (reusable for any game with save files) |
+| `engine/systems/ui_system.py` | Encapsulates control over user interface elements |
 
-Everything else in `core/`, `controllers/`, and `ui/` is BeatClicker-specific.
+Everything in `core/` and `ui/` is BeatClicker-specific.
 
 ### File Changes Summary
 
 | Old Location | New Location | Reason |
 |--------------|--------------|--------|
-| `core/music_state.py` | `core/music_system.py` | It's lifecycle-managed, not pure state |
-| `core/audio_manager.py` | `engine/services/audio_service.py` | Reusable engine service |
-| `core/save_manager.py` | `engine/services/file_service.py` | Reusable engine service |
-| `ui/component.py` | `engine/component.py` | Reusable engine ABC |
-| (new) | `engine/container.py` | Reusable engine base class |
-| (new) | `engine/readonly_view.py` | Reusable engine base class |
-| (new) | `engine/component_manager.py` | Reusable engine infrastructure |
-| (new) | `core/session_state.py` | Game-specific runtime state |
-| (new) | `controllers/player_controller.py` | Game-specific controller |
+| `core/audio_manager.py` | `engine/systems/audio_system.py` | Reusable engine system |
+| `core/save_manager.py` | `engine/systems/file_system.py` | Reusable engine system |
+| `core/music_state.py` | `core/music_controller.py` | It's an Actor, not pure state |
+| `ui/components.py` | `ui/widgets.py` | Renamed: they're widgets, not components |
+| (new) | `engine/engine.py` | Core engine class |
+| (new) | `engine/system.py` | System ABC |
+| (new) | `engine/actor.py` | Actor ABC |
+| (new) | `engine/widgets/widget.py` | Widget ABC |
+| (new) | `engine/widgets/container.py` | Widget subtype |
+| (new) | `engine/widgets/readonly_view.py` | Widget subtype |
+| (new) | `engine/systems/window_system.py` | PyGame window management |
+| (new) | `engine/systems/ui_system.py` | Widget management system |
+| (new) | `core/player_controller.py` | Actor: handles user input |
+| (new) | `core/store.py` | Actor: pricing, transactions |
+| (new) | `core/session_state.py` | Runtime state data |
 
 ---
 
 ## Migration Phases
 
-### Phase 1: Engine Infrastructure
+### Phase 1: Engine Core
 
-Create the reusable engine layer:
+Create the core engine infrastructure:
 
-1. Create `engine/` directory structure
-2. Move `ui/component.py` → `engine/component.py`, enhance with z_index, visible, enabled
-3. Create `engine/container.py` - Container base class
-4. Create `engine/readonly_view.py` - ReadOnlyView base class
-5. Create `engine/component_manager.py` - ComponentManager class
-6. Create `engine/services/` directory
-7. Move `core/audio_manager.py` → `engine/services/audio_service.py`
-8. Move `core/save_manager.py` → `engine/services/file_service.py`
-9. Update imports throughout codebase (use aliases temporarily for compatibility)
+1. Create `engine/` directory structure with `systems/` subfolder
+2. Create `engine/system.py` - System ABC with lifecycle hooks
+3. Create `engine/actor.py` - Actor ABC with lifecycle hooks
+4. Create `engine/engine.py` - Engine class (systems + actors registries, runs loop)
+5. Create `engine/systems/window_system.py` - PyGame window management
+6. Move `core/audio_manager.py` → `engine/systems/audio_system.py`
+7. Move `core/save_manager.py` → `engine/systems/file_system.py`
+8. Add re-export aliases at old locations for backward compatibility
 
-### Phase 2: Game-Specific Infrastructure
+### Phase 2: Widget Infrastructure
 
-Create game-specific state and controllers:
+Create the widget hierarchy:
 
-1. Rename `core/music_state.py` → `core/music_system.py`
-2. Create `core/session_state.py` - SessionState wrapping ChainTracker
-3. Create `controllers/` directory
-4. Create `controllers/player_controller.py` - Extract game logic from Game
+1. Create `engine/widgets/` subfolder
+2. Create `engine/widgets/widget.py` - Widget ABC with z_index, visible, enabled
+3. Create `engine/widgets/container.py` - Container base class (Widget subtype)
+4. Create `engine/widgets/readonly_view.py` - ReadOnlyView base class (Widget subtype)
+5. Create `engine/systems/ui_system.py` - UISystem to manage widgets
+6. Rename `ui/components.py` → `ui/widgets.py`
 
-### Phase 3: UI Component Migration
+### Phase 3: Actors
 
-Migrate UI components to extend engine bases:
+Create game entity actors:
 
-1. Migrate StorePanel to extend engine.Container
-2. Migrate MenuTab to extend engine.Container
-3. Migrate CalibrationPanel to extend engine.Container
-4. Migrate CurrencyDisplay to extend engine.ReadOnlyView
-5. Migrate ChainDisplay to extend engine.ReadOnlyView
+1. Create `core/player_controller.py` - Actor: handles user input
+2. Create `core/store.py` - Actor: pricing, transactions
+3. Rename `core/music_state.py` → `core/music_controller.py`, convert to Actor
+4. Convert `core/chain_tracker.py` to Actor
+5. Create `core/session_state.py` - Runtime state data
 
-### Phase 4: Dependency Injection Cleanup
+### Phase 4: Widget Migration
 
-Standardize how components access data:
+Migrate UI widgets to extend concrete base classes:
 
-1. CalibrationPanel: Replace 6 callbacks with music_system + player_state refs
-2. TempoBar: Replace callbacks with music_system ref
-3. ChainDisplay: Replace callbacks with session_state ref
+1. Migrate StorePanel to extend Panel
+2. Migrate MenuTab to extend Panel
+3. Migrate CalibrationPanel to extend Panel
+4. Migrate CurrencyDisplay to extend Label
+5. Migrate ChainDisplay to extend Label
 
-### Phase 5: Refactor Game
+### Phase 5: Dependency Injection Cleanup
 
-Wire everything together:
+Standardize how widgets access actors and state:
 
-1. Move chain_tracker from Game to SessionState
-2. Instantiate PlayerController in Game
-3. Instantiate ComponentManager in Game
-4. Register all components with ComponentManager
-5. Replace manual component loops with manager calls
-6. Route input events through PlayerController
+1. CalibrationPanel: Replace callbacks with actor/state refs
+2. TempoBar: Replace callbacks with MusicController actor ref
+3. ChainDisplay: Replace callbacks with ChainTracker actor ref
+4. StorePanel: Replace callbacks with Store actor ref
 
-### Phase 6: Cleanup
+### Phase 6: Refactor Game
+
+Convert Game to pure setup:
+
+1. Game creates Engine instance
+2. Game creates and registers all systems with Engine
+3. Game creates and registers all actors with Engine
+4. Game calls engine.run() - Engine owns the main loop
+5. Remove main loop from Game entirely
+
+### Phase 7: Cleanup
 
 1. Remove obsolete wrapper functions from Game
 2. Remove old callback patterns
 3. Remove temporary import aliases
-4. Verify Game is ~100-150 lines
-5. Verify engine/ has no imports from core/, controllers/, or ui/
+4. Verify Game is ~50-100 lines (setup only)
+5. Verify engine/ has no imports from core/ or ui/
 
 ---
 
 ## Key Design Decisions
 
-### Why ComponentManager Instead of Full ECS?
+### Why Engine + Systems Instead of Monolithic Game?
 
-ECS (Entity-Component-System) is a pattern where:
-- Entities are just IDs
-- Components are pure data (Position, Velocity, etc.)
-- Systems iterate over entities with specific component combinations
+The original Game class did everything: owned the window, ran the loop, managed UI, handled
+input, tracked state. This led to a 500+ line monolith that was hard to test, modify, or reuse.
 
-ECS optimizes for **thousands of homogeneous instances** stored contiguously for cache-friendly
-iteration. Our UI layer has **~10 heterogeneous singletons** - each component is a unique class
-with one instance. ECS is structurally inapplicable here.
-
-ComponentManager is simply a registry that calls lifecycle methods in order. No fancy data layout.
-
-### Why MusicSystem Lives in core/ but is a Component
-
-MusicSystem (BeatTracker + PatternManager) has lifecycle behavior - it needs `update(dt)` called
-every frame to advance beat timing. This makes it a Component architecturally.
-
-However, it's NOT a UI component:
-- It doesn't render anything (`needs_render=False`)
-- It's game logic, not presentation
-- Game calls `music_system.update(dt)` explicitly for clarity
-
-It lives in `core/music_system.py` because it's core game logic, but it implements the Component
-interface for lifecycle management.
-
-### Why Services Instead of Static Singletons?
-
-- **Testability**: Can mock/replace in tests
-- **Explicit dependencies**: Clear what each component needs
-- **Lifetime control**: Can shutdown cleanly
-- **Not per-frame**: Instantiated once, called when needed
-
-### Why PlayerController?
-
-Separates "what happened" from "what it means":
-- Game receives click event, doesn't know what it means
-- PlayerController knows: evaluate timing, calculate multiplier, update chain, award notes
+The Engine pattern separates concerns:
+- **Engine**: Reusable loop runner and system container
+- **Systems**: Self-contained units of functionality
+- **Game**: Just configuration/setup
 
 Benefits:
-- Game is testable without full game logic
-- Economy/timing rules live in one place
-- Easy to modify gameplay without touching Game
+- Engine is reusable across projects
+- Systems are testable in isolation
+- Adding features means adding systems, not modifying Game
+- Engine is agnostic—could run a windowed game, headless server, or anything else
+
+### Why Two Registries (Systems + Actors)?
+
+**Systems** are infrastructure—reusable across games:
+- WindowSystem, AudioSystem, FileSystem
+- Handle low-level concerns (display, sound, persistence)
+
+**Actors** are game entities—specific to this game:
+- PlayerController, Store, BeatTracker, ChainTracker
+- Handle game logic (input, pricing, timing, combos)
+
+This separation keeps the engine reusable. A different game would use the same Systems
+but register different Actors.
+
+### Why Actors?
+
+Actors are the MVC Controllers—entities with responsibilities. Each actor handles its
+domain:
+- **Store**: Knows pricing rules, handles transactions
+- **BeatTracker**: Knows timing rules, evaluates beats
+- **ChainTracker**: Knows combo rules, tracks multipliers
+- **PlayerController**: Routes user input to other actors
+
+This is classic OOP: objects with behavior, not just data structures with external
+functions operating on them.
+
+### Why Widgets Are Separate?
+
+Widgets are the MVC View—they display and accept input, but don't make decisions.
+UISystem (a System) manages widget lifecycle. Widgets talk to Actors via callbacks.
+
+The separation:
+- **Actors**: Controllers (logic)
+- **State**: Model (data)
+- **Widgets**: View (presentation)
 
 ---
 
 ## Future: Particle Systems
 
-ComponentManager handles heterogeneous UI singletons. Particle effects (note bursts, sparkles
-on perfect hits) would involve **hundreds of homogeneous instances** - the one case where ECS
-patterns and data-oriented layout actually apply.
+The Engine/System architecture handles heterogeneous major systems. Particle effects (note
+bursts, sparkles on perfect hits) would involve **hundreds of homogeneous instances** - a
+different problem that benefits from ECS (Entity-Component-System) and data-oriented design.
 
-ECS optimizes for thousands of identical data structures (particles with position, velocity,
-lifetime) stored contiguously in memory for cache-friendly iteration.
-
-A future ParticleSystem component would:
-- Register with ComponentManager as a single component
+A future ParticleSystem would:
+- Register with Engine as a single System
 - Internally store particles in contiguous arrays: positions[], velocities[], lifetimes[]
 - Use **NumPy for vectorized update math** (Python loop overhead otherwise kills performance)
-- Blit sprites at each position in draw()
+- Blit sprites at each position in render()
 
 PyGame has no native particle system, so this would be custom. The architecture accommodates it:
-ComponentManager doesn't care what a component does internally, only that it implements the
-lifecycle interface.
+Engine doesn't care what a System does internally, only that it implements lifecycle hooks.
+
+An AnimationSystem could follow similar patterns for sprite animations.
 
 ---
 
@@ -493,11 +545,15 @@ lifecycle interface.
 - [ ] No regressions in behavior
 
 ### Final State
-- [ ] game.py is ~100-150 lines (thin shell only)
-- [ ] All game logic lives in PlayerController
-- [ ] All state access goes through PlayerState/SessionState
-- [ ] UI components extend engine.Container or engine.ReadOnlyView
-- [ ] Z-index ordering works correctly
+- [ ] game.py is ~50-100 lines (setup only)
+- [ ] Engine is a module-accessible singleton
+- [ ] Engine owns and runs the main loop
+- [ ] Engine has two registries: systems and actors
+- [ ] Game logic lives in Actors (Store, MusicController, ChainTracker, PlayerController)
+- [ ] State is pure data (PlayerState, SessionState)
+- [ ] Game widgets extend Panel, Label, or Button (concrete implementations)
+- [ ] Z-index ordering works correctly for widgets
 - [ ] No circular dependencies between layers
-- [ ] All old manager classes removed or renamed to services
-- [ ] engine/ has NO imports from core/, controllers/, or ui/ (reusability check)
+- [ ] All old manager classes converted to systems
+- [ ] engine/ has NO imports from core/ or ui/ (reusability check)
+- [ ] Engine is fully agnostic (no game-specific code)

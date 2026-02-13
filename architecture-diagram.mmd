@@ -1,0 +1,76 @@
+%%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#2d3748', 'primaryTextColor': '#fff', 'primaryBorderColor': '#4a5568', 'lineColor': '#718096', 'secondaryColor': '#4a5568', 'tertiaryColor': '#1a202c'}}}%%
+
+flowchart TB
+    subgraph GameSetup["Game (Setup Only)"]
+        G1[Creates systems and actors]
+        G2[Registers with Engine]
+        G3[Starts engine.run]
+    end
+
+    subgraph EngineCore["Engine (Singleton)"]
+        E1[System Registry]
+        E2[Actor Registry]
+        E3[Runs main loop]
+        E4[Calls set_up / tear_down]
+    end
+
+    subgraph Systems["Systems (engine/systems/)"]
+        WindowSystem["WindowSystem\n(PyGame)"]
+        AudioSystem["AudioSystem\n(FluidSynth)"]
+        FileSystem["FileSystem\n(JSON I/O)"]
+        UISystem["UISystem\n(Widget lifecycle)"]
+    end
+
+    subgraph Actors["Actors (core/)"]
+        PlayerController["PlayerController\n(User input)"]
+        Store["Store\n(Pricing, transactions)"]
+        MusicController["MusicController\n(Beat/Pattern)"]
+        ChainTracker["ChainTracker\n(Combos)"]
+    end
+
+    subgraph State["State (Pure Data)"]
+        PlayerState["PlayerState\n- notes\n- inventory\n- calibration"]
+        SessionState["SessionState\n- runtime data"]
+    end
+
+    subgraph WidgetHierarchy["Widgets"]
+        subgraph EngineABCs["ABCs (engine/widgets/)"]
+            WidgetABC["Widget"]
+            ContainerABC["Container"]
+            ReadOnlyViewABC["ReadOnlyView"]
+        end
+        subgraph ConcreteBase["Concrete (ui/widgets.py)"]
+            Panel["Panel"]
+            Label["Label"]
+            Button["Button"]
+        end
+        subgraph GameWidgets["Game Widgets (ui/)"]
+            StorePanel["StorePanel"]
+            MenuTab["MenuTab"]
+            CurrencyDisplay["CurrencyDisplay"]
+            ChainDisplay["ChainDisplay"]
+        end
+
+        WidgetABC --> ContainerABC
+        WidgetABC --> ReadOnlyViewABC
+        WidgetABC --> Button
+        ContainerABC --> Panel
+        ReadOnlyViewABC --> Label
+        Panel --> StorePanel
+        Panel --> MenuTab
+        Label --> CurrencyDisplay
+        Label --> ChainDisplay
+    end
+
+    subgraph StaticData["Static Data"]
+        Catalog["Catalog\n(Instruments)"]
+    end
+
+    GameSetup -->|"registers"| EngineCore
+    EngineCore -->|"manages"| Systems
+    EngineCore -->|"manages"| Actors
+    Actors -->|"read/write"| State
+    Actors -->|"use"| StaticData
+    UISystem -->|"manages"| WidgetHierarchy
+    GameWidgets -->|"display"| State
+    GameWidgets -->|"call"| Actors
