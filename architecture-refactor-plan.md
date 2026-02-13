@@ -88,6 +88,32 @@ Systems implement only the hooks they need. The Engine calls what's implemented.
 | **FileSystem** | `engine/systems/` | JSON save/load |
 | **UISystem** | `ui/` | Widget management, rendering (game-specific) |
 
+#### WindowSystem API
+
+```python
+class WindowSystem(System):
+    def __init__(self, width: int, height: int, title: str):
+        ...
+
+    def set_root(self, widget: Widget) -> None:
+        # Game passes in its root widget/frame
+
+    def set_up(self) -> None:
+        # Initialize pygame display
+
+    def render(self) -> None:
+        # Clear screen, draw widget tree in z-order, flip display
+
+    def handle_event(self, event) -> bool:
+        # Distribute events to widget tree
+
+    def tear_down(self) -> None:
+        # Cleanup pygame display
+```
+
+Game creates a root widget (game-specific layout) and passes it to WindowSystem via
+`set_root()`. WindowSystem manages the window and renders whatever widget tree it receives.
+
 ### 4. Actors
 
 Actors are game entities with behavior—the "people" in the game world. Each actor has
