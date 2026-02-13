@@ -1,17 +1,18 @@
 """
-Save/load management for BeatClicker.
+File I/O system for save/load management.
 
-This module handles serialization and deserialization of player state
+This system handles serialization and deserialization of player state
 to JSON format for persistent saves.
 
 Classes:
-- SaveManager: Handles saving and loading player state
+    FileSystem: System for handling save/load operations
 """
 
 import json
 import os
-from typing import Optional
+from typing import Any
 
+from beatclicker.engine.system import System
 from beatclicker.core.player_state import PlayerState
 
 
@@ -19,20 +20,35 @@ from beatclicker.core.player_state import PlayerState
 SAVE_VERSION = 2
 
 
-class SaveManager:
+class FileSystem(System):
     """
-    Handle saving and loading player state.
+    System for handling save/load operations.
 
     Serializes PlayerState to JSON and restores it on load. Handles
     version checking for format migrations.
 
+    Instance Variables
+    ==================
+
     :ivar player_state: Reference to the player state
-    :vartype player_state: PlayerState
+    :vartype player_state: PlayerState or None
     """
 
-    def __init__(self, player_state: PlayerState) -> None:
+    def __init__(self, name: str | None = None) -> None:
         """
-        Initialize the save manager with a reference to player state.
+        Initialize the file system.
+
+        Call set_player_state() before using save/load operations.
+
+        :param name: Human-readable name. Defaults to "FileSystem".
+        :type name: str or None
+        """
+        super().__init__(name)
+        self.player_state: PlayerState | None = None
+
+    def set_player_state(self, player_state: PlayerState) -> None:
+        """
+        Set the player state reference for save/load operations.
 
         :param player_state: The player state to save/restore
         :type player_state: PlayerState
@@ -48,6 +64,9 @@ class SaveManager:
         :returns: True if save succeeded, False otherwise
         :rtype: bool
         """
+        if self.player_state is None:
+            return False
+
         save_data = self._build_save_data()
 
         try:
@@ -68,6 +87,9 @@ class SaveManager:
         :returns: True if load succeeded, False if file not found or invalid
         :rtype: bool
         """
+        if self.player_state is None:
+            return False
+
         if not os.path.exists(file_path):
             return False
 
@@ -79,6 +101,47 @@ class SaveManager:
 
         return self._apply_save_data(save_data)
 
+    def save_json(self, file_path: str, data: Any) -> bool:
+        """
+        Save arbitrary data to a JSON file.
+
+        Generic JSON save function for reusable file I/O.
+
+        :param file_path: Path to the file
+        :type file_path: str
+        :param data: Data to serialize (must be JSON-serializable)
+        :type data: Any
+        :returns: True if save succeeded
+        :rtype: bool
+        """
+        try:
+            os.makedirs(os.path.dirname(file_path), exist_ok=True)
+            with open(file_path, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2)
+            return True
+        except (IOError, OSError, TypeError):
+            return False
+
+    def load_json(self, file_path: str) -> Any | None:
+        """
+        Load data from a JSON file.
+
+        Generic JSON load function for reusable file I/O.
+
+        :param file_path: Path to the file
+        :type file_path: str
+        :returns: Loaded data, or None if load failed
+        :rtype: Any or None
+        """
+        if not os.path.exists(file_path):
+            return None
+
+        try:
+            with open(file_path, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except (IOError, OSError, json.JSONDecodeError):
+            return None
+
     def _build_save_data(self) -> dict:
         """
         Build the save data dictionary from current player state.
@@ -86,6 +149,9 @@ class SaveManager:
         :returns: Save data dictionary
         :rtype: dict
         """
+        if self.player_state is None:
+            return {}
+
         return {
             "version": SAVE_VERSION,
             "player": self.player_state.to_dict()
@@ -100,6 +166,9 @@ class SaveManager:
         :returns: True if data was applied successfully
         :rtype: bool
         """
+        if self.player_state is None:
+            return False
+
         version = save_data.get("version")
         if version is None:
             return False
@@ -140,6 +209,9 @@ class SaveManager:
         :returns: True if migration succeeded
         :rtype: bool
         """
+        if self.player_state is None:
+            return False
+
         # Extract currency
         currency = save_data.get("currency", {})
         notes = currency.get("notes", 0)
