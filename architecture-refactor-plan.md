@@ -98,9 +98,11 @@ and receive lifecycle hooks.
 class Actor(ABC):
     _actor_id : int                # Unique actor identifier, set on creation
     actor_name : str               # Name for an actor, not unique, editable
+    _components : list[Component]  # Components owned by this actor
+    def add_component(self, component: Component) -> None
     def set_up(self) -> None:      # Called once after registration
     def update(self, dt: float) -> None:  # Called each frame (optional)
-    def tear_down(self) -> None:   # Called once before object destruction
+    def tear_down(self) -> None:   # Tears down components, then self
 ```
 
 | Actor | Location | Responsibility |
@@ -130,14 +132,16 @@ separate hierarchy for building user interfaces.
 
 ```python
 class Widget(ABC):
-    z_index: int        # Render ordering (higher = on top)
-    visible: bool       # Skip draw() if False
-    enabled: bool       # Skip handle_event() if False
+    z_index: int                   # Render ordering (higher = on top)
+    visible: bool                  # Skip draw() if False
+    enabled: bool                  # Skip handle_event() if False
+    _components: list[Component]   # Components owned by this widget
 
+    def add_component(self, component: Component) -> None
     def handle_event(self, event) -> bool:  # Return True if consumed
     def update(self, dt: float) -> None:
     def draw(self, surface) -> None:
-    def shutdown(self) -> None:
+    def tear_down(self) -> None:   # Tears down components, then self
 ```
 
 ### 7. Static Data
@@ -241,39 +245,120 @@ Engine.run()  [MAIN LOOP]
 
 ---
 
+## Components
+
+### Overview
+
+Components are reusable pieces of functionality that attach to other objects (actors,
+widgets, etc.). They follow composition over inheritance—an actor "has a" Broadcaster,
+not "is a" Broadcaster.
+
+This is NOT Entity-Component-System (ECS). In ECS, components are pure data and
+systems provide all behavior. Here, components are self-contained objects with both
+data and behavior, owned by other objects.
+
+### Component Base Class
+
+```python
+class Component:
+    def set_up(self) -> None:
+        pass
+
+    def tear_down(self) -> None:
+        pass
+```
+
+All components inherit from Component. The Actor and Widget base classes manage
+component lifecycle automatically:
+
+- `_components` list initialized in base class
+- `add_component()` adds to the list
+- `tear_down()` iterates and tears down all components
+
+Concrete classes just call `self.add_component(broadcaster)` and cleanup is automatic.
+
+### Built-in Components
+
+| Component | Location | Purpose |
+|-----------|----------|---------|
+| **Broadcaster** | `engine/components/` | Publishes events to channels |
+| **Listener** | `engine/components/` | Subscribes to channels, tracks subscriptions |
+
+---
+
 ## Event System
 
 ### Overview
 
-The EventDispatcher provides decoupled communication between components. Publishers
-fire events on named channels without knowing who's listening. Subscribers register
-for channels they care about without knowing who's publishing.
+The EventDispatcher provides decoupled communication. Publishers fire events on
+named channels without knowing who's listening. Subscribers register for channels
+without knowing who's publishing.
 
 This solves the dangling reference problem: widgets don't hold references to actors,
-they subscribe to event channels. When an actor dies, it fires a death event (or
-simply stops publishing), and widgets handle it gracefully.
+they subscribe to event channels. When an actor dies, widgets simply stop receiving
+events.
 
-### EventDispatcher API
+### EventDispatcher (System)
 
 ```python
-class EventDispatcher:
-    def subscribe(self, channel: str, callback: Callable[[dict], None]) -> int
-    def unsubscribe(self, subscription_id: int) -> None
-    def publish(self, channel: str, data: dict) -> None
+class EventDispatcher(System):
+    _channels: dict[str, dict[int, Callable]]  # channel → {sub_id: callback}
+    _next_id: int
+
+    def subscribe(self, channel: str, callback: Callable) -> int
+    def unsubscribe(self, channel: str, subscription_id: int) -> None
+    def publish(self, channel: str, **kwargs) -> None
 ```
 
-- `subscribe()` returns a subscription ID for later unsubscription
-- `callback` receives a dict with event data
-- `publish()` delivers to all subscribers on that channel synchronously
+- `subscribe()` returns a subscription ID, creates channel if needed
+- `unsubscribe()` removes by channel + ID (O(1) lookup)
+- `publish()` calls each listener with `**kwargs`, silently does nothing if no listeners
+
+### Broadcaster Component
+
+```python
+class Broadcaster(Component):
+    def __init__(self, dispatcher: EventDispatcher):
+        self._dispatcher = dispatcher
+
+    def publish(self, channel: str, **kwargs) -> None:
+        self._dispatcher.publish(channel, **kwargs)
+```
+
+Simple wrapper. Objects use Broadcaster without knowing EventDispatcher exists.
+
+### Listener Component
+
+```python
+class Listener(Component):
+    _dispatcher: EventDispatcher
+    _subscriptions: list[tuple[str, int]]  # (channel, subscription_id)
+
+    def __init__(self, dispatcher: EventDispatcher):
+        self._dispatcher = dispatcher
+        self._subscriptions = []
+
+    def subscribe(self, channel: str, callback: Callable) -> None:
+        sub_id = self._dispatcher.subscribe(channel, callback)
+        self._subscriptions.append((channel, sub_id))
+
+    def tear_down(self) -> None:
+        for channel, sub_id in self._subscriptions:
+            self._dispatcher.unsubscribe(channel, sub_id)
+        self._subscriptions.clear()
+```
+
+Tracks subscriptions internally. Owner calls `tear_down()` and cleanup happens
+automatically.
 
 ### Event Channels (Examples)
 
 | Channel | Data | Publisher | Subscribers |
 |---------|------|-----------|-------------|
-| `beat_hit` | `{timing, accuracy}` | MusicController | ChainTracker, UI |
-| `chain_changed` | `{chain, multiplier}` | ChainTracker | ChainDisplay |
-| `notes_changed` | `{notes}` | PlayerState | CurrencyDisplay |
-| `actor_removed` | `{actor_id}` | Engine | Any interested widgets |
+| `beat_hit` | `timing, accuracy` | MusicController | ChainTracker, UI |
+| `chain_changed` | `chain, multiplier` | ChainTracker | ChainDisplay |
+| `notes_changed` | `notes` | PlayerState | CurrencyDisplay |
+| `actor_removed` | `actor_id` | Engine | Any interested widgets |
 
 ### Service Access
 
@@ -282,10 +367,12 @@ the lifetime of the engine, so dangling references aren't a concern. Actors look
 up systems via engine getter functions:
 
 ```python
-class Store(Actor):
+class MusicController(Actor):
     def set_up(self) -> None:
         self.audio = engine.get_system_by_name("AudioSystem")
-        self.events = engine.get_system_by_name("EventDispatcher")
+        dispatcher = engine.get_system_by_name("EventDispatcher")
+        self.broadcaster = Broadcaster(dispatcher)
+        self.add_component(self.broadcaster)
 ```
 
 ---
@@ -301,10 +388,15 @@ src/beatclicker/
 │   ├── __init__.py
 │   ├── engine.py                     # Engine class - systems + actors, runs loop
 │   ├── system.py                     # System ABC - infrastructure lifecycle
-│   ├── actor.py                      # Actor ABC - game entity lifecycle [NEW]
+│   ├── actor.py                      # Actor ABC - game entity lifecycle
+│   ├── component.py                  # Component ABC - composable functionality [NEW]
 │   ├── widget.py                     # Widget ABC - UI elements
 │   ├── container.py                  # Widget subtype - owns children
 │   ├── readonly_view.py              # Widget subtype - display only
+│   ├── components/
+│   │   ├── __init__.py
+│   │   ├── broadcaster.py            # Publishes events [NEW]
+│   │   └── listener.py               # Subscribes to events [NEW]
 │   └── systems/
 │       ├── __init__.py
 │       ├── event_dispatcher.py       # Pub/sub event system [NEW]
@@ -359,6 +451,9 @@ The `engine/` folder contains **reusable infrastructure** that could be used for
 | `engine/engine.py` | Engine class - systems + actors registries, runs main loop |
 | `engine/system.py` | System ABC - infrastructure lifecycle hooks |
 | `engine/actor.py` | Actor ABC - game entity lifecycle hooks |
+| `engine/component.py` | Component ABC - composable functionality base |
+| `engine/components/broadcaster.py` | Publishes events to channels |
+| `engine/components/listener.py` | Subscribes to channels, tracks subscriptions |
 | `engine/widgets/widget.py` | Widget ABC - UI element base with z_index, visible, enabled |
 | `engine/widgets/container.py` | Widget subtype for widgets that own children |
 | `engine/widgets/readonly_view.py` | Widget subtype for display-only widgets |
@@ -380,6 +475,9 @@ Everything in `core/` and `ui/` is BeatClicker-specific.
 | (new) | `engine/engine.py` | Core engine class |
 | (new) | `engine/system.py` | System ABC |
 | (new) | `engine/actor.py` | Actor ABC |
+| (new) | `engine/component.py` | Component ABC |
+| (new) | `engine/components/broadcaster.py` | Event publisher component |
+| (new) | `engine/components/listener.py` | Event subscriber component |
 | (new) | `engine/systems/event_dispatcher.py` | Pub/sub event system |
 | (new) | `engine/widgets/widget.py` | Widget ABC |
 | (new) | `engine/widgets/container.py` | Widget subtype |
@@ -398,15 +496,18 @@ Everything in `core/` and `ui/` is BeatClicker-specific.
 
 Create the core engine infrastructure:
 
-1. Create `engine/` directory structure with `systems/` subfolder
+1. Create `engine/` directory structure with `systems/` and `components/` subfolders
 2. Create `engine/system.py` - System ABC with lifecycle hooks
 3. Create `engine/actor.py` - Actor ABC with lifecycle hooks
 4. Create `engine/engine.py` - Engine class (systems + actors registries, runs loop)
-5. Create `engine/systems/event_dispatcher.py` - Pub/sub event system
-6. Create `engine/systems/window_system.py` - PyGame window management
-7. Move `core/audio_manager.py` → `engine/systems/audio_system.py`
-8. Move `core/save_manager.py` → `engine/systems/file_system.py`
-9. Add re-export aliases at old locations for backward compatibility
+5. Create `engine/component.py` - Component ABC with lifecycle hooks
+6. Create `engine/systems/event_dispatcher.py` - Pub/sub event system
+7. Create `engine/components/broadcaster.py` - Event publisher component
+8. Create `engine/components/listener.py` - Event subscriber component
+9. Create `engine/systems/window_system.py` - PyGame window management
+10. Move `core/audio_manager.py` → `engine/systems/audio_system.py`
+11. Move `core/save_manager.py` → `engine/systems/file_system.py`
+12. Add re-export aliases at old locations for backward compatibility
 
 ### Phase 2: Widget Infrastructure
 

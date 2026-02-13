@@ -15,10 +15,19 @@ flowchart TB
     end
 
     subgraph Systems["Systems (engine/systems/)"]
+        EventDispatcher["EventDispatcher\n(Pub/sub channels)"]
         WindowSystem["WindowSystem\n(PyGame)"]
         AudioSystem["AudioSystem\n(FluidSynth)"]
         FileSystem["FileSystem\n(JSON I/O)"]
         UISystem["UISystem\n(Widget lifecycle)"]
+    end
+
+    subgraph Components["Components (engine/components/)"]
+        ComponentABC["Component ABC"]
+        Broadcaster["Broadcaster"]
+        Listener["Listener"]
+        ComponentABC --> Broadcaster
+        ComponentABC --> Listener
     end
 
     subgraph Actors["Actors (core/)"]
@@ -71,6 +80,8 @@ flowchart TB
     EngineCore -->|"manages"| Actors
     Actors -->|"read/write"| State
     Actors -->|"use"| StaticData
+    Actors -->|"own"| Components
     UISystem -->|"manages"| WidgetHierarchy
-    GameWidgets -->|"display"| State
-    GameWidgets -->|"call"| Actors
+    GameWidgets -->|"own"| Components
+    Broadcaster -->|"publish"| EventDispatcher
+    Listener -->|"subscribe"| EventDispatcher
