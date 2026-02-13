@@ -11,6 +11,8 @@ Classes:
 
 from abc import ABC
 
+from beatclicker.engine.component import Component
+
 # Module-level counter for unique actor IDs
 _next_actor_id = 0
 
@@ -45,7 +47,7 @@ class Actor(ABC):
 
     :ivar set_up: Called once after registration with Engine
     :ivar update: Called each frame with delta time
-    :ivar tear_down: Called once before Engine shutdown
+    :ivar tear_down: Called once before Engine shutdown (tears down components first)
 
     Instance Variables
     ==================
@@ -54,6 +56,8 @@ class Actor(ABC):
     :vartype actor_name: str
     :ivar _actor_id: Unique identifier assigned at creation (read-only via property)
     :vartype _actor_id: int
+    :ivar _components: Components owned by this actor
+    :vartype _components: list[Component]
     """
 
     def __init__(self, name: str | None = None) -> None:
@@ -65,6 +69,7 @@ class Actor(ABC):
         """
         self._actor_id: int = _allocate_actor_id()
         self.actor_name: str = name if name is not None else self.__class__.__name__
+        self._components: list[Component] = []
 
     @property
     def actor_id(self) -> int:
@@ -85,6 +90,18 @@ class Actor(ABC):
         """
         pass
 
+    def add_component(self, component: Component) -> None:
+        """
+        Add a component to this actor.
+
+        The component's set_up() hook is called after adding.
+
+        :param component: The component to add
+        :type component: Component
+        """
+        self._components.append(component)
+        component.set_up()
+
     def update(self, dt: float) -> None:
         """
         Perform per-frame update logic.
@@ -98,10 +115,13 @@ class Actor(ABC):
         """
         Release resources before Engine shutdown.
 
-        Override to release resources, save state, etc.
-        Called once before the Engine shuts down.
+        Tears down all components first, then performs actor-specific cleanup.
+        Override to release resources, save state, etc. Be sure to call
+        super().tear_down() to ensure components are cleaned up.
         """
-        pass
+        for component in self._components:
+            component.tear_down()
+        self._components.clear()
 
     def __repr__(self) -> str:
         return f"{self.__class__.__name__}(id={self._actor_id}, name={self.actor_name!r})"
