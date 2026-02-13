@@ -17,5 +17,6 @@ Entry Point:
 from beatclicker.engine.engine import Engine, engine
 from beatclicker.engine.system import System
 from beatclicker.engine.actor import Actor
+from beatclicker.engine.component import Component
 
-__all__ = ["Engine", "engine", "System", "Actor"]
+__all__ = ["Engine", "engine", "System", "Actor", "Component"]
