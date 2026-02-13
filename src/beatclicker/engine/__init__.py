@@ -6,11 +6,16 @@ The engine manages systems (infrastructure) and actors (game entities) through
 a central Engine singleton that runs the main loop.
 
 Classes:
+    Engine: Main loop runner with system and actor registries
     System: ABC for infrastructure components
     Actor: ABC for game entities with behavior
+
+Entry Point:
+    engine: Module-level Engine singleton
 """
 
+from beatclicker.engine.engine import Engine, engine
 from beatclicker.engine.system import System
 from beatclicker.engine.actor import Actor
 
-__all__ = ["System", "Actor"]
+__all__ = ["Engine", "engine", "System", "Actor"]
