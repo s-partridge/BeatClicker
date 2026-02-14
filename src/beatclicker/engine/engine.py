@@ -17,6 +17,7 @@ import pygame
 from beatclicker.engine.system import System
 from beatclicker.engine.actor import Actor
 from beatclicker.engine.systems.chrono import Chrono
+from beatclicker.engine.systems.event_dispatcher import EventDispatcher
 
 
 class Engine:
@@ -48,14 +49,16 @@ class Engine:
     :vartype _actors: dict[int, Actor]
     :ivar chrono: Timing system for delta time and frame limiting
     :vartype chrono: Chrono
+    :ivar event_dispatcher: Pub/sub event system for decoupled communication
+    :vartype event_dispatcher: EventDispatcher
     """
 
     def __init__(self) -> None:
         """
         Initialize the engine with empty registries.
 
-        Creates and registers the Chrono timing system. No resources are
-        acquired - call set_up() before run().
+        Creates and registers the Chrono timing system and EventDispatcher.
+        No resources are acquired - call set_up() before run().
         """
         self.running: bool = False
         self._systems: dict[int, System] = {}
@@ -71,6 +74,10 @@ class Engine:
         # Create and register Chrono timing system
         self.chrono = Chrono()
         self.register_system(self.chrono)
+
+        # Create and register EventDispatcher
+        self.event_dispatcher = EventDispatcher()
+        self.register_system(self.event_dispatcher)
 
     def register_system(self, system: System) -> None:
         """
