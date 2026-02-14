@@ -78,6 +78,11 @@ class SaveManager:
         except (IOError, OSError, json.JSONDecodeError):
             return False
 
+        # Reject saves from future versions
+        version = save_data.get("version", 1)
+        if version > SAVE_VERSION:
+            return False
+
         player_data = save_data.get("player", {})
 
         # Apply with defaults for missing fields
