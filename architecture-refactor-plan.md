@@ -14,7 +14,7 @@ lifecycle management. The Engine is fully agnostic—it could run a game with a 
 headless server, or anything else depending on what's registered.
 
 The Engine maintains two registries:
-- **Systems**: Infrastructure (WindowSystem, AudioSystem, FileSystem)
+- **Systems**: Infrastructure (WindowSystem, AudioSystem)
 - **Actors**: Game entities with behavior (PlayerController, Store, BeatTracker, ChainTracker)
 
 **Diagram**: See `architecture-diagram.mmd` for a visual overview (Mermaid format).
@@ -85,7 +85,6 @@ Systems implement only the hooks they need. The Engine calls what's implemented.
 | **EventDispatcher** | `engine/systems/` | Pub/sub event channels for decoupled communication |
 | **WindowSystem** | `engine/systems/` | PyGame window, display surface, clock |
 | **AudioSystem** | `engine/systems/` | FluidSynth wrapper, note playback, soundfonts |
-| **FileSystem** | `engine/systems/` | JSON save/load |
 | **UISystem** | `ui/` | Widget management, rendering (game-specific) |
 
 #### WindowSystem API
@@ -231,7 +230,6 @@ Game.__init__()
     ├── Create and register systems:
     │       ├── WindowSystem
     │       ├── AudioSystem
-    │       ├── FileSystem
     │       └── UISystem
     │
     ├── Create and register actors:
@@ -427,8 +425,7 @@ src/beatclicker/
 │       ├── __init__.py
 │       ├── event_dispatcher.py       # Pub/sub event system [NEW]
 │       ├── window_system.py          # PyGame window management [NEW]
-│       ├── audio_system.py           # FluidSynth wrapper [MOVED from core/audio_manager.py]
-│       └── file_system.py            # JSON save/load [MOVED from core/save_manager.py]
+│       └── audio_system.py           # FluidSynth wrapper [MOVED from core/audio_manager.py]
 │
 ├── core/                             # GAME-SPECIFIC: ACTORS + STATE + DATA
 │   ├── __init__.py
@@ -485,7 +482,6 @@ The `engine/` folder contains **reusable infrastructure** that could be used for
 | `engine/widgets/readonly_view.py` | Widget subtype for display-only widgets |
 | `engine/systems/window_system.py` | PyGame window, surface, clock |
 | `engine/systems/audio_system.py` | FluidSynth wrapper (reusable for soundfont-based games) |
-| `engine/systems/file_system.py` | JSON save/load (reusable for any game with save files) |
 | `engine/systems/ui_system.py` | Encapsulates control over user interface elements |
 
 Everything in `core/` and `ui/` is BeatClicker-specific.
@@ -495,7 +491,7 @@ Everything in `core/` and `ui/` is BeatClicker-specific.
 | Old Location | New Location | Reason |
 |--------------|--------------|--------|
 | `core/audio_manager.py` | `engine/systems/audio_system.py` | Reusable engine system |
-| `core/save_manager.py` | `engine/systems/file_system.py` | Reusable engine system |
+| `core/save_manager.py` | (stays in core/) | Game-specific, uses PlayerState |
 | `core/music_state.py` | `core/music_controller.py` | It's an Actor, not pure state |
 | `ui/components.py` | `ui/widgets.py` | Renamed: they're widgets, not components |
 | (new) | `engine/engine.py` | Core engine class |
@@ -532,8 +528,7 @@ Create the core engine infrastructure:
 8. Create `engine/components/listener.py` - Event subscriber component
 9. Create `engine/systems/window_system.py` - PyGame window management
 10. Move `core/audio_manager.py` → `engine/systems/audio_system.py`
-11. Move `core/save_manager.py` → `engine/systems/file_system.py`
-12. Add re-export aliases at old locations for backward compatibility
+11. Add re-export alias at old audio_manager location for backward compatibility
 
 ### Phase 2: Widget Infrastructure
 
@@ -616,8 +611,8 @@ Benefits:
 ### Why Two Registries (Systems + Actors)?
 
 **Systems** are infrastructure—reusable across games:
-- WindowSystem, AudioSystem, FileSystem
-- Handle low-level concerns (display, sound, persistence)
+- WindowSystem, AudioSystem
+- Handle low-level concerns (display, sound)
 
 **Actors** are game entities—specific to this game:
 - PlayerController, Store, BeatTracker, ChainTracker
