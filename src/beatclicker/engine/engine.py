@@ -16,6 +16,7 @@ import pygame
 
 from beatclicker.engine.system import System
 from beatclicker.engine.actor import Actor
+from beatclicker.engine.systems.chrono import Chrono
 
 
 class Engine:
@@ -45,18 +46,19 @@ class Engine:
     :vartype _systems: dict[int, System]
     :ivar _actors: Registry of actors by ID
     :vartype _actors: dict[int, Actor]
-    :ivar _clock: Pygame clock for frame timing
-    :vartype _clock: pygame.time.Clock or None
+    :ivar chrono: Timing system for delta time and frame limiting
+    :vartype chrono: Chrono
     """
 
     def __init__(self) -> None:
         """
         Initialize the engine with empty registries.
+
+        Creates and registers the Chrono timing system automatically.
         """
         self.running: bool = False
         self._systems: dict[int, System] = {}
         self._actors: dict[int, Actor] = {}
-        self._clock: pygame.time.Clock | None = None
         self._hook_subscribers: dict[str, list[int]] = {
             "set_up": [],
             "update": [],
@@ -64,6 +66,10 @@ class Engine:
             "handle_event": [],
             "tear_down": [],
         }
+
+        # Create and register Chrono timing system
+        self.chrono = Chrono()
+        self.register_system(self.chrono)
 
     def register_system(self, system: System) -> None:
         """
@@ -194,11 +200,10 @@ class Engine:
         a QUIT event). Each iteration calls _handle_events(), _update(dt),
         and _render() in sequence.
         """
-        self._clock = pygame.time.Clock()
         self.running = True
 
         while self.running:
-            dt = self._clock.tick(60) / 1000.0  # Delta time in seconds
+            dt = self.chrono.tick(60)  # Delta time in milliseconds
             self._handle_events()
             self._update(dt)
             self._render()
@@ -252,7 +257,7 @@ class Engine:
         """
         Run the update phase for subscribed systems and all actors.
 
-        :param dt: Time elapsed since last frame in seconds
+        :param dt: Time elapsed since last frame in milliseconds
         :type dt: float
         """
         for system_id in self._hook_subscribers["update"]:

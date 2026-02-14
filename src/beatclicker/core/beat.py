@@ -60,14 +60,14 @@ class Beat:
         self.was_clicked = False
         self.click_was_successful = False
 
-    def update(self, dt_ms: float) -> None:
+    def update(self, dt: float) -> None:
         """
         Advance the beat's position by the elapsed time.
 
-        :param dt_ms: Elapsed time in milliseconds
-        :type dt_ms: float
+        :param dt: Elapsed time in milliseconds
+        :type dt: float
         """
-        self.time_until_center_ms -= dt_ms
+        self.time_until_center_ms -= dt
 
     def mark_clicked(self, successful: bool) -> None:
         """

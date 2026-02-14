@@ -222,22 +222,22 @@ class BeatTracker:
                 return beat
         return None
 
-    def update(self, dt_ms: float) -> None:
+    def update(self, dt: float) -> None:
         """
         Advance time and update all beats.
 
-        :param dt_ms: Elapsed time in milliseconds
-        :type dt_ms: float
+        :param dt: Elapsed time in milliseconds
+        :type dt: float
         """
         # Update beat positions
         for beat in self.beats:
-            beat.update(dt_ms)
+            beat.update(dt)
 
         # Update beat states and resolve passed beats
         self._update_beat_states()
 
         # Spawn new beats as needed
-        self._spawn_beats_if_needed(dt_ms)
+        self._spawn_beats_if_needed(dt)
 
         # Remove resolved beats
         self._cleanup_resolved_beats()
@@ -262,14 +262,14 @@ class BeatTracker:
             elif adjusted_time <= self.active_zone_ms:
                 beat.state = BeatState.ACTIVE
 
-    def _spawn_beats_if_needed(self, dt_ms: int) -> None:
+    def _spawn_beats_if_needed(self, dt: int) -> None:
         """
         Spawn new beats to maintain lookahead.
 
-        :param dt_ms: Elapsed time in milliseconds
-        :type dt_ms: int
+        :param dt: Elapsed time in milliseconds
+        :type dt: int
         """
-        self.time_since_last_spawn_ms += dt_ms
+        self.time_since_last_spawn_ms += dt
 
         while self.time_since_last_spawn_ms >= self.beat_interval_ms:
             self.time_since_last_spawn_ms -= self.beat_interval_ms

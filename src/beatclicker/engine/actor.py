@@ -106,7 +106,7 @@ class Actor(ABC):
         """
         Perform per-frame update logic.
 
-        :param dt: Time elapsed since last frame in seconds
+        :param dt: Time elapsed since last frame in milliseconds
         :type dt: float
         """
         pass

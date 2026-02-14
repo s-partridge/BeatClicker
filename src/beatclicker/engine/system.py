@@ -120,7 +120,7 @@ class System(ABC):
 
         Override and include "update" in get_hooks() to receive calls.
 
-        :param dt: Time elapsed since last frame in seconds
+        :param dt: Time elapsed since last frame in milliseconds
         :type dt: float
         """
         pass
