@@ -54,7 +54,8 @@ class Engine:
         """
         Initialize the engine with empty registries.
 
-        Creates and registers the Chrono timing system automatically.
+        Creates and registers the Chrono timing system. No resources are
+        acquired - call set_up() before run().
         """
         self.running: bool = False
         self._systems: dict[int, System] = {}
@@ -75,8 +76,8 @@ class Engine:
         """
         Register a system with the engine.
 
-        Subscribes the system to hooks declared by get_hooks(), then
-        calls the system's set_up() hook.
+        Subscribes the system to hooks declared by get_hooks(). Does not
+        call set_up() - that happens when Engine.set_up() is called.
 
         :param system: The system to register
         :type system: System
@@ -89,9 +90,6 @@ class Engine:
         for hook in system.get_hooks():
             if hook in self._hook_subscribers:
                 self._hook_subscribers[hook].append(system.system_id)
-
-        if system.system_id in self._hook_subscribers["set_up"]:
-            system.set_up()
 
     def register_actor(self, actor: Actor) -> None:
         """
@@ -107,6 +105,17 @@ class Engine:
             raise ValueError(f"Actor with ID {actor.actor_id} already registered")
         self._actors[actor.actor_id] = actor
         actor.set_up()
+
+    def set_up(self) -> None:
+        """
+        Initialize all registered systems.
+
+        Calls set_up() on all systems that subscribed to the set_up hook,
+        in registration order. Call this after registering all systems
+        and before calling run().
+        """
+        for system_id in self._hook_subscribers["set_up"]:
+            self._systems[system_id].set_up()
 
     def get_system_by_id(self, system_id: int) -> System:
         """
@@ -196,10 +205,12 @@ class Engine:
         """
         Start the main game loop.
 
+        Calls set_up() on all systems first, then runs the loop.
         The loop continues until self.running is set to False (typically via
         a QUIT event). Each iteration calls _handle_events(), _update(dt),
         and _render() in sequence.
         """
+        self.set_up()
         self.running = True
 
         while self.running:
@@ -208,12 +219,13 @@ class Engine:
             self._update(dt)
             self._render()
 
-    def shutdown(self) -> None:
+    def tear_down(self) -> None:
         """
-        Shut down the engine and all registered components.
+        Tear down all registered systems and actors.
 
-        Calls tear_down() on all actors first, then subscribed systems,
-        in reverse registration order.
+        Stops the main loop and releases all resources. Calls tear_down()
+        on all actors first, then subscribed systems, in reverse
+        registration order.
         """
         self.running = False
 
@@ -223,6 +235,14 @@ class Engine:
 
         for system_id in reversed(self._hook_subscribers["tear_down"]):
             self._systems[system_id].tear_down()
+
+    def shutdown(self) -> None:
+        """
+        Deprecated alias for tear_down().
+
+        Use tear_down() instead for consistency with lifecycle naming.
+        """
+        self.tear_down()
 
     def _handle_events(self) -> None:
         """
