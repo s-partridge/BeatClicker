@@ -12,10 +12,12 @@ from typing import Tuple, Optional, Callable
 
 import pygame
 
-from beatclicker.ui.components import (
-    Component, Button, Panel, Label,
+from beatclicker.engine.widgets.container import Container
+from beatclicker.engine.widgets.widgets import (
+    Button, Panel, Label,
     COLOR_ACCENT_SECONDARY, COLOR_TEXT, COLOR_PANEL_BG
 )
+from beatclicker.engine.widgets.widget import Z_MENU, Z_DROPDOWN
 
 
 # Menu panel dimensions
@@ -25,13 +27,19 @@ BUTTON_HEIGHT = 35
 BUTTON_MARGIN = 10
 
 
-class MenuTab(Component):
+class MenuTab(Container):
     """
     Menu button with dropdown panel containing game options.
 
     Displays a hamburger icon that toggles a dropdown panel with
     Save and Load buttons.
 
+    NOTE: The "dropdown" is currently an overlay rendered in the center
+    of the screen, not a true child widget. This is future work to convert
+    to a proper modal dialog pattern.
+
+    :ivar position: The (x, y) position of the button
+    :vartype position: Tuple[int, int]
     :ivar width: The button width in pixels
     :vartype width: int
     :ivar height: The button height in pixels
@@ -52,17 +60,16 @@ class MenuTab(Component):
     :vartype on_load: Optional[Callable[[], None]]
     """
 
-    def __init__(self, surface: pygame.Surface, position: Tuple[int, int],
+    def __init__(self, position: Tuple[int, int],
                  width: int = 40, height: int = 40,
                  bg_color: Tuple[int, int, int] = COLOR_ACCENT_SECONDARY,
                  icon_color: Tuple[int, int, int] = COLOR_TEXT,
                  on_save: Optional[Callable[[], None]] = None,
-                 on_load: Optional[Callable[[], None]] = None) -> None:
+                 on_load: Optional[Callable[[], None]] = None,
+                 z_index: int = Z_MENU) -> None:
         """
         Initialize the menu tab.
 
-        :param surface: The PyGame surface to draw on
-        :type surface: pygame.Surface
         :param position: The (x, y) position of the button
         :type position: Tuple[int, int]
         :param width: The button width in pixels. Defaults to 40.
@@ -77,8 +84,11 @@ class MenuTab(Component):
         :type on_save: Optional[Callable[[], None]]
         :param on_load: Callback when Load is clicked.
         :type on_load: Optional[Callable[[], None]]
+        :param z_index: Render order. Defaults to Z_MENU.
+        :type z_index: int
         """
-        super().__init__(surface, position)
+        super().__init__(z_index)
+        self.position = position
         self.width = width
         self.height = height
         self.bg_color = bg_color
@@ -152,49 +162,62 @@ class MenuTab(Component):
             self.on_load()
         self.menu_open = False
 
-    def handle_event(self, event: pygame.event.Event) -> None:
+    def handle_event(self, event: pygame.event.Event) -> bool:
         """
         Process a PyGame event, handling menu toggle and button clicks.
 
         :param event: The PyGame event to process
         :type event: pygame.event.Event
+        :returns: True if event was consumed
+        :rtype: bool
         """
         if event.type == pygame.MOUSEMOTION:
             self.hover = self.rect.collidepoint(event.pos)
+            return False
 
         elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
             # Check hamburger button click
             if self.rect.collidepoint(event.pos):
                 self.menu_open = not self.menu_open
+                return True
             # Check if click is outside menu to close it
             elif self.menu_open:
                 if not self.panel_rect.collidepoint(event.pos):
                     self.menu_open = False
+                    return True
 
         # Forward events to dropdown buttons when menu is open
         if self.menu_open:
-            self.save_button.handle_event(event)
-            self.load_button.handle_event(event)
+            if self.save_button.handle_event(event):
+                return True
+            if self.load_button.handle_event(event):
+                return True
 
-    def update(self, dt: int) -> None:
+        return False
+
+    def update(self, dt: float) -> None:
         """
         Update the menu tab.
 
         :param dt: Delta time in milliseconds since last frame
-        :type dt: int
+        :type dt: float
         """
-        pass
+        # Update children
+        super().update(dt)
 
-    def draw(self) -> None:
+    def draw(self, surface: pygame.Surface) -> None:
         """
-        Render the menu tab and dropdown panel if open.
+        Render the menu tab and dropdown overlay if open.
+
+        :param surface: The PyGame surface to render to
+        :type surface: pygame.Surface
         """
         # Draw hamburger button background with hover effect
         color = self.bg_color
         if self.hover or self.menu_open:
             color = tuple(min(c + 20, 255) for c in self.bg_color)
 
-        pygame.draw.rect(self.surface, color, self.rect)
+        pygame.draw.rect(surface, color, self.rect)
 
         # Draw hamburger icon (three horizontal lines)
         x, y = self.position
@@ -207,10 +230,10 @@ class MenuTab(Component):
         for i in range(3):
             line_y = start_y + i * (line_height + line_spacing)
             line_rect = pygame.Rect(start_x, line_y, line_width, line_height)
-            pygame.draw.rect(self.surface, self.icon_color, line_rect)
+            pygame.draw.rect(surface, self.icon_color, line_rect)
 
-        # Draw dropdown panel if open
+        # Draw dropdown overlay if open (NOTE: This is not a true child widget)
         if self.menu_open:
-            self.panel.draw(self.surface)
-            self.save_button.draw(self.surface)
-            self.load_button.draw(self.surface)
+            self.panel.draw(surface)
+            self.save_button.draw(surface)
+            self.load_button.draw(surface)
