@@ -81,7 +81,7 @@ class WindowSystem(System):
         :returns: List of hook names
         :rtype: list[str]
         """
-        return ["update", "render", "handle_event"]
+        return ["set_up", "update", "render", "handle_event", "tear_down"]
 
     @property
     def width(self) -> int:

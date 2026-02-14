@@ -179,7 +179,7 @@ class AudioSystem(System):
         :returns: List of hook names
         :rtype: list[str]
         """
-        return ["update"]
+        return ["update", "tear_down"]
 
     @staticmethod
     def is_available() -> bool:

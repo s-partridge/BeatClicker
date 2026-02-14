@@ -58,9 +58,11 @@ class Engine:
         self._actors: dict[int, Actor] = {}
         self._clock: pygame.time.Clock | None = None
         self._hook_subscribers: dict[str, list[int]] = {
+            "set_up": [],
             "update": [],
             "render": [],
             "handle_event": [],
+            "tear_down": [],
         }
 
     def register_system(self, system: System) -> None:
@@ -82,7 +84,8 @@ class Engine:
             if hook in self._hook_subscribers:
                 self._hook_subscribers[hook].append(system.system_id)
 
-        system.set_up()
+        if system.system_id in self._hook_subscribers["set_up"]:
+            system.set_up()
 
     def register_actor(self, actor: Actor) -> None:
         """
@@ -204,8 +207,8 @@ class Engine:
         """
         Shut down the engine and all registered components.
 
-        Calls tear_down() on all actors first, then all systems, in reverse
-        registration order.
+        Calls tear_down() on all actors first, then subscribed systems,
+        in reverse registration order.
         """
         self.running = False
 
@@ -213,8 +216,8 @@ class Engine:
         for actor in reversed(list(self._actors.values())):
             actor.tear_down()
 
-        for system in reversed(list(self._systems.values())):
-            system.tear_down()
+        for system_id in reversed(self._hook_subscribers["tear_down"]):
+            self._systems[system_id].tear_down()
 
     def _handle_events(self) -> None:
         """
