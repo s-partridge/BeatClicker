@@ -19,7 +19,7 @@ from beatclicker.core import (
 )
 from beatclicker.core.instrument import Instrument
 from beatclicker.core.player_state import PlayerState
-from beatclicker.core.music_state import MusicState
+from beatclicker.core.music_controller import MusicController
 # Keep InstrumentType temporarily for pattern manager compatibility
 from beatclicker.core.instrument_manager import InstrumentType
 from beatclicker.ui.components import Component
@@ -64,7 +64,7 @@ class Game:
     Main game controller managing the window, core logic, and UI components.
 
     The Game class owns the PyGame display surface, core game objects
-    (PlayerState, MusicState, ChainTracker), and all UI components.
+    (PlayerState, MusicController, ChainTracker), and all UI components.
     It runs the main game loop: handle events, update state, render, tick.
 
     Core Objects
@@ -75,7 +75,7 @@ class Game:
     :ivar player_state: Persistent player data (SAVED)
     :vartype player_state: PlayerState
     :ivar music_state: Runtime musical state (timing, patterns)
-    :vartype music_state: MusicState
+    :vartype music_state: MusicController
     :ivar chain_tracker: Tracks consecutive successful clicks (session)
     :vartype chain_tracker: ChainTracker
     :ivar save_manager: Handles saving and loading player state
@@ -126,7 +126,7 @@ class Game:
 
         # Initialize music state (runtime, not saved)
         # Pass calibration offset from player state
-        self.music_state = MusicState(
+        self.music_state = MusicController(
             bpm=DEFAULT_BPM,
             calibration_offset=self.player_state.calibration_offset
         )
@@ -275,7 +275,7 @@ class Game:
         """
         Handle a click on the beat icon.
 
-        Evaluate timing through MusicState, update chain, and award notes
+        Evaluate timing through MusicController, update chain, and award notes
         based on the result.
         """
         result = self.music_state.evaluate_click()
