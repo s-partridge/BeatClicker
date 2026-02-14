@@ -19,6 +19,8 @@ from beatclicker.engine.widgets.widgets import (
     COLOR_PANEL_BG, COLOR_TEXT, COLOR_ACCENT_SECONDARY, COLOR_ACCENT_PRIMARY
 )
 from beatclicker.engine.widgets.widget import Z_PANEL
+from beatclicker.engine.components.listener import Listener
+from beatclicker.engine import engine
 
 
 # Layout constants
@@ -38,8 +40,8 @@ class StorePanel(Panel):
     Store panel displaying purchasable instruments.
 
     Displays a list of instruments with their names, costs, owned counts,
-    and buy buttons. Updates dynamically based on current currency and
-    instrument state.
+    and buy buttons. Subscribes to notes_changed and inventory_changed
+    events to refresh affordability and owned counts.
 
     :ivar catalog: Dictionary of instrument definitions
     :vartype catalog: Dict[str, Instrument]
@@ -55,6 +57,8 @@ class StorePanel(Panel):
     :vartype info_labels: Dict[str, Label]
     :ivar buy_buttons: Buy buttons keyed by instrument ID
     :vartype buy_buttons: Dict[str, Button]
+    :ivar listener: Component for subscribing to state change events
+    :vartype listener: Listener
     """
 
     def __init__(self, position: Tuple[int, int],
@@ -96,6 +100,13 @@ class StorePanel(Panel):
         self.player_state = player_state
         self.on_purchase = on_purchase
 
+        # Set up listener for state change events
+        dispatcher = engine.event_dispatcher
+        self.listener = Listener(dispatcher)
+        self.listener.subscribe("notes_changed", self._on_state_changed)
+        self.listener.subscribe("inventory_changed", self._on_state_changed)
+        self.add_component(self.listener)
+
         # Create header label
         header_x = position[0] + 20
         header_y = position[1] + 15
@@ -115,6 +126,9 @@ class StorePanel(Panel):
         self.purchase_callbacks: Dict[str, Callable[[], None]] = {}
 
         self._set_up_instrument_rows()
+
+        # Initial refresh
+        self._refresh_display()
 
     def _set_up_instrument_rows(self) -> None:
         """
@@ -202,10 +216,21 @@ class StorePanel(Panel):
 
     def update(self, dt: float) -> None:
         """
-        Update the store panel, refreshing displayed information.
+        Update the store panel and children.
+
+        Display refresh happens via event handlers instead of polling.
 
         :param dt: Delta time in milliseconds since last frame
         :type dt: float
+        """
+        # Update children only (display refresh happens via events)
+        super().update(dt)
+
+    def _refresh_display(self) -> None:
+        """
+        Refresh displayed information for all instruments.
+
+        Updates cost, owned count, and button affordability colors.
         """
         for instrument_id in self.instrument_ids:
             cost = self.player_state.get_instrument_cost(
@@ -224,5 +249,12 @@ class StorePanel(Panel):
             else:
                 self.buy_buttons[instrument_id].bg_color = COLOR_UNAFFORDABLE
 
-        # Update children
-        super().update(dt)
+    def _on_state_changed(self, **kwargs) -> None:
+        """
+        Handle notes_changed and inventory_changed events.
+
+        Refresh display when currency or inventory changes.
+
+        :param kwargs: Event data (ignored, we just refresh)
+        """
+        self._refresh_display()
