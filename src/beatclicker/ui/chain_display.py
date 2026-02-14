@@ -8,13 +8,15 @@ Classes:
 - ChainDisplay: Shows chain count and multiplier
 """
 
-from typing import Tuple, Callable
+from typing import Tuple
 
 import pygame
 
 from beatclicker.engine.widgets.container import Container
 from beatclicker.engine.widgets.widgets import Label, COLOR_TEXT, COLOR_ACCENT_PRIMARY
 from beatclicker.engine.widgets.widget import Z_OVERLAY
+from beatclicker.engine.components.listener import Listener
+from beatclicker.engine import engine
 
 
 class ChainDisplay(Container):
@@ -24,12 +26,14 @@ class ChainDisplay(Container):
     Renders the chain count prominently with the multiplier below it.
     The display pulses or highlights when chain is active.
 
+    Subscribes to chain_changed events to update display.
+
     :ivar position: The (x, y) center position of the display
     :vartype position: Tuple[int, int]
-    :ivar get_chain: Function that returns the current chain count
-    :vartype get_chain: Callable[[], int]
-    :ivar get_multiplier: Function that returns the current multiplier
-    :vartype get_multiplier: Callable[[], float]
+    :ivar chain: Current chain count
+    :vartype chain: int
+    :ivar multiplier: Current multiplier value
+    :vartype multiplier: float
     :ivar color: The text color
     :vartype color: Tuple[int, int, int]
     :ivar accent_color: Color for active chain highlight
@@ -38,11 +42,11 @@ class ChainDisplay(Container):
     :vartype chain_label: Label
     :ivar mult_label: Label displaying multiplier
     :vartype mult_label: Label
+    :ivar listener: Component for subscribing to chain_changed events
+    :vartype listener: Listener
     """
 
     def __init__(self, position: Tuple[int, int],
-                 get_chain: Callable[[], int],
-                 get_multiplier: Callable[[], float],
                  color: Tuple[int, int, int] = COLOR_TEXT,
                  accent_color: Tuple[int, int, int] = COLOR_ACCENT_PRIMARY,
                  z_index: int = Z_OVERLAY) -> None:
@@ -51,10 +55,6 @@ class ChainDisplay(Container):
 
         :param position: The (x, y) center position of the display
         :type position: Tuple[int, int]
-        :param get_chain: Function that returns the current chain count
-        :type get_chain: Callable[[], int]
-        :param get_multiplier: Function that returns the current multiplier
-        :type get_multiplier: Callable[[], float]
         :param color: The text color. Defaults to off-white.
         :type color: Tuple[int, int, int]
         :param accent_color: Color when chain is active. Defaults to primary accent.
@@ -64,10 +64,16 @@ class ChainDisplay(Container):
         """
         super().__init__(z_index)
         self.position = position
-        self.get_chain = get_chain
-        self.get_multiplier = get_multiplier
+        self.chain = 0
+        self.multiplier = 1.0
         self.color = color
         self.accent_color = accent_color
+
+        # Set up listener for chain_changed events
+        dispatcher = engine.event_dispatcher
+        self.listener = Listener(dispatcher)
+        self.listener.subscribe("chain_changed", self._on_chain_changed)
+        self.add_component(self.listener)
 
         # Create chain label (centered at position)
         self.chain_label = Label(
@@ -96,14 +102,11 @@ class ChainDisplay(Container):
         :param dt: Delta time in milliseconds since last frame
         :type dt: float
         """
-        chain = self.get_chain()
-        multiplier = self.get_multiplier()
-
         # Update chain label text and color
-        chain_text = f"Chain: {chain}"
+        chain_text = f"Chain: {self.chain}"
         self.chain_label.set_text(chain_text)
 
-        if chain > 0:
+        if self.chain > 0:
             self.chain_label.color = self.accent_color
         else:
             self.chain_label.color = self.color
@@ -115,8 +118,8 @@ class ChainDisplay(Container):
         self.chain_label.position = (centered_x, self.position[1] - text_surface.get_height() // 2)
 
         # Update multiplier label
-        if chain > 0:
-            mult_text = f"x{multiplier:.1f}"
+        if self.chain > 0:
+            mult_text = f"x{self.multiplier:.1f}"
             self.mult_label.set_text(mult_text)
             self.mult_label.color = self.accent_color
             self.mult_label.visible = True
@@ -132,3 +135,17 @@ class ChainDisplay(Container):
 
         # Update children
         super().update(dt)
+
+    def _on_chain_changed(self, chain: int, multiplier: float) -> None:
+        """
+        Handle chain_changed event.
+
+        Update stored chain and multiplier values when event is received.
+
+        :param chain: New chain count
+        :type chain: int
+        :param multiplier: New multiplier value
+        :type multiplier: float
+        """
+        self.chain = chain
+        self.multiplier = multiplier
