@@ -595,12 +595,41 @@ Migrate UI widgets to extend concrete base classes:
 
 ### Phase 5: Event Integration
 
-Wire up event-based communication:
+Wire up event-based communication for **state change broadcasts only**. UI action callbacks
+(button clicks) remain as direct function calls until Phase 6 when actors take over.
 
-1. Define event channels for game state changes (beat_hit, chain_changed, notes_changed, etc.)
-2. Actors publish events when state changes
-3. Widgets subscribe to relevant channels instead of holding actor references
-4. Replace callback patterns with event subscriptions
+**State Change Events** (one-to-many broadcasts):
+
+1. `notes_changed` - Published when PlayerState currency changes
+   - Add Broadcaster to Game (temporary - will move to PlayerState in Phase 6)
+   - Add Listener to CurrencyDisplay and StorePanel
+   - CurrencyDisplay stops polling player_state.notes in update()
+   - StorePanel refreshes affordability on notes changes
+
+2. `chain_changed` - Published when ChainTracker combo changes
+   - Add Broadcaster to ChainTracker
+   - Add Listener to ChainDisplay
+   - ChainDisplay stops polling via get_chain/get_multiplier callbacks
+   - Remove callback parameters from ChainDisplay constructor
+
+3. `inventory_changed` - Published when instruments are purchased
+   - Published by Game after purchase completes (temporary)
+   - StorePanel subscribes to refresh display
+
+4. `beat_resolved` - Convert MusicController callback to event
+   - Replace register_resolve_listener callback pattern with event publish
+   - Game subscribes to handle beat resolution logic
+
+**Keep as Direct Callbacks** (not events):
+- BeatIcon on_click → Game (button action, not state broadcast)
+- StorePanel on_purchase → Game (button action, not state broadcast)
+- MenuTab on_save/on_load → Game (button actions)
+- CalibrationPanel getters/setters → MusicController/TempoBar (utility functions)
+
+**Why Not Button Events**: Button clicks are commands (do this action), not state changes
+(something changed). They route to a single handler, not broadcast to multiple subscribers.
+Phase 6 will refactor where these callbacks route to (PlayerController, Store actors) but
+they'll remain direct function calls.
 
 ### Phase 6: Refactor Game
 
@@ -677,25 +706,6 @@ The separation:
 
 ---
 
-## Future: Particle Systems
-
-The Engine/System architecture handles heterogeneous major systems. Particle effects (note
-bursts, sparkles on perfect hits) would involve **hundreds of homogeneous instances** - a
-different problem that benefits from ECS (Entity-Component-System) and data-oriented design.
-
-A future ParticleSystem would:
-- Register with Engine as a single System
-- Internally store particles in contiguous arrays: positions[], velocities[], lifetimes[]
-- Use **NumPy for vectorized update math** (Python loop overhead otherwise kills performance)
-- Blit sprites at each position in render()
-
-PyGame has no native particle system, so this would be custom. The architecture accommodates it:
-Engine doesn't care what a System does internally, only that it implements lifecycle hooks.
-
-An AnimationSystem could follow similar patterns for sprite animations.
-
----
-
 ## Future Improvements
 
 ### MenuTab Modal Conversion
@@ -715,6 +725,60 @@ instance variables and rendered manually in `draw()`.
 **Why Not Now**: The current overlay behavior works and changing it during Phase 4 would
 expand scope. Better to complete the widget migration first and address modal patterns
 as a post-Phase 7 enhancement.
+
+### Particle Systems
+
+The Engine/System architecture handles heterogeneous major systems. Particle effects (note
+bursts, sparkles on perfect hits) would involve **hundreds of homogeneous instances** - a
+different problem that benefits from ECS (Entity-Component-System) and data-oriented design.
+
+A future ParticleSystem would:
+- Register with Engine as a single System
+- Internally store particles in contiguous arrays: positions[], velocities[], lifetimes[]
+- Use **NumPy for vectorized update math** (Python loop overhead otherwise kills performance)
+- Blit sprites at each position in render()
+
+PyGame has no native particle system, so this would be custom. The architecture accommodates it:
+Engine doesn't care what a System does internally, only that it implements lifecycle hooks.
+
+An AnimationSystem could follow similar patterns for sprite animations.
+
+### UI Action Routing After Phase 6
+
+Currently (Phase 5), UI button callbacks route directly to Game functions. In Phase 6 when
+Game becomes pure setup, these need to route to appropriate actors:
+
+- **BeatIcon on_click** → PlayerController.handle_click()
+  - PlayerController evaluates click via MusicController
+  - PlayerController coordinates with ChainTracker for combo updates
+  - PlayerController awards notes to PlayerState
+
+- **StorePanel on_purchase** → Store.purchase(instrument_id)
+  - Store validates affordability and executes transaction
+  - Store publishes inventory_changed event after successful purchase
+
+The callbacks remain direct function calls (not events), but their destination changes from
+Game to the appropriate actor. This requires WindowSystem integration so widgets can look up
+actors via the engine when needed, or Game passes actor references to widgets at construction.
+
+### PlayerState Event Publishing
+
+Phase 5 has Game publishing `notes_changed` after modifying PlayerState. This is temporary
+because PlayerState is currently a pure data class without engine access.
+
+**Post-Phase 7 Options**:
+
+1. **Observer Pattern in PlayerState**: Add internal observer list to PlayerState, publish
+   locally without engine dependency. Game or actors register callbacks during setup.
+
+2. **PlayerState as Component**: Convert PlayerState to a Component owned by an actor (e.g.,
+   PlayerController). The actor publishes events when state changes.
+
+3. **Explicit Event Publishing**: Keep PlayerState pure data, but callers explicitly publish
+   events after mutations (current approach, formalized).
+
+Option 1 maintains PlayerState independence. Option 2 fits the component architecture.
+Option 3 is simplest but requires discipline (easy to forget event publish).
 
 ---
 
