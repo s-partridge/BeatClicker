@@ -1,12 +1,12 @@
 """
-Music state for BeatClicker.
+Music controller for BeatClicker.
 
-This module contains the MusicState class, which manages all runtime
+This module contains the MusicController Actor, which manages all runtime
 musical state: beat timing, pattern generation, and phrase tracking.
 This state is not saved between sessions.
 
 Classes:
-- MusicState: Runtime musical state (timing, patterns, phrases)
+- MusicController: Actor coordinating beat tracking and pattern generation
 """
 
 from typing import Callable, List, Optional
@@ -14,15 +14,16 @@ from typing import Callable, List, Optional
 from beatclicker.core.beat import Beat
 from beatclicker.core.beat_tracker import BeatTracker, ClickResult
 from beatclicker.core.pattern_manager import PatternManager
+from beatclicker.engine.actor import Actor
 
 
 # Default tempo
 DEFAULT_BPM = 120.0
 
 
-class MusicState:
+class MusicController(Actor):
     """
-    Runtime musical state that does not get saved.
+    Actor coordinating musical timing and pattern generation.
 
     Contains the beat tracker and pattern manager. Calibration offset
     is passed in from PlayerState at construction to configure the
@@ -37,26 +38,31 @@ class MusicState:
     def __init__(
         self,
         bpm: float = DEFAULT_BPM,
-        calibration_offset: float = 0.0
+        calibration_offset: float = 0.0,
+        name: str | None = None
     ) -> None:
         """
-        Initialize musical state.
+        Initialize music controller.
 
         :param bpm: Beats per minute. Defaults to 120.
         :type bpm: float
         :param calibration_offset: Calibration offset in ms from PlayerState.
         :type calibration_offset: float
+        :param name: Human-readable name. Defaults to "MusicController".
+        :type name: str or None
         """
+        super().__init__(name)
         self.beat_tracker = BeatTracker(bpm=bpm, offset_ms=calibration_offset)
         self.pattern_manager = PatternManager()
 
-    def update(self, dt_ms: int) -> None:
+    def update(self, dt: float) -> None:
         """
         Advance time for all musical components.
 
-        :param dt_ms: Elapsed time in milliseconds
-        :type dt_ms: int
+        :param dt: Time elapsed since last frame in seconds
+        :type dt: float
         """
+        dt_ms = int(dt * 1000)
         self.beat_tracker.update(dt_ms)
 
     def evaluate_click(self) -> ClickResult:
