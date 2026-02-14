@@ -2,12 +2,8 @@
 Audio synthesis system for real-time sound playback.
 
 This system provides real-time audio synthesis using FluidSynth and
-soundfonts. It reads MIDI configuration from Instrument objects and
-provides functions for triggering notes with control over pitch,
-velocity, and duration.
-
-The AudioSystem is designed to integrate with the game's beat system,
-allowing instruments to play harmonically on beat events.
+soundfonts. Instruments are registered with their MIDI configuration,
+then played by ID with a specified duration.
 
 Classes:
     AudioSystem: FluidSynth wrapper System for real-time synthesis
@@ -18,10 +14,10 @@ import contextlib
 import os
 import sys
 from pathlib import Path
-from typing import Dict, Generator, List, Optional
+from typing import Dict, Generator, Optional
 
 from beatclicker.engine.system import System
-from beatclicker.core.instrument import Instrument
+from beatclicker.engine.systems.midi_instrument import MidiInstrument
 
 # FluidSynth import with error handling for missing library
 FLUIDSYNTH_ERROR: Optional[str] = None
@@ -94,12 +90,11 @@ class ActiveNote:
     :vartype channel: int
     :ivar note: MIDI note number
     :vartype note: int
-    :ivar remaining_ms: Time remaining before note-off, or None if sustained
-    :vartype remaining_ms: Optional[float]
+    :ivar remaining_ms: Time remaining before note-off
+    :vartype remaining_ms: float
     """
 
-    def __init__(self, channel: int, note: int,
-                 duration_ms: Optional[float] = None) -> None:
+    def __init__(self, channel: int, note: int, duration_ms: float) -> None:
         """
         Initialize an active note.
 
@@ -107,8 +102,8 @@ class ActiveNote:
         :type channel: int
         :param note: MIDI note number
         :type note: int
-        :param duration_ms: Duration in milliseconds, or None for sustained
-        :type duration_ms: Optional[float]
+        :param duration_ms: Duration in milliseconds
+        :type duration_ms: float
         """
         self.channel = channel
         self.note = note
@@ -123,8 +118,6 @@ class ActiveNote:
         :returns: True if the note has expired and should be stopped
         :rtype: bool
         """
-        if self.remaining_ms is None:
-            return False
         self.remaining_ms -= dt_ms
         return self.remaining_ms <= 0
 
@@ -134,18 +127,16 @@ class AudioSystem(System):
     System for real-time audio synthesis using FluidSynth.
 
     Wraps the FluidSynth synthesizer to provide a simple interface for
-    playing instrument sounds. Handles soundfont loading, channel
-    configuration, and note lifetime management.
+    playing instrument sounds. Instruments are registered with their
+    MIDI configuration, then played by ID.
 
-    Two-Phase Initialization
-    ========================
+    Usage Pattern
+    =============
 
-    The AudioSystem has a two-phase initialization:
-    1. __init__() creates the system in an uninitialized state
-    2. initialize() is called by the game with soundfont and catalog
-
-    This is necessary because the soundfont path and instrument catalog
-    are game-specific data not known at engine initialization time.
+    1. Create AudioSystem
+    2. Call initialize() with soundfont path
+    3. Call register_instrument() for each instrument
+    4. Call play_instrument() to play sounds
 
     Instance Variables
     ==================
@@ -154,8 +145,8 @@ class AudioSystem(System):
     :vartype synth: Optional[fluidsynth.Synth]
     :ivar soundfont_id: ID of the loaded soundfont
     :vartype soundfont_id: Optional[int]
-    :ivar catalog: Instrument catalog for MIDI configuration
-    :vartype catalog: Dict[str, Instrument]
+    :ivar _instruments: Registered instruments by ID
+    :vartype _instruments: Dict[str, MidiInstrument]
     :ivar active_notes: Currently playing notes
     :vartype active_notes: list[ActiveNote]
     :ivar audio_initialized: Whether audio is ready for playback
@@ -176,7 +167,7 @@ class AudioSystem(System):
         super().__init__(name)
         self.synth: Optional[fluidsynth.Synth] = None
         self.soundfont_id: Optional[int] = None
-        self.catalog: Dict[str, Instrument] = {}
+        self._instruments: Dict[str, MidiInstrument] = {}
         self.active_notes: list[ActiveNote] = []
         self.audio_initialized = False
         self.master_volume = 1.0
@@ -203,16 +194,19 @@ class AudioSystem(System):
             return None
         return FLUIDSYNTH_ERROR
 
-    def initialize(self, soundfont_path: Path,
-                   catalog: Dict[str, Instrument],
-                   audio_driver: Optional[str] = None) -> bool:
+    def initialize(
+        self,
+        soundfont_path: Path,
+        audio_driver: Optional[str] = None
+    ) -> bool:
         """
         Initialize the synthesizer and load a soundfont.
 
+        After initialization, call register_instrument() for each instrument
+        that should be playable.
+
         :param soundfont_path: Path to the soundfont file (.sf2)
         :type soundfont_path: Path
-        :param catalog: Instrument catalog for MIDI configuration
-        :type catalog: Dict[str, Instrument]
         :param audio_driver: Audio driver to use (e.g., "dsound", "pulseaudio").
                              If None, FluidSynth selects automatically.
         :type audio_driver: Optional[str]
@@ -283,28 +277,34 @@ class AudioSystem(System):
             self.shutdown()
             return False
 
-        self.catalog = catalog
-        self._configure_channels()
         self.audio_initialized = True
         print(f"[AudioSystem] Initialized successfully with soundfont: "
               f"{soundfont_path.name}")
         return True
 
-    def _configure_channels(self) -> None:
+    def register_instrument(self, instrument: MidiInstrument) -> None:
         """
-        Configure MIDI channels with their assigned instruments.
+        Register an instrument for playback.
+
+        Configure the MIDI channel with the instrument's program and store
+        the instrument for later playback via play_instrument().
+
+        :param instrument: The MIDI instrument configuration
+        :type instrument: MidiInstrument
         """
-        if self.synth is None or self.soundfont_id is None:
+        if not self.audio_initialized or self.synth is None:
             return
 
-        for instrument in self.catalog.values():
-            bank = BANK_PERCUSSION if instrument.is_percussion else BANK_MELODIC
-            self.synth.program_select(
-                instrument.midi_channel,
-                self.soundfont_id,
-                bank,
-                instrument.midi_program
-            )
+        self._instruments[instrument.id] = instrument
+
+        # Configure the MIDI channel
+        bank = BANK_PERCUSSION if instrument.is_percussion else BANK_MELODIC
+        self.synth.program_select(
+            instrument.midi_channel,
+            self.soundfont_id,
+            bank,
+            instrument.midi_program
+        )
 
     def shutdown(self) -> None:
         """
@@ -321,6 +321,7 @@ class AudioSystem(System):
             self.synth = None
 
         self.soundfont_id = None
+        self._instruments.clear()
         self.active_notes.clear()
         self.audio_initialized = False
 
@@ -361,26 +362,29 @@ class AudioSystem(System):
             self._stop_note(note)
             self.active_notes.remove(note)
 
-    def play_instrument(self, instrument_id: str,
-                        note: Optional[int] = None,
-                        velocity: Optional[int] = None,
-                        duration_ms: Optional[float] = None) -> None:
+    def play_instrument(
+        self,
+        instrument_id: str,
+        duration_ms: float,
+        note: Optional[int] = None,
+        velocity: Optional[int] = None
+    ) -> None:
         """
-        Play a note using the specified instrument.
+        Play a note using a registered instrument.
 
-        :param instrument_id: The instrument ID from the catalog
+        :param instrument_id: The registered instrument ID
         :type instrument_id: str
+        :param duration_ms: Note duration in milliseconds
+        :type duration_ms: float
         :param note: MIDI note number (0-127), or None for instrument default
         :type note: Optional[int]
         :param velocity: Note velocity (0-127), or None for instrument default
         :type velocity: Optional[int]
-        :param duration_ms: Note duration in milliseconds, or None for sustained
-        :type duration_ms: Optional[float]
         """
         if not self.audio_initialized or self.synth is None:
             return
 
-        instrument = self.catalog.get(instrument_id)
+        instrument = self._instruments.get(instrument_id)
         if instrument is None:
             return
 
@@ -396,48 +400,6 @@ class AudioSystem(System):
         active = ActiveNote(instrument.midi_channel, actual_note, duration_ms)
         self.active_notes.append(active)
 
-    def play_drum(self, drum_note: int = GM_DRUM_BASS,
-                  velocity: int = DEFAULT_VELOCITY,
-                  duration_ms: float = 200.0) -> None:
-        """
-        Play a drum hit.
-
-        Convenience function for percussion. Drums auto-stop after duration.
-
-        :param drum_note: GM drum note number. Defaults to bass drum.
-        :type drum_note: int
-        :param velocity: Hit velocity (0-127). Defaults to 100.
-        :type velocity: int
-        :param duration_ms: Duration in milliseconds. Defaults to 200.
-        :type duration_ms: float
-        """
-        self.play_instrument(
-            "drum",
-            note=drum_note,
-            velocity=velocity,
-            duration_ms=duration_ms
-        )
-
-    def play_note(self, instrument_id: str, note: int,
-                  velocity: int = DEFAULT_VELOCITY,
-                  duration_ms: float = 500.0) -> None:
-        """
-        Play a melodic note with automatic release.
-
-        Convenience function for melodic instruments with a default duration.
-
-        :param instrument_id: The instrument ID from the catalog
-        :type instrument_id: str
-        :param note: MIDI note number (60 = middle C)
-        :type note: int
-        :param velocity: Note velocity (0-127). Defaults to 100.
-        :type velocity: int
-        :param duration_ms: Duration in milliseconds. Defaults to 500.
-        :type duration_ms: float
-        """
-        self.play_instrument(instrument_id, note=note, velocity=velocity,
-                             duration_ms=duration_ms)
-
     def stop_instrument(self, instrument_id: str) -> None:
         """
         Stop all notes currently playing on an instrument.
@@ -448,7 +410,7 @@ class AudioSystem(System):
         if not self.audio_initialized:
             return
 
-        instrument = self.catalog.get(instrument_id)
+        instrument = self._instruments.get(instrument_id)
         if instrument is None:
             return
 
