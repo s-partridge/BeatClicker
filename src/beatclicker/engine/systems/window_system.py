@@ -148,6 +148,16 @@ class WindowSystem(System):
             return self._root.handle_event(event)
         return False
 
+    def update(self, dt: float) -> None:
+        """
+        Update the widget tree.
+
+        :param dt: Time elapsed since last frame in seconds
+        :type dt: float
+        """
+        if self._root is not None and hasattr(self._root, "update"):
+            self._root.update(dt)
+
     def tear_down(self) -> None:
         """
         Clean up PyGame display.
