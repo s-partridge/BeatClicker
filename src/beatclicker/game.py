@@ -151,7 +151,6 @@ class Game:
         """
         # Currency display in top-left
         self.currency_display = CurrencyDisplay(
-            surface=self.screen,
             position=(20, 20),
             player_state=self.player_state,
             catalog=self.catalog
@@ -170,7 +169,6 @@ class Game:
 
         # Chain display above beat icon
         self.chain_display = ChainDisplay(
-            surface=self.screen,
             position=(center_x, center_y - 130),
             get_chain=self.chain_tracker.get_chain,
             get_multiplier=self.chain_tracker.get_multiplier
@@ -200,7 +198,6 @@ class Game:
         store_x = WINDOW_WIDTH - store_width - 20
         store_y = (WINDOW_HEIGHT - store_height) // 2
         self.store_panel = StorePanel(
-            surface=self.screen,
             position=(store_x, store_y),
             width=store_width,
             height=store_height,
@@ -212,7 +209,6 @@ class Game:
 
         # Menu tab in top-right
         self.menu_tab = MenuTab(
-            surface=self.screen,
             position=(WINDOW_WIDTH - 60, 20),
             on_save=self._on_menu_save,
             on_load=self._on_menu_load
@@ -221,7 +217,6 @@ class Game:
 
         # Calibration panel in bottom-left (for testing)
         self.calibration_panel = CalibrationPanel(
-            surface=self.screen,
             position=(20, WINDOW_HEIGHT - 140),
             width=170,
             height=130,
@@ -468,6 +463,6 @@ class Game:
         self.screen.fill(COLOR_BACKGROUND)
 
         for component in self.components:
-            component.draw()
+            component.draw(self.screen)
 
         pygame.display.flip()
