@@ -400,6 +400,7 @@ class Game:
         Handle purchase of an instrument.
 
         Spend notes and add the instrument to the player's inventory.
+        Publishes notes_changed and inventory_changed events.
 
         :param instrument_id: The instrument ID to purchase
         :type instrument_id: str
@@ -408,6 +409,7 @@ class Game:
         if self.player_state.spend_notes(cost):
             self.player_state.purchase_instrument(instrument_id)
             self.broadcaster.publish("notes_changed", notes=self.player_state.notes)
+            self.broadcaster.publish("inventory_changed", instrument_id=instrument_id)
 
     def _on_menu_save(self) -> None:
         """
