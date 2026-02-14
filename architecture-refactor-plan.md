@@ -696,6 +696,28 @@ An AnimationSystem could follow similar patterns for sprite animations.
 
 ---
 
+## Future Improvements
+
+### MenuTab Modal Conversion
+
+**Current Implementation**: MenuTab's "dropdown" menu is not a true dropdown or child widget.
+It's an overlay that renders in the center of the screen, conditionally drawn when `menu_open`
+is True. The panel and buttons are not added as children to MenuTab; they're just stored as
+instance variables and rendered manually in `draw()`.
+
+**Future Work**: Convert MenuTab's overlay to a proper modal dialog pattern:
+- Create a Modal widget that extends Container
+- Modals should be rendered at Z_MODAL level (z_index=100)
+- Modal should handle backdrop clicks to close
+- MenuTab should create/destroy or show/hide the modal instead of toggling a flag
+- This aligns with proper UI architecture where all widgets are part of the widget tree
+
+**Why Not Now**: The current overlay behavior works and changing it during Phase 4 would
+expand scope. Better to complete the widget migration first and address modal patterns
+as a post-Phase 7 enhancement.
+
+---
+
 ## Verification Checklist
 
 ### After Each Phase
