@@ -9,6 +9,7 @@ Classes:
 """
 
 from beatclicker.core.beat_tracker import ClickResult
+from beatclicker.engine.actor import Actor
 
 
 # Chain multiplier increment per successful click
@@ -18,7 +19,7 @@ CHAIN_MULTIPLIER_INCREMENT = 0.1
 CHAIN_MULTIPLIER_MAX = 4.0
 
 
-class ChainTracker:
+class ChainTracker(Actor):
     """
     Track consecutive successful clicks and calculate multiplier bonus.
 
@@ -41,7 +42,8 @@ class ChainTracker:
     def __init__(self,
                  multiplier_increment: float = CHAIN_MULTIPLIER_INCREMENT,
                  multiplier_max: float = CHAIN_MULTIPLIER_MAX,
-                 grace_max: int = 0) -> None:
+                 grace_max: int = 0,
+                 name: str | None = None) -> None:
         """
         Initialize the chain tracker.
 
@@ -51,7 +53,10 @@ class ChainTracker:
         :type multiplier_max: float
         :param grace_max: Missed beats allowed before chain breaks. Defaults to 0.
         :type grace_max: int
+        :param name: Human-readable name. Defaults to "ChainTracker".
+        :type name: str or None
         """
+        super().__init__(name)
         self.chain = 0
         self.multiplier_increment = multiplier_increment
         self.multiplier_max = multiplier_max
