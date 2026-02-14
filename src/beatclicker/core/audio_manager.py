@@ -2,8 +2,11 @@
 Backward compatibility re-export for AudioManager.
 
 The AudioManager class has been moved to engine/systems/audio_system.py
-and renamed to AudioSystem. This module provides re-exports to maintain
-backward compatibility during the migration.
+and renamed to AudioSystem. The interface has changed:
+
+- initialize() no longer takes a catalog parameter
+- Use register_instrument() to add instruments after initialize()
+- play_instrument() now requires duration_ms as second parameter
 
 .. deprecated::
     Import from beatclicker.engine.systems.audio_system instead.

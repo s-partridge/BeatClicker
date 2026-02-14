@@ -261,9 +261,13 @@ class Game:
                 print(f"[Game] Details: {error}")
             return
 
-        if not self.audio_manager.initialize(config.SOUNDFONT_PATH, self.catalog):
+        if not self.audio_manager.initialize(config.SOUNDFONT_PATH):
             print("[Game] Audio disabled: Failed to initialize audio system.")
             return
+
+        # Register instruments with the audio system
+        for instrument in self.catalog.values():
+            self.audio_manager.register_instrument(instrument.midi)
 
         print("[Game] Audio system ready.")
 
@@ -361,10 +365,11 @@ class Game:
 
         # Play drum hits
         for drum_hit in beat_notes.drum_hits:
-            self.audio_manager.play_drum(
-                drum_note=drum_hit.note,
-                velocity=drum_hit.velocity,
-                duration_ms=duration_ms
+            self.audio_manager.play_instrument(
+                "drum",
+                duration_ms,
+                note=drum_hit.note,
+                velocity=drum_hit.velocity
             )
 
         # Play melodic notes
@@ -372,11 +377,11 @@ class Game:
         melodic_instruments = ["trumpet", "violin"]
         for i, melodic_note in enumerate(beat_notes.melodic_notes):
             if i < len(melodic_instruments):
-                self.audio_manager.play_note(
-                    instrument_id=melodic_instruments[i],
+                self.audio_manager.play_instrument(
+                    melodic_instruments[i],
+                    duration_ms,
                     note=melodic_note.note,
-                    velocity=melodic_note.velocity,
-                    duration_ms=duration_ms
+                    velocity=melodic_note.velocity
                 )
 
     def _on_instrument_purchase(self, instrument_id: str) -> None:
@@ -449,7 +454,8 @@ class Game:
         self.music_state.update(dt)
 
         # Update audio (handle note expiration)
-        self.audio_manager.update(dt)
+        # AudioSystem expects dt in seconds
+        self.audio_manager.update(dt / 1000.0)
 
         # Update UI components
         for component in self.components:
