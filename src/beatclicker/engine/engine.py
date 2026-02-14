@@ -208,7 +208,7 @@ class Engine:
         Calls set_up() on all systems first, then runs the loop.
         The loop continues until self.running is set to False (typically via
         a QUIT event). Each iteration calls _handle_events(), _update(dt),
-        and _render() in sequence.
+        and _render() in sequence. After the loop exits, tear_down() is called.
         """
         self.set_up()
         self.running = True
@@ -219,15 +219,15 @@ class Engine:
             self._update(dt)
             self._render()
 
+        self.tear_down()
+
     def tear_down(self) -> None:
         """
         Release all resources for systems and actors.
 
         Calls tear_down() on all actors first, then subscribed systems,
-        in reverse registration order. Also sets self.running to False.
+        in reverse registration order.
         """
-        self.running = False
-
         # Tear down actors first (game logic), then systems (infrastructure)
         for actor in reversed(list(self._actors.values())):
             actor.tear_down()
@@ -237,11 +237,12 @@ class Engine:
 
     def shutdown(self) -> None:
         """
-        Shut down the engine gracefully.
+        Request the engine to stop.
 
-        Tears down all registered components and signals the main loop to exit.
+        Sets the running flag to False. The main loop will exit on the next
+        iteration and call tear_down() automatically.
         """
-        self.tear_down()
+        self.running = False
 
     def _handle_events(self) -> None:
         """
