@@ -14,10 +14,11 @@ import pygame
 
 from beatclicker.core.instrument import Instrument
 from beatclicker.core.player_state import PlayerState
-from beatclicker.ui.components import (
-    Component, Panel, Label, Button,
+from beatclicker.engine.widgets.widgets import (
+    Panel, Label, Button,
     COLOR_PANEL_BG, COLOR_TEXT, COLOR_ACCENT_SECONDARY, COLOR_ACCENT_PRIMARY
 )
+from beatclicker.engine.widgets.widget import Z_PANEL
 
 
 # Layout constants
@@ -32,7 +33,7 @@ COLOR_AFFORDABLE = COLOR_ACCENT_PRIMARY
 COLOR_UNAFFORDABLE = (80, 80, 100)
 
 
-class StorePanel(Component):
+class StorePanel(Panel):
     """
     Store panel displaying purchasable instruments.
 
@@ -40,16 +41,10 @@ class StorePanel(Component):
     and buy buttons. Updates dynamically based on current currency and
     instrument state.
 
-    :ivar width: The panel width in pixels
-    :vartype width: int
-    :ivar height: The panel height in pixels
-    :vartype height: int
     :ivar catalog: Dictionary of instrument definitions
     :vartype catalog: Dict[str, Instrument]
     :ivar player_state: Player state for inventory and currency
     :vartype player_state: PlayerState
-    :ivar panel: The background panel component
-    :vartype panel: Panel
     :ivar header_label: The "Store" header label
     :vartype header_label: Label
     :ivar instrument_ids: List of available instrument IDs
@@ -62,16 +57,15 @@ class StorePanel(Component):
     :vartype buy_buttons: Dict[str, Button]
     """
 
-    def __init__(self, surface: pygame.Surface, position: Tuple[int, int],
+    def __init__(self, position: Tuple[int, int],
                  width: int, height: int,
                  catalog: Dict[str, Instrument],
                  player_state: PlayerState,
-                 on_purchase: Callable[[str], None]) -> None:
+                 on_purchase: Callable[[str], None],
+                 z_index: int = Z_PANEL) -> None:
         """
         Initialize the store panel with instrument catalog and player state.
 
-        :param surface: The PyGame surface to draw on
-        :type surface: pygame.Surface
         :param position: The (x, y) position of the panel
         :type position: Tuple[int, int]
         :param width: The panel width in pixels
@@ -84,25 +78,23 @@ class StorePanel(Component):
         :type player_state: PlayerState
         :param on_purchase: Callback when purchasing an instrument
         :type on_purchase: Callable[[str], None]
+        :param z_index: Render order. Defaults to Z_PANEL.
+        :type z_index: int
         """
-        super().__init__(surface, position)
-        self.width = width
-        self.height = height
-
-        # Store references
-        self.catalog = catalog
-        self.player_state = player_state
-        self.on_purchase = on_purchase
-
-        # Create background panel
-        self.panel = Panel(
+        super().__init__(
             position=position,
             width=width,
             height=height,
             bg_color=COLOR_PANEL_BG,
             border_color=COLOR_ACCENT_SECONDARY,
-            border_width=2
+            border_width=2,
+            z_index=z_index
         )
+
+        # Store references
+        self.catalog = catalog
+        self.player_state = player_state
+        self.on_purchase = on_purchase
 
         # Create header label
         header_x = position[0] + 20
@@ -113,6 +105,7 @@ class StorePanel(Component):
             font_size=32,
             color=COLOR_TEXT
         )
+        self.add_child(self.header_label)
 
         # Create instrument UI elements
         self.instrument_ids: List[str] = list(catalog.keys())
@@ -144,6 +137,7 @@ class StorePanel(Component):
                 color=COLOR_TEXT
             )
             self.name_labels[instrument_id] = name_label
+            self.add_child(name_label)
 
             # Info label (cost and owned count)
             info_label = Label(
@@ -153,6 +147,7 @@ class StorePanel(Component):
                 color=(180, 180, 180)
             )
             self.info_labels[instrument_id] = info_label
+            self.add_child(info_label)
 
             # Buy button
             button_x = self.position[0] + self.width - BUTTON_WIDTH - 15
@@ -172,6 +167,7 @@ class StorePanel(Component):
                 bg_color=COLOR_AFFORDABLE
             )
             self.buy_buttons[instrument_id] = buy_button
+            self.add_child(buy_button)
 
     def _create_purchase_callback(self,
                                   instrument_id: str) -> Callable[[], None]:
@@ -192,22 +188,24 @@ class StorePanel(Component):
 
         return purchase_callback
 
-    def handle_event(self, event: pygame.event.Event) -> None:
+    def handle_event(self, event: pygame.event.Event) -> bool:
         """
-        Process a PyGame event, forwarding to buy buttons.
+        Process a PyGame event, forwarding to children.
 
         :param event: The PyGame event to process
         :type event: pygame.event.Event
+        :returns: True if event was consumed
+        :rtype: bool
         """
-        for button in self.buy_buttons.values():
-            button.handle_event(event)
+        # Container handles event routing to children
+        return super().handle_event(event)
 
-    def update(self, dt: int) -> None:
+    def update(self, dt: float) -> None:
         """
         Update the store panel, refreshing displayed information.
 
         :param dt: Delta time in milliseconds since last frame
-        :type dt: int
+        :type dt: float
         """
         for instrument_id in self.instrument_ids:
             cost = self.player_state.get_instrument_cost(
@@ -226,14 +224,5 @@ class StorePanel(Component):
             else:
                 self.buy_buttons[instrument_id].bg_color = COLOR_UNAFFORDABLE
 
-    def draw(self) -> None:
-        """
-        Render the store panel to its surface.
-        """
-        self.panel.draw(self.surface)
-        self.header_label.draw(self.surface)
-
-        for instrument_id in self.instrument_ids:
-            self.name_labels[instrument_id].draw(self.surface)
-            self.info_labels[instrument_id].draw(self.surface)
-            self.buy_buttons[instrument_id].draw(self.surface)
+        # Update children
+        super().update(dt)
