@@ -162,13 +162,13 @@ class TempoBar(ReadOnlyView):
 
         # Draw timing zones around the target
         self._draw_timing_zones(
-            bar_y=y, target_x=target_x, pixels_per_ms=pixels_per_ms,
+            surface=surface, bar_y=y, target_x=target_x, pixels_per_ms=pixels_per_ms,
             early_window_ms=early_window_ms, late_window_ms=late_window_ms,
             perfect_window_ms=perfect_window_ms
         )
 
         # Draw beat markers from actual Beat objects
-        self._draw_beat_markers(x, y, target_x, beats, beat_interval_ms)
+        self._draw_beat_markers(surface, x, y, target_x, beats, beat_interval_ms)
 
         # Draw target line
         pygame.draw.line(
@@ -179,12 +179,14 @@ class TempoBar(ReadOnlyView):
         # Draw track border
         pygame.draw.rect(surface, self.marker_color, track_rect, 2)
 
-    def _draw_timing_zones(self, bar_y: int, target_x: int, pixels_per_ms: float,
-                           early_window_ms: float, late_window_ms: float,
+    def _draw_timing_zones(self, surface: pygame.Surface, bar_y: int, target_x: int,
+                           pixels_per_ms: float, early_window_ms: float, late_window_ms: float,
                            perfect_window_ms: float) -> None:
         """
         Draw the timing zones around the target position.
 
+        :param surface: The PyGame surface to render to
+        :type surface: pygame.Surface
         :param bar_y: Bar y position
         :type bar_y: int
         :param target_x: Target x position in pixels
@@ -206,23 +208,25 @@ class TempoBar(ReadOnlyView):
         # Draw early good zone (right of target, from perfect edge to early edge)
         early_zone_left = target_x + int(perfect_px)
         early_zone_right = target_x + int(early_px)
-        self._draw_zone_pixels(bar_y, early_zone_left, early_zone_right, COLOR_GOOD_ZONE, 60)
+        self._draw_zone_pixels(surface, bar_y, early_zone_left, early_zone_right, COLOR_GOOD_ZONE, 60)
 
         # Draw perfect zone (around target, ± perfect_window_ms)
         perfect_left = target_x - int(perfect_px)
         perfect_right = target_x + int(perfect_px)
-        self._draw_zone_pixels(bar_y, perfect_left, perfect_right, COLOR_PERFECT_ZONE, 100)
+        self._draw_zone_pixels(surface, bar_y, perfect_left, perfect_right, COLOR_PERFECT_ZONE, 100)
 
         # Draw late good zone (left of target, from late edge to perfect edge)
         late_zone_left = target_x - int(late_px)
         late_zone_right = target_x - int(perfect_px)
-        self._draw_zone_pixels(bar_y, late_zone_left, late_zone_right, COLOR_GOOD_ZONE, 60)
+        self._draw_zone_pixels(surface, bar_y, late_zone_left, late_zone_right, COLOR_GOOD_ZONE, 60)
 
-    def _draw_zone_pixels(self, bar_y: int, left_x: int, right_x: int,
+    def _draw_zone_pixels(self, surface: pygame.Surface, bar_y: int, left_x: int, right_x: int,
                           color: Tuple[int, int, int], alpha: int) -> None:
         """
         Draw a timing zone given pixel coordinates.
 
+        :param surface: The PyGame surface to render to
+        :type surface: pygame.Surface
         :param bar_y: Bar y position
         :type bar_y: int
         :param left_x: Left edge x position
@@ -249,7 +253,7 @@ class TempoBar(ReadOnlyView):
         zone_surface.fill((*color, alpha))
         surface.blit(zone_surface, (left_x, bar_y))
 
-    def _draw_beat_markers(self, bar_x: int, bar_y: int, target_x: int,
+    def _draw_beat_markers(self, surface: pygame.Surface, bar_x: int, bar_y: int, target_x: int,
                            beats: List[Beat], beat_interval_ms: float) -> None:
         """
         Draw markers for visible beats on the timeline.
@@ -257,6 +261,8 @@ class TempoBar(ReadOnlyView):
         Each beat is drawn at its actual position based on time_until_center_ms.
         Beats travel right to left toward the target.
 
+        :param surface: The PyGame surface to render to
+        :type surface: pygame.Surface
         :param bar_x: Bar x position
         :type bar_x: int
         :param bar_y: Bar y position
