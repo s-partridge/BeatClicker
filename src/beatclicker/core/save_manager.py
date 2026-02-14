@@ -81,7 +81,9 @@ class SaveManager:
         # Reject saves from future versions
         version = save_data.get("version", 1)
         if version > SAVE_VERSION:
-            return False
+            raise ValueError(
+                f"Save file version {version} is newer than supported version {SAVE_VERSION}"
+            )
 
         player_data = save_data.get("player", {})
 
