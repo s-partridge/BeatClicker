@@ -236,12 +236,7 @@ class Engine:
             self._systems[system_id].tear_down()
 
     def shutdown(self) -> None:
-        """
-        Request the engine to stop.
-
-        Sets the running flag to False. The main loop will exit on the next
-        iteration and call tear_down() automatically.
-        """
+        """Signal the engine to stop."""
         self.running = False
 
     def _handle_events(self) -> None:
