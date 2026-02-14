@@ -221,11 +221,10 @@ class Engine:
 
     def tear_down(self) -> None:
         """
-        Tear down all registered systems and actors.
+        Release all resources for systems and actors.
 
-        Stops the main loop and releases all resources. Calls tear_down()
-        on all actors first, then subscribed systems, in reverse
-        registration order.
+        Calls tear_down() on all actors first, then subscribed systems,
+        in reverse registration order. Also sets self.running to False.
         """
         self.running = False
 
@@ -240,7 +239,7 @@ class Engine:
         """
         Shut down the engine gracefully.
 
-        Stops the main loop and tears down all registered components.
+        Tears down all registered components and signals the main loop to exit.
         """
         self.tear_down()
 
