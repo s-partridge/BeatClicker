@@ -15,6 +15,8 @@ from beatclicker.core.beat import Beat
 from beatclicker.core.beat_tracker import BeatTracker, ClickResult
 from beatclicker.core.pattern_manager import PatternManager
 from beatclicker.engine.actor import Actor
+from beatclicker.engine.components.broadcaster import Broadcaster
+from beatclicker.engine import engine
 
 
 # Default tempo
@@ -29,10 +31,14 @@ class MusicController(Actor):
     is passed in from PlayerState at construction to configure the
     beat tracker.
 
+    Publishes beat_resolved events when beats resolve.
+
     :ivar beat_tracker: Central timing authority
     :vartype beat_tracker: BeatTracker
     :ivar pattern_manager: Musical pattern generation
     :vartype pattern_manager: PatternManager
+    :ivar broadcaster: Component for publishing beat_resolved events
+    :vartype broadcaster: Broadcaster or None
     """
 
     def __init__(
@@ -54,6 +60,20 @@ class MusicController(Actor):
         super().__init__(name)
         self.beat_tracker = BeatTracker(bpm=bpm, offset_ms=calibration_offset)
         self.pattern_manager = PatternManager()
+        self.broadcaster: Broadcaster | None = None
+
+    def set_up(self) -> None:
+        """
+        Initialize after registration with the Engine.
+
+        Set up broadcaster component and register for beat resolution events.
+        """
+        dispatcher = engine.event_dispatcher
+        self.broadcaster = Broadcaster(dispatcher)
+        self.add_component(self.broadcaster)
+
+        # Register internal callback to convert beat tracker callbacks to events
+        self.beat_tracker.register_resolve_listener(self._on_beat_resolve)
 
     def update(self, dt: float) -> None:
         """
@@ -80,12 +100,41 @@ class MusicController(Actor):
         """
         Register a callback for when a beat resolves.
 
+        DEPRECATED: Use event subscription to beat_resolved instead.
+        This function is kept for backwards compatibility during refactoring.
+
         The callback receives (beat, had_successful_click, had_wrong_click).
 
         :param callback: Function to call when beat resolves
         :type callback: Callable[[Beat, bool, bool], None]
         """
         self.beat_tracker.register_resolve_listener(callback)
+
+    def _on_beat_resolve(
+        self,
+        beat: Beat,
+        had_successful_click: bool,
+        had_wrong_click: bool
+    ) -> None:
+        """
+        Internal callback for beat resolution.
+
+        Publishes beat_resolved event when beat tracker resolves a beat.
+
+        :param beat: The resolved beat object
+        :type beat: Beat
+        :param had_successful_click: Whether a successful click occurred
+        :type had_successful_click: bool
+        :param had_wrong_click: Whether a wrong click occurred
+        :type had_wrong_click: bool
+        """
+        if self.broadcaster is not None:
+            self.broadcaster.publish(
+                "beat_resolved",
+                beat=beat,
+                had_successful_click=had_successful_click,
+                had_wrong_click=had_wrong_click
+            )
 
     def get_beats(self) -> List[Beat]:
         """

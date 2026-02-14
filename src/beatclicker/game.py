@@ -31,6 +31,7 @@ from beatclicker.ui.menu_tab import MenuTab
 from beatclicker.ui.calibration_panel import CalibrationPanel
 from beatclicker.ui.chain_display import ChainDisplay
 from beatclicker.engine.components.broadcaster import Broadcaster
+from beatclicker.engine.components.listener import Listener
 from beatclicker.engine import engine
 
 
@@ -108,6 +109,8 @@ class Game:
 
     :ivar broadcaster: Component for publishing game state events
     :vartype broadcaster: Broadcaster
+    :ivar listener: Component for subscribing to actor events
+    :vartype listener: Listener
     """
 
     def __init__(self) -> None:
@@ -150,8 +153,9 @@ class Game:
         dispatcher = engine.event_dispatcher
         self.broadcaster = Broadcaster(dispatcher)
 
-        # Register beat resolve listener
-        self.music_state.register_resolve_listener(self._on_beat_resolve)
+        # Initialize listener for actor events
+        self.listener = Listener(dispatcher)
+        self.listener.subscribe("beat_resolved", self._on_beat_resolve)
 
         # Initialize UI
         self.components: List[Component] = []
@@ -180,9 +184,7 @@ class Game:
 
         # Chain display above beat icon
         self.chain_display = ChainDisplay(
-            position=(center_x, center_y - 130),
-            get_chain=self.chain_tracker.get_chain,
-            get_multiplier=self.chain_tracker.get_multiplier
+            position=(center_x, center_y - 130)
         )
         self.components.append(self.chain_display)
 
@@ -299,9 +301,10 @@ class Game:
 
     def _on_beat_resolve(self, beat: Beat,
                          had_successful_click: bool,
-                         had_wrong_click: bool) -> None:
+                         had_wrong_click: bool,
+                         **kwargs) -> None:
         """
-        Handle beat resolution (timing window closed).
+        Handle beat_resolved event.
 
         Award idle notes if the player didn't click wrong.
         Update chain tracker based on click outcome.
