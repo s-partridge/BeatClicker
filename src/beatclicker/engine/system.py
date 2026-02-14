@@ -38,14 +38,26 @@ class System(ABC):
     Systems implement only the lifecycle hooks they need and declare them
     via get_hooks(). The Engine only calls hooks for subscribed systems.
 
-    Lifecycle Hooks
-    ===============
+    Lifecycle
+    =========
 
-    :ivar set_up: Called once after registration with Engine
-    :ivar update: Called each frame with delta time (optional)
-    :ivar render: Called each frame after update (optional)
-    :ivar handle_event: Called for each event; return True if consumed (optional)
-    :ivar tear_down: Called once before Engine shutdown
+    Construction (__init__):
+        Store configuration and set up internal state. No side effects,
+        no external resources, no interaction with other systems. Other
+        systems may not exist yet.
+
+    Initialization (set_up):
+        Acquire resources, connect to hardware, look up other systems.
+        All systems are registered by this point. Matches tear_down()
+        symmetrically.
+
+    Per-Frame (update, render, handle_event):
+        Called each frame for subscribed systems. update() for logic,
+        render() for display, handle_event() for input.
+
+    Shutdown (tear_down):
+        Release resources acquired in set_up(). Called in reverse
+        registration order.
 
     Instance Variables
     ==================
@@ -58,7 +70,10 @@ class System(ABC):
 
     def __init__(self, name: str | None = None) -> None:
         """
-        Initialize the system.
+        Store configuration and set up internal state.
+
+        No side effects, no external resources. Other systems may not
+        exist yet. Override to accept configuration parameters.
 
         :param name: Human-readable name. Defaults to class name.
         :type name: str or None
@@ -90,10 +105,12 @@ class System(ABC):
 
     def set_up(self) -> None:
         """
-        Perform initialization after registration with the Engine.
+        Acquire resources and connect to external services.
 
-        Override to perform initialization that requires access to other
-        systems or the Engine. Called once after registration.
+        Called once after registration. All systems are registered by this
+        point, so other systems can be looked up via the engine. Use this
+        to initialize hardware, load assets, and establish connections.
+        Matches tear_down() symmetrically.
         """
         pass
 
@@ -133,10 +150,10 @@ class System(ABC):
 
     def tear_down(self) -> None:
         """
-        Release resources before Engine shutdown.
+        Release resources acquired in set_up().
 
-        Override to release resources, close connections, etc.
-        Called once before the Engine shuts down.
+        Called once before Engine shutdown, in reverse registration order.
+        Use this to close connections, release hardware, and free assets.
         """
         pass
 

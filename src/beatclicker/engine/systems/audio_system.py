@@ -155,16 +155,30 @@ class AudioSystem(System):
     :vartype master_volume: float
     """
 
-    def __init__(self, name: str | None = None) -> None:
+    def __init__(
+        self,
+        soundfont_path: Optional[Path] = None,
+        audio_driver: Optional[str] = None,
+        name: str | None = None
+    ) -> None:
         """
-        Initialize the audio system in an uninitialized state.
+        Store audio configuration.
 
-        Call initialize() with a soundfont path to enable audio playback.
+        If soundfont_path is provided, set_up() will initialize automatically.
+        Otherwise, call initialize() manually after construction (legacy pattern).
 
+        :param soundfont_path: Path to the soundfont file (.sf2). If None,
+                               initialize() must be called manually.
+        :type soundfont_path: Optional[Path]
+        :param audio_driver: Audio driver to use (e.g., "dsound", "pulseaudio").
+                             If None, FluidSynth selects automatically.
+        :type audio_driver: Optional[str]
         :param name: Human-readable name. Defaults to "AudioSystem".
         :type name: str or None
         """
         super().__init__(name)
+        self._soundfont_path: Optional[Path] = soundfont_path
+        self._audio_driver: Optional[str] = audio_driver
         self.synth: Optional[fluidsynth.Synth] = None
         self.soundfont_id: Optional[int] = None
         self._instruments: Dict[str, MidiInstrument] = {}
@@ -179,7 +193,18 @@ class AudioSystem(System):
         :returns: List of hook names
         :rtype: list[str]
         """
+        if self._soundfont_path is not None:
+            return ["set_up", "update", "tear_down"]
         return ["update", "tear_down"]
+
+    def set_up(self) -> None:
+        """
+        Initialize FluidSynth and load the soundfont.
+
+        Only called if soundfont_path was provided to __init__.
+        """
+        if self._soundfont_path is not None:
+            self.initialize(self._soundfont_path, self._audio_driver)
 
     @staticmethod
     def is_available() -> bool:
