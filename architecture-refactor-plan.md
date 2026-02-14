@@ -53,14 +53,15 @@ class Engine:
     chrono: Chrono                          # Timing system (created in __init__)
     def register_system(self, system: System) -> None
     def register_actor(self, actor: Actor) -> None
+    def set_up(self) -> None               # Initialize all subscribed systems
     def get_system_by_id(self, system_id: int) -> System
     def get_actor_by_id(self, actor_id: int) -> Actor
     def get_system_by_name(self, name: str) -> System
     def get_actor_by_name(self, name: str) -> Actor
     def get_systems_by_type(self, system_type: type) -> list[System]
     def get_actors_by_type(self, actor_type: type) -> list[Actor]
-    def run(self) -> None      # Main loop
-    def shutdown(self) -> None
+    def run(self) -> None      # Calls set_up(), then runs main loop
+    def tear_down(self) -> None            # Tear down actors and systems
 ```
 
 Any game should only ever have one Engine. The single engine should be module-accessible, instantiated the first time the module is loaded.
@@ -259,7 +260,17 @@ Game.__init__()
     └── engine.run()
             │
             ▼
-Engine.run()  [MAIN LOOP]
+Engine.run()
+    │
+    ├── Engine.set_up()
+    │       │
+    │       └── For each subscribed system (in registration order):
+    │               ├── Chrono.set_up() → Initialize pygame.Clock
+    │               ├── WindowSystem.set_up() → Initialize pygame display
+    │               └── AudioSystem.set_up() → Initialize FluidSynth
+    │
+    ▼
+    [MAIN LOOP]
     │
     ├── dt = chrono.tick(60) → Returns float milliseconds
     │
@@ -442,7 +453,7 @@ src/beatclicker/
 │   │   └── listener.py               # Subscribes to events [NEW]
 │   └── systems/
 │       ├── __init__.py
-│       ├── chrono.py                 # Timing system (owned by Engine) [NEW]
+│       ├── chrono.py                 # Timing system [NEW]
 │       ├── event_dispatcher.py       # Pub/sub event system [NEW]
 │       ├── window_system.py          # PyGame window management [NEW]
 │       └── audio_system.py           # FluidSynth wrapper [MOVED from core/audio_manager.py]
@@ -519,7 +530,7 @@ Everything in `core/` and `ui/` is BeatClicker-specific.
 | (new) | `engine/component.py` | Component ABC |
 | (new) | `engine/components/broadcaster.py` | Event publisher component |
 | (new) | `engine/components/listener.py` | Event subscriber component |
-| (new) | `engine/systems/chrono.py` | Timing system (owned by Engine) |
+| (new) | `engine/systems/chrono.py` | Timing system |
 | (new) | `engine/systems/event_dispatcher.py` | Pub/sub event system |
 | (new) | `engine/widgets/widget.py` | Widget ABC |
 | (new) | `engine/widgets/container.py` | Widget subtype |

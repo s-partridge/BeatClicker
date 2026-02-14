@@ -238,9 +238,9 @@ class Engine:
 
     def shutdown(self) -> None:
         """
-        Deprecated alias for tear_down().
+        Shut down the engine gracefully.
 
-        Use tear_down() instead for consistency with lifecycle naming.
+        Stops the main loop and tears down all registered components.
         """
         self.tear_down()
 
