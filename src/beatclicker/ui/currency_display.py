@@ -17,6 +17,8 @@ from beatclicker.core.player_state import PlayerState
 from beatclicker.engine.widgets.container import Container
 from beatclicker.engine.widgets.widgets import Label, COLOR_TEXT
 from beatclicker.engine.widgets.widget import Z_OVERLAY
+from beatclicker.engine.components.listener import Listener
+from beatclicker.engine import engine
 
 
 # Subdued color for income display
@@ -28,11 +30,13 @@ class CurrencyDisplay(Container):
     Display component showing the current note count and passive income.
 
     Renders "Notes: {count}" on the first line and "(+X/beat)" on the
-    second line. Reads directly from player state.
+    second line. Subscribes to notes_changed events to update display.
 
     :ivar position: The (x, y) position of the display
     :vartype position: Tuple[int, int]
-    :ivar player_state: Player state containing currency and inventory
+    :ivar notes: Current note count
+    :vartype notes: int
+    :ivar player_state: Player state for inventory (income calculation only)
     :vartype player_state: PlayerState
     :ivar catalog: Dictionary of instrument definitions for income calculation
     :vartype catalog: Dict[str, Instrument]
@@ -40,6 +44,8 @@ class CurrencyDisplay(Container):
     :vartype notes_label: Label
     :ivar income_label: Label displaying income per beat
     :vartype income_label: Label
+    :ivar listener: Component for subscribing to notes_changed events
+    :vartype listener: Listener
     """
 
     def __init__(self, position: Tuple[int, int],
@@ -66,8 +72,15 @@ class CurrencyDisplay(Container):
         """
         super().__init__(z_index)
         self.position = position
-        self.player_state = player_state
+        self.notes = 0
+        self.player_state = player_state  # Keep for inventory (income calculation)
         self.catalog = catalog
+
+        # Set up listener for notes_changed events
+        dispatcher = engine.event_dispatcher
+        self.listener = Listener(dispatcher)
+        self.listener.subscribe("notes_changed", self._on_notes_changed)
+        self.add_component(self.listener)
 
         # Create notes label
         self.notes_label = Label(
@@ -95,10 +108,21 @@ class CurrencyDisplay(Container):
         :param dt: Delta time in milliseconds since last frame
         :type dt: float
         """
-        # Update label text based on current state
-        self.notes_label.set_text(f"Notes: {self.player_state.notes}")
+        # Update income label (still polls inventory for now)
         income = self.player_state.get_idle_income(self.catalog)
         self.income_label.set_text(f"(+{income}/beat)")
 
         # Update children
         super().update(dt)
+
+    def _on_notes_changed(self, notes: int) -> None:
+        """
+        Handle notes_changed event.
+
+        Update displayed note count when event is received.
+
+        :param notes: New note count
+        :type notes: int
+        """
+        self.notes = notes
+        self.notes_label.set_text(f"Notes: {notes}")
