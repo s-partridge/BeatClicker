@@ -12,41 +12,44 @@ from typing import Tuple, Callable
 
 import pygame
 
-from beatclicker.ui.components import Component, COLOR_TEXT, COLOR_ACCENT_PRIMARY
+from beatclicker.engine.widgets.container import Container
+from beatclicker.engine.widgets.widgets import Label, COLOR_TEXT, COLOR_ACCENT_PRIMARY
+from beatclicker.engine.widgets.widget import Z_OVERLAY
 
 
-class ChainDisplay(Component):
+class ChainDisplay(Container):
     """
     Display component showing the current chain count and multiplier.
 
     Renders the chain count prominently with the multiplier below it.
     The display pulses or highlights when chain is active.
 
+    :ivar position: The (x, y) center position of the display
+    :vartype position: Tuple[int, int]
     :ivar get_chain: Function that returns the current chain count
     :vartype get_chain: Callable[[], int]
     :ivar get_multiplier: Function that returns the current multiplier
     :vartype get_multiplier: Callable[[], float]
-    :ivar font_large: Font for the chain count
-    :vartype font_large: pygame.font.Font
-    :ivar font_small: Font for the multiplier
-    :vartype font_small: pygame.font.Font
     :ivar color: The text color
     :vartype color: Tuple[int, int, int]
     :ivar accent_color: Color for active chain highlight
     :vartype accent_color: Tuple[int, int, int]
+    :ivar chain_label: Label displaying chain count
+    :vartype chain_label: Label
+    :ivar mult_label: Label displaying multiplier
+    :vartype mult_label: Label
     """
 
-    def __init__(self, surface: pygame.Surface, position: Tuple[int, int],
+    def __init__(self, position: Tuple[int, int],
                  get_chain: Callable[[], int],
                  get_multiplier: Callable[[], float],
                  color: Tuple[int, int, int] = COLOR_TEXT,
-                 accent_color: Tuple[int, int, int] = COLOR_ACCENT_PRIMARY) -> None:
+                 accent_color: Tuple[int, int, int] = COLOR_ACCENT_PRIMARY,
+                 z_index: int = Z_OVERLAY) -> None:
         """
         Initialize the chain display.
 
-        :param surface: The PyGame surface to draw on
-        :type surface: pygame.Surface
-        :param position: The (x, y) position of the display (centered)
+        :param position: The (x, y) center position of the display
         :type position: Tuple[int, int]
         :param get_chain: Function that returns the current chain count
         :type get_chain: Callable[[], int]
@@ -56,56 +59,76 @@ class ChainDisplay(Component):
         :type color: Tuple[int, int, int]
         :param accent_color: Color when chain is active. Defaults to primary accent.
         :type accent_color: Tuple[int, int, int]
+        :param z_index: Render order. Defaults to Z_OVERLAY.
+        :type z_index: int
         """
-        super().__init__(surface, position)
+        super().__init__(z_index)
+        self.position = position
         self.get_chain = get_chain
         self.get_multiplier = get_multiplier
-        self.font_large = pygame.font.Font(None, 48)
-        self.font_small = pygame.font.Font(None, 24)
         self.color = color
         self.accent_color = accent_color
 
-    def handle_event(self, event: pygame.event.Event) -> None:
-        """
-        Process a PyGame event. Chain display does not respond to events.
+        # Create chain label (centered at position)
+        self.chain_label = Label(
+            position=position,  # Will be re-centered in update()
+            text="Chain: 0",
+            font_size=48,
+            color=color
+        )
+        self.add_child(self.chain_label)
 
-        :param event: The PyGame event to process
-        :type event: pygame.event.Event
-        """
-        pass
+        # Create multiplier label (centered below chain)
+        mult_y = position[1] + 30
+        self.mult_label = Label(
+            position=(position[0], mult_y),  # Will be re-centered in update()
+            text="x1.0",
+            font_size=24,
+            color=accent_color
+        )
+        self.mult_label.visible = False  # Hidden by default
+        self.add_child(self.mult_label)
 
-    def update(self, dt: int) -> None:
+    def update(self, dt: float) -> None:
         """
-        Update the display. The display reads values dynamically when drawn.
+        Update the display, refreshing label text and colors from state.
 
         :param dt: Delta time in milliseconds since last frame
-        :type dt: int
-        """
-        pass
-
-    def draw(self) -> None:
-        """
-        Render the chain display to its surface.
+        :type dt: float
         """
         chain = self.get_chain()
         multiplier = self.get_multiplier()
 
-        # Choose color based on chain status
-        if chain > 0:
-            current_color = self.accent_color
-        else:
-            current_color = self.color
-
-        # Draw chain count
+        # Update chain label text and color
         chain_text = f"Chain: {chain}"
-        chain_surface = self.font_large.render(chain_text, True, current_color)
-        chain_rect = chain_surface.get_rect(center=self.position)
-        self.surface.blit(chain_surface, chain_rect)
+        self.chain_label.set_text(chain_text)
 
-        # Draw multiplier below chain count
+        if chain > 0:
+            self.chain_label.color = self.accent_color
+        else:
+            self.chain_label.color = self.color
+
+        # Center chain label based on text width
+        text_surface = self.chain_label.font.render(chain_text, True, self.chain_label.color)
+        text_width = text_surface.get_width()
+        centered_x = self.position[0] - text_width // 2
+        self.chain_label.position = (centered_x, self.position[1] - text_surface.get_height() // 2)
+
+        # Update multiplier label
         if chain > 0:
             mult_text = f"x{multiplier:.1f}"
-            mult_surface = self.font_small.render(mult_text, True, current_color)
-            mult_pos = (self.position[0], self.position[1] + 30)
-            mult_rect = mult_surface.get_rect(center=mult_pos)
-            self.surface.blit(mult_surface, mult_rect)
+            self.mult_label.set_text(mult_text)
+            self.mult_label.color = self.accent_color
+            self.mult_label.visible = True
+
+            # Center multiplier label
+            mult_surface = self.mult_label.font.render(mult_text, True, self.mult_label.color)
+            mult_width = mult_surface.get_width()
+            mult_x = self.position[0] - mult_width // 2
+            mult_y = self.position[1] + 30
+            self.mult_label.position = (mult_x, mult_y)
+        else:
+            self.mult_label.visible = False
+
+        # Update children
+        super().update(dt)
