@@ -30,6 +30,8 @@ from beatclicker.ui.store_panel import StorePanel
 from beatclicker.ui.menu_tab import MenuTab
 from beatclicker.ui.calibration_panel import CalibrationPanel
 from beatclicker.ui.chain_display import ChainDisplay
+from beatclicker.engine.components.broadcaster import Broadcaster
+from beatclicker.engine import engine
 
 
 # Window dimensions
@@ -100,6 +102,12 @@ class Game:
     :vartype components: List[Component]
     :ivar beat_icon: The central clickable beat indicator
     :vartype beat_icon: BeatIcon
+
+    Event Broadcasting
+    ==================
+
+    :ivar broadcaster: Component for publishing game state events
+    :vartype broadcaster: Broadcaster
     """
 
     def __init__(self) -> None:
@@ -137,6 +145,10 @@ class Game:
         # Initialize audio manager
         self.audio_manager = AudioManager()
         self._set_up_audio()
+
+        # Initialize broadcaster for game state events
+        dispatcher = engine.event_dispatcher
+        self.broadcaster = Broadcaster(dispatcher)
 
         # Register beat resolve listener
         self.music_state.register_resolve_listener(self._on_beat_resolve)
@@ -278,9 +290,11 @@ class Game:
         if result == ClickResult.PERFECT:
             multiplier = PERFECT_MULTIPLIER * self.chain_tracker.get_multiplier()
             self.player_state.add_notes(BASE_NOTES_PER_CLICK, multiplier)
+            self.broadcaster.publish("notes_changed", notes=self.player_state.notes)
         elif result == ClickResult.GOOD:
             multiplier = GOOD_MULTIPLIER * self.chain_tracker.get_multiplier()
             self.player_state.add_notes(BASE_NOTES_PER_CLICK, multiplier)
+            self.broadcaster.publish("notes_changed", notes=self.player_state.notes)
         # EARLY, LATE, BLOCKED earn nothing
 
     def _on_beat_resolve(self, beat: Beat,
@@ -304,6 +318,7 @@ class Game:
         idle_income = self.player_state.get_idle_income(self.catalog)
         if not had_wrong_click and idle_income > 0:
             self.player_state.add_notes(idle_income)
+            self.broadcaster.publish("notes_changed", notes=self.player_state.notes)
 
         # Update chain tracker
         self.chain_tracker.on_beat_resolve(had_successful_click, had_wrong_click)
@@ -389,6 +404,7 @@ class Game:
         cost = self.player_state.get_instrument_cost(instrument_id, self.catalog)
         if self.player_state.spend_notes(cost):
             self.player_state.purchase_instrument(instrument_id)
+            self.broadcaster.publish("notes_changed", notes=self.player_state.notes)
 
     def _on_menu_save(self) -> None:
         """
