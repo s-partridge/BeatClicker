@@ -222,12 +222,12 @@ class BeatTracker:
                 return beat
         return None
 
-    def update(self, dt_ms: int) -> None:
+    def update(self, dt_ms: float) -> None:
         """
         Advance time and update all beats.
 
         :param dt_ms: Elapsed time in milliseconds
-        :type dt_ms: int
+        :type dt_ms: float
         """
         # Update beat positions
         for beat in self.beats:

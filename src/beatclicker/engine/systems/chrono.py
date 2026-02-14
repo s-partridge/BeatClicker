@@ -50,20 +50,19 @@ class Chrono(System):
         """
         Advance one frame, optionally limiting to target FPS.
 
-        Returns the time elapsed since the last tick in seconds (float).
+        Returns the time elapsed since the last tick in milliseconds (float).
         If target_fps > 0, sleeps to limit frame rate.
 
         :param target_fps: Target frames per second (0 = uncapped). Defaults to 0.
         :type target_fps: int
-        :returns: Delta time in seconds
+        :returns: Delta time in milliseconds
         :rtype: float
         """
         if self._clock is None:
             return 0.0
 
         # pygame.Clock.tick() returns int milliseconds - cast to float for precision
-        dt_ms = float(self._clock.tick(target_fps))
-        return dt_ms / 1000.0
+        return float(self._clock.tick(target_fps))
 
     def tear_down(self) -> None:
         """Release timing resources."""
