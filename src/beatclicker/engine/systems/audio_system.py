@@ -286,8 +286,9 @@ class AudioSystem(System):
         """
         Register an instrument for playback.
 
-        Configure the MIDI channel with the instrument's program and store
-        the instrument for later playback via play_instrument().
+        Configure the MIDI channel with the instrument's program, envelope
+        settings, and filter. Store the instrument for later playback via
+        play_instrument().
 
         :param instrument: The MIDI instrument configuration
         :type instrument: MidiInstrument
@@ -296,15 +297,43 @@ class AudioSystem(System):
             return
 
         self._instruments[instrument.id] = instrument
+        channel = instrument.midi_channel
 
-        # Configure the MIDI channel
+        # Configure the MIDI channel program
         bank = BANK_PERCUSSION if instrument.is_percussion else BANK_MELODIC
         self.synth.program_select(
-            instrument.midi_channel,
+            channel,
             self.soundfont_id,
             bank,
             instrument.midi_program
         )
+
+        # Apply envelope and filter settings via MIDI CC
+        # CC 73: Attack Time (0-127, higher = slower attack)
+        # CC 72: Release Time (0-127, higher = longer release)
+        # CC 74: Brightness/Filter Cutoff (0-127, higher = brighter)
+        attack_cc = self._ms_to_cc(instrument.attack)
+        release_cc = self._ms_to_cc(instrument.release)
+        cutoff_cc = max(0, min(127, instrument.cutoff))
+
+        self.synth.cc(channel, 73, attack_cc)
+        self.synth.cc(channel, 72, release_cc)
+        self.synth.cc(channel, 74, cutoff_cc)
+
+    def _ms_to_cc(self, ms: int) -> int:
+        """
+        Convert milliseconds to MIDI CC value (0-127).
+
+        Maps 0-500ms linearly to 0-127, clamping values outside this range.
+
+        :param ms: Time in milliseconds
+        :type ms: int
+        :returns: MIDI CC value (0-127)
+        :rtype: int
+        """
+        # Linear scale: 0ms = 0, 500ms = 127
+        cc_value = int((ms / 500.0) * 127)
+        return max(0, min(127, cc_value))
 
     def shutdown(self) -> None:
         """
