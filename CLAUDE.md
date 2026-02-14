@@ -47,6 +47,10 @@ Instrument definitions live in `config/instruments.json`. Each instrument has:
 - MIDI: `midi_program`, `midi_channel`, `default_note`, `is_percussion`
 - Modulation: `velocity`, `attack`, `release`, `cutoff`
 
+## Editing
+
+When making multiple edits to the same file, batch them into a single Edit call where possible. Reading a file, making one small edit, reading again, making another edit wastes tokens.
+
 ## Git
 
 NEVER use `git add -A` or `git add .`. Always specify file names explicitly to avoid committing untracked files.

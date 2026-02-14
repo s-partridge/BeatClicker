@@ -26,7 +26,7 @@ The Engine maintains two registries:
 ### 1. Game (Setup Only)
 
 The Game class becomes pure configuration:
-- Instantiates systems (UISystem, etc.) and actors (Store, BeatTracker, etc.)
+- Instantiates systems (WindowSystem, AudioSystem, etc.) and actors (Store, BeatTracker, etc.)
 - Registers all systems and actors with the Engine
 - Starts the Engine
 
@@ -65,27 +65,34 @@ Any game should only ever have one Engine. The single engine should be module-ac
 ### 3. Systems
 
 Systems are infrastructure—reusable building blocks that could work in any game.
-They register with the Engine and respond to lifecycle hooks.
+They register with the Engine and declare which lifecycle hooks they implement
+via `get_hooks()`. The Engine only calls hooks for subscribed systems.
 
 ```python
 class System(ABC):
     _system_id : int            # Unique system identifier, set on creation
     system_name : str           # Name for a system, not unique, editable
-    def set_up(self) -> None:   # Called once after object creation
+    def get_hooks(self) -> list[str]  # Declare implemented hooks
+    def set_up(self) -> None:   # Acquire resources (optional)
     def update(self, dt: float) -> None:  # Called each frame (optional)
     def render(self) -> None:       # Called each frame (optional)
     def handle_event(self, event) -> bool:  # Return True if consumed (optional)
-    def tear_down(self) -> None:     # Called once before object destruction
+    def tear_down(self) -> None:     # Release resources (optional)
 ```
 
-Systems implement only the hooks they need. The Engine calls what's implemented.
+**Lifecycle separation**: `__init__` stores configuration (no side effects, no external
+resources). `set_up` acquires resources and connects to hardware. This allows all
+systems to be constructed before any are initialized.
+
+**Hook subscription**: Systems declare hooks via `get_hooks()` returning a list like
+`["set_up", "update", "render", "handle_event", "tear_down"]`. Engine only calls
+hooks the system subscribes to—no wasted calls to empty functions.
 
 | System | Location | Responsibility |
 |--------|----------|----------------|
 | **EventDispatcher** | `engine/systems/` | Pub/sub event channels for decoupled communication |
-| **WindowSystem** | `engine/systems/` | PyGame window, display surface, clock |
+| **WindowSystem** | `engine/systems/` | PyGame window, widget tree management, rendering |
 | **AudioSystem** | `engine/systems/` | FluidSynth wrapper, note playback, soundfonts |
-| **UISystem** | `ui/` | Widget management, rendering (game-specific) |
 
 #### WindowSystem API
 
@@ -94,11 +101,17 @@ class WindowSystem(System):
     def __init__(self, width: int, height: int, title: str):
         ...
 
+    def get_hooks(self) -> list[str]:
+        return ["set_up", "update", "render", "handle_event", "tear_down"]
+
     def set_root(self, widget: Widget) -> None:
         # Game passes in its root widget/frame
 
     def set_up(self) -> None:
         # Initialize pygame display
+
+    def update(self, dt: float) -> None:
+        # Update widget tree
 
     def render(self) -> None:
         # Clear screen, draw widget tree in z-order, flip display
@@ -152,7 +165,7 @@ State classes hold data. They may have helper functions but minimal logic.
 
 ### 6. Widgets (UI Elements)
 
-Widgets are visual UI elements managed by UISystem. They are NOT Systems—they're a
+Widgets are visual UI elements managed by WindowSystem. They are NOT Systems—they're a
 separate hierarchy for building user interfaces.
 
 ```python
@@ -229,8 +242,7 @@ Game.__init__()
     │
     ├── Create and register systems:
     │       ├── WindowSystem
-    │       ├── AudioSystem
-    │       └── UISystem
+    │       └── AudioSystem
     │
     ├── Create and register actors:
     │       ├── PlayerController
@@ -252,9 +264,9 @@ Engine.run()  [MAIN LOOP]
     │
     ├── _update(dt)
     │       │
-    │       ├── For each system with update():
-    │       │       ├── AudioSystem.update(dt) → Note expiration
-    │       │       └── UISystem.update(dt) → Updates widgets
+    │       ├── For each subscribed system:
+    │       │       ├── WindowSystem.update(dt) → Updates widget tree
+    │       │       └── AudioSystem.update(dt) → Note expiration
     │       │
     │       └── For each actor with update():
     │               ├── MusicController.update(dt) → Advances timing, manages patterns
@@ -262,9 +274,8 @@ Engine.run()  [MAIN LOOP]
     │
     └── _render()
             │
-            └── For each system with render():
-                    ├── WindowSystem clears screen
-                    └── UISystem.render() → Widgets in z-order
+            └── For each subscribed system:
+                    └── WindowSystem.render() → Clear, draw widgets, flip
 ```
 
 ---
@@ -454,8 +465,7 @@ src/beatclicker/
 │
 └── ui/                               # GAME-SPECIFIC WIDGETS (View layer)
     ├── __init__.py
-    ├── ui_system.py                  # UISystem - manages widgets [NEW]
-    ├── widgets.py                    # Label, Panel, Button primitives [RENAMED from components.py]
+    ├── components.py                 # Backward compat, re-exports from engine.widgets
     ├── beat_icon.py
     ├── tempo_bar.py
     ├── store_panel.py                # Extends engine.Container
@@ -480,9 +490,8 @@ The `engine/` folder contains **reusable infrastructure** that could be used for
 | `engine/widgets/widget.py` | Widget ABC - UI element base with z_index, visible, enabled |
 | `engine/widgets/container.py` | Widget subtype for widgets that own children |
 | `engine/widgets/readonly_view.py` | Widget subtype for display-only widgets |
-| `engine/systems/window_system.py` | PyGame window, surface, clock |
+| `engine/systems/window_system.py` | PyGame window, widget tree, rendering |
 | `engine/systems/audio_system.py` | FluidSynth wrapper (reusable for soundfont-based games) |
-| `engine/systems/ui_system.py` | Encapsulates control over user interface elements |
 
 Everything in `core/` and `ui/` is BeatClicker-specific.
 
@@ -493,7 +502,7 @@ Everything in `core/` and `ui/` is BeatClicker-specific.
 | `core/audio_manager.py` | `engine/systems/audio_system.py` | Reusable engine system |
 | `core/save_manager.py` | (stays in core/) | Game-specific, uses PlayerState |
 | `core/music_state.py` | `core/music_controller.py` | It's an Actor, not pure state |
-| `ui/components.py` | `ui/widgets.py` | Renamed: they're widgets, not components |
+| `ui/components.py` | `engine/widgets/widgets.py` | Primitives moved to engine |
 | (new) | `engine/engine.py` | Core engine class |
 | (new) | `engine/system.py` | System ABC |
 | (new) | `engine/actor.py` | Actor ABC |
@@ -505,7 +514,6 @@ Everything in `core/` and `ui/` is BeatClicker-specific.
 | (new) | `engine/widgets/container.py` | Widget subtype |
 | (new) | `engine/widgets/readonly_view.py` | Widget subtype |
 | (new) | `engine/systems/window_system.py` | PyGame window management |
-| (new) | `engine/systems/ui_system.py` | Widget management system |
 | (new) | `core/player_controller.py` | Actor: handles user input |
 | (new) | `core/store.py` | Actor: pricing, transactions |
 | (new) | `core/session_state.py` | Runtime state data |
@@ -538,8 +546,10 @@ Create the widget hierarchy:
 2. Create `engine/widgets/widget.py` - Widget ABC with z_index, visible, enabled
 3. Create `engine/widgets/container.py` - Container base class (Widget subtype)
 4. Create `engine/widgets/readonly_view.py` - ReadOnlyView base class (Widget subtype)
-5. Create `engine/systems/ui_system.py` - UISystem to manage widgets
-6. Rename `ui/components.py` → `ui/widgets.py`
+5. Migrate `ui/components.py` → `engine/widgets/widgets.py` (Label, Panel, Button)
+
+Note: WindowSystem handles widget tree management directly via set_root(). No
+separate UISystem is needed.
 
 ### Phase 3: Actors
 
@@ -636,7 +646,7 @@ functions operating on them.
 ### Why Widgets Are Separate?
 
 Widgets are the MVC View—they display and accept input, but don't make decisions.
-UISystem (a System) manages widget lifecycle. Widgets talk to Actors via callbacks.
+WindowSystem manages widget lifecycle via set_root(). Widgets talk to Actors via callbacks.
 
 The separation:
 - **Actors**: Controllers (logic)
