@@ -55,14 +55,13 @@ class MusicController(Actor):
         self.beat_tracker = BeatTracker(bpm=bpm, offset_ms=calibration_offset)
         self.pattern_manager = PatternManager()
 
-    def update(self, dt: float) -> None:
+    def update(self, dt_ms: int) -> None:
         """
         Advance time for all musical components.
 
-        :param dt: Time elapsed since last frame in seconds
-        :type dt: float
+        :param dt_ms: Elapsed time in milliseconds
+        :type dt_ms: int
         """
-        dt_ms = int(dt * 1000)
         self.beat_tracker.update(dt_ms)
 
     def evaluate_click(self) -> ClickResult:
