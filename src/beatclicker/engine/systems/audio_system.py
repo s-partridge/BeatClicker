@@ -172,6 +172,15 @@ class AudioSystem(System):
         self.audio_initialized = False
         self.master_volume = 1.0
 
+    def get_hooks(self) -> list[str]:
+        """
+        Return the hooks this system implements.
+
+        :returns: List of hook names
+        :rtype: list[str]
+        """
+        return ["update"]
+
     @staticmethod
     def is_available() -> bool:
         """

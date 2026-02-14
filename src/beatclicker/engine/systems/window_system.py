@@ -74,6 +74,15 @@ class WindowSystem(System):
             raise RuntimeError("WindowSystem not initialized; call set_up() first")
         return self._surface
 
+    def get_hooks(self) -> list[str]:
+        """
+        Return the hooks this system implements.
+
+        :returns: List of hook names
+        :rtype: list[str]
+        """
+        return ["update", "render", "handle_event"]
+
     @property
     def width(self) -> int:
         """

@@ -35,16 +35,16 @@ class System(ABC):
 
     Systems are infrastructure components that provide services to the game.
     Each system has a unique ID assigned at creation and an editable name.
-    Systems implement only the lifecycle hooks they need; the Engine calls
-    what's implemented.
+    Systems implement only the lifecycle hooks they need and declare them
+    via get_hooks(). The Engine only calls hooks for subscribed systems.
 
     Lifecycle Hooks
     ===============
 
     :ivar set_up: Called once after registration with Engine
-    :ivar update: Called each frame with delta time
-    :ivar render: Called each frame after update
-    :ivar handle_event: Called for each event; return True if consumed
+    :ivar update: Called each frame with delta time (optional)
+    :ivar render: Called each frame after update (optional)
+    :ivar handle_event: Called for each event; return True if consumed (optional)
     :ivar tear_down: Called once before Engine shutdown
 
     Instance Variables
@@ -76,6 +76,18 @@ class System(ABC):
         """
         return self._system_id
 
+    def get_hooks(self) -> list[str]:
+        """
+        Return the list of hooks this system implements.
+
+        Override to declare which hooks Engine should call. Valid hooks:
+        "update", "render", "handle_event"
+
+        :returns: List of hook names this system subscribes to
+        :rtype: list[str]
+        """
+        return []
+
     def set_up(self) -> None:
         """
         Perform initialization after registration with the Engine.
@@ -89,6 +101,8 @@ class System(ABC):
         """
         Perform per-frame update logic.
 
+        Override and include "update" in get_hooks() to receive calls.
+
         :param dt: Time elapsed since last frame in seconds
         :type dt: float
         """
@@ -98,13 +112,15 @@ class System(ABC):
         """
         Perform per-frame rendering operations.
 
-        Called each frame after update.
+        Override and include "render" in get_hooks() to receive calls.
         """
         pass
 
     def handle_event(self, event: Any) -> bool:
         """
         Process an input event.
+
+        Override and include "handle_event" in get_hooks() to receive calls.
 
         :param event: The event to handle (typically a pygame event)
         :type event: Any

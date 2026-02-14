@@ -57,12 +57,18 @@ class Engine:
         self._systems: dict[int, System] = {}
         self._actors: dict[int, Actor] = {}
         self._clock: pygame.time.Clock | None = None
+        self._hook_subscribers: dict[str, list[int]] = {
+            "update": [],
+            "render": [],
+            "handle_event": [],
+        }
 
     def register_system(self, system: System) -> None:
         """
         Register a system with the engine.
 
-        The system's set_up() hook is called after registration.
+        Subscribes the system to hooks declared by get_hooks(), then
+        calls the system's set_up() hook.
 
         :param system: The system to register
         :type system: System
@@ -71,6 +77,11 @@ class Engine:
         if system.system_id in self._systems:
             raise ValueError(f"System with ID {system.system_id} already registered")
         self._systems[system.system_id] = system
+
+        for hook in system.get_hooks():
+            if hook in self._hook_subscribers:
+                self._hook_subscribers[hook].append(system.system_id)
+
         system.set_up()
 
     def register_actor(self, actor: Actor) -> None:
@@ -209,19 +220,19 @@ class Engine:
         """
         Poll and distribute pygame events.
 
-        QUIT events stop the main loop. Other events are passed to systems
-        first, then actors. The first handler returning True consumes the
-        event.
+        QUIT events stop the main loop. Other events are passed to subscribed
+        systems first, then actors. The first handler returning True consumes
+        the event.
         """
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 self.running = False
                 continue
 
-            # Distribute to systems first
+            # Distribute to subscribed systems first
             consumed = False
-            for system in self._systems.values():
-                if system.handle_event(event):
+            for system_id in self._hook_subscribers["handle_event"]:
+                if self._systems[system_id].handle_event(event):
                     consumed = True
                     break
 
@@ -236,26 +247,26 @@ class Engine:
 
     def _update(self, dt: float) -> None:
         """
-        Run the update phase for all systems and actors.
+        Run the update phase for subscribed systems and all actors.
 
         :param dt: Time elapsed since last frame in seconds
         :type dt: float
         """
-        for system in self._systems.values():
-            system.update(dt)
+        for system_id in self._hook_subscribers["update"]:
+            self._systems[system_id].update(dt)
 
         for actor in self._actors.values():
             actor.update(dt)
 
     def _render(self) -> None:
         """
-        Run the render phase for all systems.
+        Run the render phase for subscribed systems.
 
         Actors do not render directly; their visual representation is handled
-        by widgets managed through UISystem.
+        by widgets managed through WindowSystem.
         """
-        for system in self._systems.values():
-            system.render()
+        for system_id in self._hook_subscribers["render"]:
+            self._systems[system_id].render()
 
 
 # Module-level singleton
