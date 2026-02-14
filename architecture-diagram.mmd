@@ -12,14 +12,13 @@ flowchart TB
         E2[Actor Registry]
         E3[Runs main loop]
         E4[Calls set_up / tear_down]
+        Chrono["Chrono\n(Timing - owned by Engine)"]
     end
 
     subgraph Systems["Systems (engine/systems/)"]
         EventDispatcher["EventDispatcher\n(Pub/sub channels)"]
-        WindowSystem["WindowSystem\n(PyGame)"]
+        WindowSystem["WindowSystem\n(PyGame, widget tree)"]
         AudioSystem["AudioSystem\n(FluidSynth)"]
-        FileSystem["FileSystem\n(JSON I/O)"]
-        UISystem["UISystem\n(Widget lifecycle)"]
     end
 
     subgraph Components["Components (engine/components/)"]
@@ -78,10 +77,11 @@ flowchart TB
     GameSetup -->|"registers"| EngineCore
     EngineCore -->|"manages"| Systems
     EngineCore -->|"manages"| Actors
+    EngineCore -->|"owns"| Chrono
     Actors -->|"read/write"| State
     Actors -->|"use"| StaticData
     Actors -->|"own"| Components
-    UISystem -->|"manages"| WidgetHierarchy
+    WindowSystem -->|"manages"| WidgetHierarchy
     GameWidgets -->|"own"| Components
     Broadcaster -->|"publish"| EventDispatcher
     Listener -->|"subscribe"| EventDispatcher

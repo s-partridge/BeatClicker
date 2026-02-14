@@ -40,14 +40,17 @@ The Game class becomes pure configuration:
 
 The Engine is reusable infrastructure that runs any game:
 - Maintains two registries: Systems (infrastructure) and Actors (game entities), both keyed by ID
+- Owns the Chrono timing system for delta time measurement
 - Runs the main loop: `handle_events() → update(dt) → render()`
 - Calls lifecycle hooks on systems and actors that implement them
 - Fully agnostic—makes no assumptions about what's registered
+- All timing uses **float milliseconds** (dt parameter in update() is always milliseconds)
 
 ```python
 class Engine:
     _systems: dict[int, System]             # Registry keyed by system_id
     _actors: dict[int, Actor]               # Registry keyed by actor_id
+    chrono: Chrono                          # Timing system (created in __init__)
     def register_system(self, system: System) -> None
     def register_actor(self, actor: Actor) -> None
     def get_system_by_id(self, system_id: int) -> System
@@ -74,7 +77,7 @@ class System(ABC):
     system_name : str           # Name for a system, not unique, editable
     def get_hooks(self) -> list[str]  # Declare implemented hooks
     def set_up(self) -> None:   # Acquire resources (optional)
-    def update(self, dt: float) -> None:  # Called each frame (optional)
+    def update(self, dt: float) -> None:  # dt in milliseconds (optional)
     def render(self) -> None:       # Called each frame (optional)
     def handle_event(self, event) -> bool:  # Return True if consumed (optional)
     def tear_down(self) -> None:     # Release resources (optional)
@@ -90,6 +93,7 @@ hooks the system subscribes to—no wasted calls to empty functions.
 
 | System | Location | Responsibility |
 |--------|----------|----------------|
+| **Chrono** | `engine/systems/` | Timing system (delta time, frame limiting) |
 | **EventDispatcher** | `engine/systems/` | Pub/sub event channels for decoupled communication |
 | **WindowSystem** | `engine/systems/` | PyGame window, widget tree management, rendering |
 | **AudioSystem** | `engine/systems/` | FluidSynth wrapper, note playback, soundfonts |
@@ -139,7 +143,7 @@ class Actor(ABC):
     _components : list[Component]  # Components owned by this actor
     def add_component(self, component: Component) -> None
     def set_up(self) -> None:      # Called once after registration
-    def update(self, dt: float) -> None:  # Called each frame (optional)
+    def update(self, dt: float) -> None:  # dt in milliseconds (optional)
     def tear_down(self) -> None:   # Tears down components, then self
 ```
 
@@ -239,6 +243,8 @@ Z_MODAL = 100         # Future: modal dialogs
 Game.__init__()
     │
     ├── Create Engine
+    │       │
+    │       └── Engine.__init__() automatically creates and registers Chrono
     │
     ├── Create and register systems:
     │       ├── WindowSystem
@@ -255,6 +261,8 @@ Game.__init__()
             ▼
 Engine.run()  [MAIN LOOP]
     │
+    ├── dt = chrono.tick(60) → Returns float milliseconds
+    │
     ├── _handle_events()
     │       │
     │       ├── QUIT → Engine.running = False
@@ -262,13 +270,13 @@ Engine.run()  [MAIN LOOP]
     │       └── For each system/actor with handle_event():
     │               └── First returning True wins
     │
-    ├── _update(dt)
+    ├── _update(dt)  [dt in milliseconds]
     │       │
     │       ├── For each subscribed system:
     │       │       ├── WindowSystem.update(dt) → Updates widget tree
     │       │       └── AudioSystem.update(dt) → Note expiration
     │       │
-    │       └── For each actor with update():
+    │       └── For each actor:
     │               ├── MusicController.update(dt) → Advances timing, manages patterns
     │               └── ChainTracker.update(dt) → Updates combo state
     │
@@ -434,6 +442,7 @@ src/beatclicker/
 │   │   └── listener.py               # Subscribes to events [NEW]
 │   └── systems/
 │       ├── __init__.py
+│       ├── chrono.py                 # Timing system (owned by Engine) [NEW]
 │       ├── event_dispatcher.py       # Pub/sub event system [NEW]
 │       ├── window_system.py          # PyGame window management [NEW]
 │       └── audio_system.py           # FluidSynth wrapper [MOVED from core/audio_manager.py]
@@ -481,7 +490,7 @@ The `engine/` folder contains **reusable infrastructure** that could be used for
 
 | Module | Purpose |
 |--------|---------|
-| `engine/engine.py` | Engine class - systems + actors registries, runs main loop |
+| `engine/engine.py` | Engine class - systems + actors registries, runs main loop, owns Chrono |
 | `engine/system.py` | System ABC - infrastructure lifecycle hooks |
 | `engine/actor.py` | Actor ABC - game entity lifecycle hooks |
 | `engine/component.py` | Component ABC - composable functionality base |
@@ -490,6 +499,7 @@ The `engine/` folder contains **reusable infrastructure** that could be used for
 | `engine/widgets/widget.py` | Widget ABC - UI element base with z_index, visible, enabled |
 | `engine/widgets/container.py` | Widget subtype for widgets that own children |
 | `engine/widgets/readonly_view.py` | Widget subtype for display-only widgets |
+| `engine/systems/chrono.py` | Timing system - delta time, frame limiting (abstracts pygame.Clock) |
 | `engine/systems/window_system.py` | PyGame window, widget tree, rendering |
 | `engine/systems/audio_system.py` | FluidSynth wrapper (reusable for soundfont-based games) |
 
@@ -509,6 +519,7 @@ Everything in `core/` and `ui/` is BeatClicker-specific.
 | (new) | `engine/component.py` | Component ABC |
 | (new) | `engine/components/broadcaster.py` | Event publisher component |
 | (new) | `engine/components/listener.py` | Event subscriber component |
+| (new) | `engine/systems/chrono.py` | Timing system (owned by Engine) |
 | (new) | `engine/systems/event_dispatcher.py` | Pub/sub event system |
 | (new) | `engine/widgets/widget.py` | Widget ABC |
 | (new) | `engine/widgets/container.py` | Widget subtype |
