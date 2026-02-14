@@ -161,7 +161,6 @@ class Game:
         center_x = WINDOW_WIDTH // 2
         center_y = WINDOW_HEIGHT // 2 - 40
         self.beat_icon = BeatIcon(
-            surface=self.screen,
             position=(center_x, center_y),
             on_click=self._on_beat_click
         )
@@ -180,7 +179,6 @@ class Game:
         tempo_bar_x = center_x - tempo_bar_width // 2
         tempo_bar_y = center_y + 120
         self.tempo_bar = TempoBar(
-            surface=self.screen,
             position=(tempo_bar_x, tempo_bar_y),
             width=tempo_bar_width,
             height=20,

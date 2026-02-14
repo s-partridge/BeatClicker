@@ -12,7 +12,8 @@ from typing import Tuple, Callable, Optional
 
 import pygame
 
-from beatclicker.ui.components import Component, COLOR_ACCENT_PRIMARY
+from beatclicker.engine.widgets.widget import Widget, Z_CONTENT
+from beatclicker.engine.widgets.widgets import COLOR_ACCENT_PRIMARY
 
 
 # Animation constants
@@ -20,13 +21,15 @@ PULSE_DURATION_MS = 150
 PULSE_SCALE_MAX = 1.2
 
 
-class BeatIcon(Component):
+class BeatIcon(Widget):
     """
     Central clickable beat indicator with pulse animation on click.
 
     Renders a circular icon that responds to clicks with a brief
     pulse animation and invokes a callback.
 
+    :ivar position: The (x, y) center position of the icon
+    :vartype position: Tuple[int, int]
     :ivar radius: The base radius of the circle in pixels
     :vartype radius: int
     :ivar on_click: Callback function invoked when icon is clicked
@@ -34,18 +37,17 @@ class BeatIcon(Component):
     :ivar color: The icon color as RGB tuple
     :vartype color: Tuple[int, int, int]
     :ivar pulse_timer: Remaining pulse animation time in milliseconds
-    :vartype pulse_timer: int
+    :vartype pulse_timer: float
     """
 
-    def __init__(self, surface: pygame.Surface, position: Tuple[int, int],
+    def __init__(self, position: Tuple[int, int],
                  radius: int = 80,
                  on_click: Optional[Callable[[], None]] = None,
-                 color: Tuple[int, int, int] = COLOR_ACCENT_PRIMARY) -> None:
+                 color: Tuple[int, int, int] = COLOR_ACCENT_PRIMARY,
+                 z_index: int = Z_CONTENT) -> None:
         """
         Initialize the beat icon.
 
-        :param surface: The PyGame surface to draw on
-        :type surface: pygame.Surface
         :param position: The (x, y) center position of the icon
         :type position: Tuple[int, int]
         :param radius: The base radius in pixels. Defaults to 80.
@@ -54,12 +56,15 @@ class BeatIcon(Component):
         :type on_click: Optional[Callable[[], None]]
         :param color: The icon color. Defaults to primary accent.
         :type color: Tuple[int, int, int]
+        :param z_index: Render order. Defaults to Z_CONTENT.
+        :type z_index: int
         """
-        super().__init__(surface, position)
+        super().__init__(z_index)
+        self.position = position
         self.radius = radius
         self.on_click = on_click
         self.color = color
-        self.pulse_timer = 0
+        self.pulse_timer = 0.0
 
     def _is_point_inside(self, point: Tuple[int, int]) -> bool:
         """
@@ -75,32 +80,39 @@ class BeatIcon(Component):
         distance_squared = dx * dx + dy * dy
         return distance_squared <= self.radius * self.radius
 
-    def handle_event(self, event: pygame.event.Event) -> None:
+    def handle_event(self, event: pygame.event.Event) -> bool:
         """
         Process a PyGame event, detecting clicks on the icon.
 
         :param event: The PyGame event to process
         :type event: pygame.event.Event
+        :returns: True if event was consumed
+        :rtype: bool
         """
         if event.type == pygame.MOUSEBUTTONDOWN:
             if event.button == 1 and self._is_point_inside(event.pos):
                 self.pulse_timer = PULSE_DURATION_MS
                 if self.on_click is not None:
                     self.on_click()
+                return True
+        return False
 
-    def update(self, dt: int) -> None:
+    def update(self, dt: float) -> None:
         """
         Update the pulse animation timer.
 
         :param dt: Delta time in milliseconds since last frame
-        :type dt: int
+        :type dt: float
         """
         if self.pulse_timer > 0:
-            self.pulse_timer = max(0, self.pulse_timer - dt)
+            self.pulse_timer = max(0.0, self.pulse_timer - dt)
 
-    def draw(self) -> None:
+    def draw(self, surface: pygame.Surface) -> None:
         """
-        Render the beat icon to its surface with pulse animation.
+        Render the beat icon with pulse animation.
+
+        :param surface: The PyGame surface to render to
+        :type surface: pygame.Surface
         """
         # Calculate current scale based on pulse timer
         if self.pulse_timer > 0:
@@ -118,17 +130,17 @@ class BeatIcon(Component):
             glow_alpha = int(100 * (self.pulse_timer / PULSE_DURATION_MS))
             glow_color = tuple(min(c + 50, 255) for c in self.color)
             pygame.draw.circle(
-                self.surface, glow_color, self.position, glow_radius
+                surface, glow_color, self.position, glow_radius
             )
 
         # Draw main circle
         pygame.draw.circle(
-            self.surface, self.color, self.position, current_radius
+            surface, self.color, self.position, current_radius
         )
 
         # Draw inner highlight
         highlight_radius = int(current_radius * 0.7)
         highlight_color = tuple(min(c + 30, 255) for c in self.color)
         pygame.draw.circle(
-            self.surface, highlight_color, self.position, highlight_radius
+            surface, highlight_color, self.position, highlight_radius
         )

@@ -13,9 +13,9 @@ from typing import List, Tuple, Callable
 import pygame
 
 from beatclicker.core import Beat
-from beatclicker.ui.components import (
-    Component, COLOR_ACCENT_PRIMARY, COLOR_ACCENT_SECONDARY, COLOR_TEXT
-)
+from beatclicker.engine.widgets.readonly_view import ReadOnlyView
+from beatclicker.engine.widgets.widgets import COLOR_ACCENT_PRIMARY, COLOR_ACCENT_SECONDARY, COLOR_TEXT
+from beatclicker.engine.widgets.widget import Z_CONTENT
 
 
 # Colors for timing zones
@@ -30,7 +30,7 @@ DEFAULT_BEATS_VISIBLE = 2.0
 TARGET_POSITION = 0.15
 
 
-class TempoBar(Component):
+class TempoBar(ReadOnlyView):
     """
     Scrolling timeline showing beats approaching from the right.
 
@@ -38,6 +38,8 @@ class TempoBar(Component):
     The target zone is positioned on the left side where beats "land".
     Scroll speed (beats visible) is adjustable.
 
+    :ivar position: The (x, y) position of the bar
+    :vartype position: Tuple[int, int]
     :ivar width: The bar width in pixels
     :vartype width: int
     :ivar height: The bar height in pixels
@@ -60,7 +62,7 @@ class TempoBar(Component):
     :vartype marker_color: Tuple[int, int, int]
     """
 
-    def __init__(self, surface: pygame.Surface, position: Tuple[int, int],
+    def __init__(self, position: Tuple[int, int],
                  width: int, height: int,
                  get_beats: Callable[[], List[Beat]],
                  get_beat_interval_ms: Callable[[], float],
@@ -69,13 +71,11 @@ class TempoBar(Component):
                  get_perfect_window_ms: Callable[[], float],
                  beats_visible: float = DEFAULT_BEATS_VISIBLE,
                  track_color: Tuple[int, int, int] = COLOR_ACCENT_SECONDARY,
-                 marker_color: Tuple[int, int, int] = COLOR_ACCENT_PRIMARY
-                 ) -> None:
+                 marker_color: Tuple[int, int, int] = COLOR_ACCENT_PRIMARY,
+                 z_index: int = Z_CONTENT) -> None:
         """
         Initialize the tempo bar.
 
-        :param surface: The PyGame surface to draw on
-        :type surface: pygame.Surface
         :param position: The (x, y) position of the bar
         :type position: Tuple[int, int]
         :param width: The bar width in pixels
@@ -98,8 +98,11 @@ class TempoBar(Component):
         :type track_color: Tuple[int, int, int]
         :param marker_color: The marker color.
         :type marker_color: Tuple[int, int, int]
+        :param z_index: Render order. Defaults to Z_CONTENT.
+        :type z_index: int
         """
-        super().__init__(surface, position)
+        super().__init__(z_index)
+        self.position = position
         self.width = width
         self.height = height
         self.get_beats = get_beats
@@ -132,27 +135,12 @@ class TempoBar(Component):
         """
         return self.beats_visible
 
-    def handle_event(self, event: pygame.event.Event) -> None:
+    def draw(self, surface: pygame.Surface) -> None:
         """
-        Process a PyGame event. Tempo bar does not respond to events.
+        Render the tempo bar.
 
-        :param event: The PyGame event to process
-        :type event: pygame.event.Event
-        """
-        pass
-
-    def update(self, dt: int) -> None:
-        """
-        Update the tempo bar. Timing is managed externally by BeatTracker.
-
-        :param dt: Delta time in milliseconds since last frame
-        :type dt: int
-        """
-        pass
-
-    def draw(self) -> None:
-        """
-        Render the tempo bar to its surface.
+        :param surface: The PyGame surface to render to
+        :type surface: pygame.Surface
         """
         x, y = self.position
         beats = self.get_beats()
@@ -167,7 +155,7 @@ class TempoBar(Component):
 
         # Draw track background
         track_rect = pygame.Rect(x, y, self.width, self.height)
-        pygame.draw.rect(self.surface, self.track_color, track_rect)
+        pygame.draw.rect(surface, self.track_color, track_rect)
 
         # Calculate target position in pixels
         target_x = x + int(TARGET_POSITION * self.width)
@@ -184,12 +172,12 @@ class TempoBar(Component):
 
         # Draw target line
         pygame.draw.line(
-            self.surface, COLOR_TEXT,
+            surface, COLOR_TEXT,
             (target_x, y - 4), (target_x, y + self.height + 4), 2
         )
 
         # Draw track border
-        pygame.draw.rect(self.surface, self.marker_color, track_rect, 2)
+        pygame.draw.rect(surface, self.marker_color, track_rect, 2)
 
     def _draw_timing_zones(self, bar_y: int, target_x: int, pixels_per_ms: float,
                            early_window_ms: float, late_window_ms: float,
@@ -259,7 +247,7 @@ class TempoBar(Component):
 
         zone_surface = pygame.Surface((zone_width, self.height), pygame.SRCALPHA)
         zone_surface.fill((*color, alpha))
-        self.surface.blit(zone_surface, (left_x, bar_y))
+        surface.blit(zone_surface, (left_x, bar_y))
 
     def _draw_beat_markers(self, bar_x: int, bar_y: int, target_x: int,
                            beats: List[Beat], beat_interval_ms: float) -> None:
@@ -304,4 +292,4 @@ class TempoBar(Component):
                 marker_width,
                 self.height + 4
             )
-            pygame.draw.rect(self.surface, COLOR_BEAT_MARKER, marker_rect)
+            pygame.draw.rect(surface, COLOR_BEAT_MARKER, marker_rect)
