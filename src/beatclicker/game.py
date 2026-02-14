@@ -144,6 +144,8 @@ class Game:
 
         # Session state (resets each session)
         self.chain_tracker = ChainTracker()
+        # Manually call set_up since we're not using Engine registration yet (Phase 6)
+        self.chain_tracker.set_up()
 
         # Initialize audio manager
         self.audio_manager = AudioManager()
@@ -156,6 +158,9 @@ class Game:
         # Initialize listener for actor events
         self.listener = Listener(dispatcher)
         self.listener.subscribe("beat_resolved", self._on_beat_resolve)
+
+        # Manually call set_up on music_state since we're not using Engine registration yet (Phase 6)
+        self.music_state.set_up()
 
         # Initialize UI
         self.components: List[Component] = []
