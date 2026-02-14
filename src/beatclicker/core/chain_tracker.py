@@ -10,6 +10,8 @@ Classes:
 
 from beatclicker.core.beat_tracker import ClickResult
 from beatclicker.engine.actor import Actor
+from beatclicker.engine.components.broadcaster import Broadcaster
+from beatclicker.engine import engine
 
 
 # Chain multiplier increment per successful click
@@ -27,6 +29,8 @@ class ChainTracker(Actor):
     clicks or when a beat resolves without a successful click (unless
     grace counter permits).
 
+    Publishes chain_changed events when chain or multiplier changes.
+
     :ivar chain: Current chain count (consecutive successful clicks)
     :vartype chain: int
     :ivar grace_max: Maximum missed beats before chain breaks
@@ -37,6 +41,8 @@ class ChainTracker(Actor):
     :vartype multiplier_increment: float
     :ivar multiplier_max: Maximum total multiplier from chain
     :vartype multiplier_max: float
+    :ivar broadcaster: Component for publishing chain_changed events
+    :vartype broadcaster: Broadcaster
     """
 
     def __init__(self,
@@ -62,6 +68,17 @@ class ChainTracker(Actor):
         self.multiplier_max = multiplier_max
         self.grace_max = grace_max
         self.grace_remaining = grace_max
+        self.broadcaster: Broadcaster | None = None
+
+    def set_up(self) -> None:
+        """
+        Initialize after registration with the Engine.
+
+        Set up the broadcaster component for publishing chain_changed events.
+        """
+        dispatcher = engine.event_dispatcher
+        self.broadcaster = Broadcaster(dispatcher)
+        self.add_component(self.broadcaster)
 
     def on_click_result(self, result: ClickResult) -> None:
         """
@@ -76,6 +93,7 @@ class ChainTracker(Actor):
         if result == ClickResult.PERFECT or result == ClickResult.GOOD:
             self.chain += 1
             self.grace_remaining = self.grace_max
+            self._publish_chain_changed()
 
     def on_beat_resolve(self, had_successful_click: bool,
                         had_wrong_click: bool) -> None:
@@ -93,6 +111,7 @@ class ChainTracker(Actor):
         if had_wrong_click:
             self.chain = 0
             self.grace_remaining = self.grace_max
+            self._publish_chain_changed()
         elif not had_successful_click:
             # No click - consume grace or break chain
             if self.chain > 0:
@@ -100,6 +119,7 @@ class ChainTracker(Actor):
                     self.grace_remaining -= 1
                 else:
                     self.chain = 0
+                    self._publish_chain_changed()
 
     def get_chain(self) -> int:
         """
@@ -149,3 +169,17 @@ class ChainTracker(Actor):
         """
         self.chain = 0
         self.grace_remaining = self.grace_max
+        self._publish_chain_changed()
+
+    def _publish_chain_changed(self) -> None:
+        """
+        Publish chain_changed event with current chain and multiplier values.
+
+        Does nothing if broadcaster is not yet initialized.
+        """
+        if self.broadcaster is not None:
+            self.broadcaster.publish(
+                "chain_changed",
+                chain=self.chain,
+                multiplier=self.get_multiplier()
+            )
