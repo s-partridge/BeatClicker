@@ -115,7 +115,6 @@ class CalibrationPanel(Component):
 
         # Background panel
         self.panel = Panel(
-            surface=self.surface,
             position=self.position,
             width=self.width,
             height=self.height,
@@ -126,7 +125,6 @@ class CalibrationPanel(Component):
 
         # Header
         self.header_label = Label(
-            surface=self.surface,
             position=(x + 10, y + 8),
             text="Settings",
             font_size=20,
@@ -136,7 +134,6 @@ class CalibrationPanel(Component):
         # BPM controls
         bpm_row_y = y + 35
         self.bpm_label = Label(
-            surface=self.surface,
             position=(x + 10, bpm_row_y + 3),
             text="BPM:",
             font_size=18,
@@ -144,7 +141,6 @@ class CalibrationPanel(Component):
         )
 
         self.bpm_minus_button = Button(
-            surface=self.surface,
             position=(x + 55, bpm_row_y),
             width=button_width,
             height=button_height,
@@ -154,7 +150,6 @@ class CalibrationPanel(Component):
         )
 
         self.bpm_plus_button = Button(
-            surface=self.surface,
             position=(x + 130, bpm_row_y),
             width=button_width,
             height=button_height,
@@ -166,7 +161,6 @@ class CalibrationPanel(Component):
         # Offset controls
         offset_row_y = y + 65
         self.offset_label = Label(
-            surface=self.surface,
             position=(x + 10, offset_row_y + 3),
             text="Offset:",
             font_size=18,
@@ -174,7 +168,6 @@ class CalibrationPanel(Component):
         )
 
         self.offset_minus_button = Button(
-            surface=self.surface,
             position=(x + 55, offset_row_y),
             width=button_width,
             height=button_height,
@@ -184,7 +177,6 @@ class CalibrationPanel(Component):
         )
 
         self.offset_plus_button = Button(
-            surface=self.surface,
             position=(x + 130, offset_row_y),
             width=button_width,
             height=button_height,
@@ -196,7 +188,6 @@ class CalibrationPanel(Component):
         # Scroll speed controls
         scroll_row_y = y + 95
         self.scroll_label = Label(
-            surface=self.surface,
             position=(x + 10, scroll_row_y + 3),
             text="Speed:",
             font_size=18,
@@ -204,7 +195,6 @@ class CalibrationPanel(Component):
         )
 
         self.scroll_minus_button = Button(
-            surface=self.surface,
             position=(x + 55, scroll_row_y),
             width=button_width,
             height=button_height,
@@ -214,7 +204,6 @@ class CalibrationPanel(Component):
         )
 
         self.scroll_plus_button = Button(
-            surface=self.surface,
             position=(x + 130, scroll_row_y),
             width=button_width,
             height=button_height,
@@ -299,33 +288,33 @@ class CalibrationPanel(Component):
         Render the calibration panel to its surface.
         """
         # Draw background
-        self.panel.draw()
+        self.panel.draw(self.surface)
 
         # Draw header
-        self.header_label.draw()
+        self.header_label.draw(self.surface)
 
         font = pygame.font.Font(None, 18)
 
         # Draw BPM row
-        self.bpm_label.draw()
-        self.bpm_minus_button.draw()
-        self.bpm_plus_button.draw()
+        self.bpm_label.draw(self.surface)
+        self.bpm_minus_button.draw(self.surface)
+        self.bpm_plus_button.draw(self.surface)
         bpm_value = f"{int(self.get_bpm())}"
         value_surface = font.render(bpm_value, True, COLOR_TEXT)
         self.surface.blit(value_surface, (self.position[0] + 93, self.position[1] + 38))
 
         # Draw offset row
-        self.offset_label.draw()
-        self.offset_minus_button.draw()
-        self.offset_plus_button.draw()
+        self.offset_label.draw(self.surface)
+        self.offset_minus_button.draw(self.surface)
+        self.offset_plus_button.draw(self.surface)
         offset_value = f"{int(self.get_offset())}ms"
         value_surface = font.render(offset_value, True, COLOR_TEXT)
         self.surface.blit(value_surface, (self.position[0] + 88, self.position[1] + 68))
 
         # Draw scroll speed row
-        self.scroll_label.draw()
-        self.scroll_minus_button.draw()
-        self.scroll_plus_button.draw()
+        self.scroll_label.draw(self.surface)
+        self.scroll_minus_button.draw(self.surface)
+        self.scroll_plus_button.draw(self.surface)
         scroll_value = f"{self.get_scroll():.1f}"
         value_surface = font.render(scroll_value, True, COLOR_TEXT)
         self.surface.blit(value_surface, (self.position[0] + 93, self.position[1] + 98))

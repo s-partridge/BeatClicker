@@ -96,7 +96,6 @@ class StorePanel(Component):
 
         # Create background panel
         self.panel = Panel(
-            surface=surface,
             position=position,
             width=width,
             height=height,
@@ -109,7 +108,6 @@ class StorePanel(Component):
         header_x = position[0] + 20
         header_y = position[1] + 15
         self.header_label = Label(
-            surface=surface,
             position=(header_x, header_y),
             text="Store",
             font_size=32,
@@ -140,7 +138,6 @@ class StorePanel(Component):
             income = instrument.income_per_beat
             name_text = f"{name} (+{income}/beat)"
             name_label = Label(
-                surface=self.surface,
                 position=(self.position[0] + 15, row_y),
                 text=name_text,
                 font_size=20,
@@ -150,7 +147,6 @@ class StorePanel(Component):
 
             # Info label (cost and owned count)
             info_label = Label(
-                surface=self.surface,
                 position=(self.position[0] + 15, row_y + 22),
                 text="",
                 font_size=18,
@@ -167,7 +163,6 @@ class StorePanel(Component):
             self.purchase_callbacks[instrument_id] = purchase_callback
 
             buy_button = Button(
-                surface=self.surface,
                 position=(button_x, button_y),
                 width=BUTTON_WIDTH,
                 height=BUTTON_HEIGHT,
@@ -235,10 +230,10 @@ class StorePanel(Component):
         """
         Render the store panel to its surface.
         """
-        self.panel.draw()
-        self.header_label.draw()
+        self.panel.draw(self.surface)
+        self.header_label.draw(self.surface)
 
         for instrument_id in self.instrument_ids:
-            self.name_labels[instrument_id].draw()
-            self.info_labels[instrument_id].draw()
-            self.buy_buttons[instrument_id].draw()
+            self.name_labels[instrument_id].draw(self.surface)
+            self.info_labels[instrument_id].draw(self.surface)
+            self.buy_buttons[instrument_id].draw(self.surface)

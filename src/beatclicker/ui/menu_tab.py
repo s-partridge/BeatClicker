@@ -101,7 +101,6 @@ class MenuTab(Component):
         panel_y = self.position[1] + self.height + 5
 
         self.panel = Panel(
-            surface=self.surface,
             position=(panel_x, panel_y),
             width=PANEL_WIDTH,
             height=PANEL_HEIGHT,
@@ -118,7 +117,6 @@ class MenuTab(Component):
         button_width = PANEL_WIDTH - 2 * BUTTON_MARGIN
 
         self.save_button = Button(
-            surface=self.surface,
             position=(button_x, button_y),
             width=button_width,
             height=BUTTON_HEIGHT,
@@ -130,7 +128,6 @@ class MenuTab(Component):
         # Load button
         load_button_y = button_y + BUTTON_HEIGHT + BUTTON_MARGIN
         self.load_button = Button(
-            surface=self.surface,
             position=(button_x, load_button_y),
             width=button_width,
             height=BUTTON_HEIGHT,
@@ -214,6 +211,6 @@ class MenuTab(Component):
 
         # Draw dropdown panel if open
         if self.menu_open:
-            self.panel.draw()
-            self.save_button.draw()
-            self.load_button.draw()
+            self.panel.draw(self.surface)
+            self.save_button.draw(self.surface)
+            self.load_button.draw(self.surface)
