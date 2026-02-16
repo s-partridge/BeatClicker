@@ -106,7 +106,7 @@ class Container(Widget, ABC):
         """
         Update all child widgets.
 
-        :param dt: Time elapsed since last frame in seconds
+        :param dt: Time elapsed since last frame in milliseconds
         :type dt: float
         """
         for child in self._children:

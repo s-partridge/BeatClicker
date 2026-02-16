@@ -21,8 +21,8 @@ class Chrono(System):
     outside the engine. Currently uses pygame.Clock internally.
 
     TODO: Consider replacing pygame.Clock with time.perf_counter() for
-    higher precision timing (pygame returns int milliseconds, losing
-    sub-millisecond precision critical for rhythm games).
+    higher precision timing (pygame.Clock.tick() returns int milliseconds,
+    which loses sub-millisecond precision critical for rhythm games).
 
     :ivar _clock: Internal pygame clock
     :vartype _clock: pygame.time.Clock
@@ -50,19 +50,19 @@ class Chrono(System):
         """
         Advance one frame, optionally limiting to target FPS.
 
-        Returns the time elapsed since the last tick in milliseconds (float).
+        Returns the time elapsed since the last tick in seconds (float).
         If target_fps > 0, sleeps to limit frame rate.
 
         :param target_fps: Target frames per second (0 = uncapped). Defaults to 0.
         :type target_fps: int
-        :returns: Delta time in milliseconds
+        :returns: Delta time in seconds
         :rtype: float
         """
         if self._clock is None:
             return 0.0
 
-        # pygame.Clock.tick() returns int milliseconds - cast to float for precision
-        return float(self._clock.tick(target_fps))
+        # pygame.Clock.tick() returns int milliseconds - convert to seconds
+        return float(self._clock.tick(target_fps)) / 1000.0
 
     def tear_down(self) -> None:
         """Release timing resources."""

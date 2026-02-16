@@ -136,7 +136,7 @@ class Widget(ABC):
 
         Override to update widget state each frame.
 
-        :param dt: Time elapsed since last frame in seconds
+        :param dt: Time elapsed since last frame in milliseconds
         :type dt: float
         """
         pass

@@ -48,7 +48,7 @@ class ReadOnlyView(Widget, ABC):
 
         No-op by default. Override for animations or time-based behavior.
 
-        :param dt: Time elapsed since last frame in seconds
+        :param dt: Time elapsed since last frame in milliseconds
         :type dt: float
         """
         pass

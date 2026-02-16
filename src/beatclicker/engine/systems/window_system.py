@@ -170,7 +170,7 @@ class WindowSystem(System):
         """
         Update the widget tree.
 
-        :param dt: Time elapsed since last frame in seconds
+        :param dt: Time elapsed since last frame in milliseconds
         :type dt: float
         """
         if self._root is not None and hasattr(self._root, "update"):
