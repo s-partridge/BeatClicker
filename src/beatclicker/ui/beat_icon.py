@@ -17,7 +17,7 @@ from beatclicker.engine.widgets.widgets import COLOR_ACCENT_PRIMARY
 
 
 # Animation constants
-PULSE_DURATION_MS = 150
+PULSE_DURATION = 0.15  # seconds
 PULSE_SCALE_MAX = 1.2
 
 
@@ -36,7 +36,7 @@ class BeatIcon(Widget):
     :vartype on_click: Optional[Callable[[], None]]
     :ivar color: The icon color as RGB tuple
     :vartype color: Tuple[int, int, int]
-    :ivar pulse_timer: Remaining pulse animation time in milliseconds
+    :ivar pulse_timer: Remaining pulse animation time in seconds
     :vartype pulse_timer: float
     """
 
@@ -91,7 +91,7 @@ class BeatIcon(Widget):
         """
         if event.type == pygame.MOUSEBUTTONDOWN:
             if event.button == 1 and self._is_point_inside(event.pos):
-                self.pulse_timer = PULSE_DURATION_MS
+                self.pulse_timer = PULSE_DURATION
                 if self.on_click is not None:
                     self.on_click()
                 return True
@@ -101,7 +101,7 @@ class BeatIcon(Widget):
         """
         Update the pulse animation timer.
 
-        :param dt: Delta time in milliseconds since last frame
+        :param dt: Delta time in seconds since last frame
         :type dt: float
         """
         if self.pulse_timer > 0:
@@ -117,7 +117,7 @@ class BeatIcon(Widget):
         # Calculate current scale based on pulse timer
         if self.pulse_timer > 0:
             # Ease out: start at max scale, return to 1.0
-            progress = self.pulse_timer / PULSE_DURATION_MS
+            progress = self.pulse_timer / PULSE_DURATION
             scale = 1.0 + (PULSE_SCALE_MAX - 1.0) * progress
         else:
             scale = 1.0
@@ -127,7 +127,7 @@ class BeatIcon(Widget):
         # Draw outer glow when pulsing
         if self.pulse_timer > 0:
             glow_radius = current_radius + 10
-            glow_alpha = int(100 * (self.pulse_timer / PULSE_DURATION_MS))
+            glow_alpha = int(100 * (self.pulse_timer / PULSE_DURATION))
             glow_color = tuple(min(c + 50, 255) for c in self.color)
             pygame.draw.circle(
                 surface, glow_color, self.position, glow_radius
