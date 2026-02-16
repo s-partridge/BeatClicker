@@ -449,18 +449,13 @@ class Game:
         """
         Run the main game loop.
 
-        Process events, update core and components, render the frame,
-        and control frame rate until the user exits. Saves game on exit.
+        Engine owns the loop and handles events, updates, and rendering.
+        Saves game state on exit.
         """
-        while self.running:
-            dt = self.clock.tick(TARGET_FPS)
-            self._handle_events()
-            self._update(dt)
-            self._render()
+        engine.run()
 
         # Cleanup on exit
         self.save_manager.save(config.DEFAULT_SAVE_PATH)
-        self.audio_system.shutdown()
 
     def _handle_events(self) -> None:
         """
