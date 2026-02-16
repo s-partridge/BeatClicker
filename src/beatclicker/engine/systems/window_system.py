@@ -148,11 +148,20 @@ class WindowSystem(System):
         """
         Distribute event to widget tree.
 
+        Handles ESC key to quit by posting a QUIT event.
+        Other events are passed to the widget tree.
+
         :param event: The PyGame event to handle
         :type event: pygame.event.Event
-        :returns: True if the event was consumed by a widget
+        :returns: True if the event was consumed
         :rtype: bool
         """
+        # Handle ESC key to quit
+        if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+            pygame.event.post(pygame.event.Event(pygame.QUIT))
+            return True
+
+        # Pass to widget tree
         if self._root is not None and hasattr(self._root, "handle_event"):
             return self._root.handle_event(event)
         return False
