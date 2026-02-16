@@ -15,7 +15,7 @@ import pygame
 from beatclicker.core import config
 from beatclicker.core import (
     Beat, ChainTracker, ClickResult,
-    load_catalog, SaveManager
+    load_catalog, SaveManager, Store
 )
 from beatclicker.core.instrument import Instrument
 from beatclicker.core.player_state import PlayerState
@@ -133,6 +133,10 @@ class Game:
         # Initialize save manager and load existing save
         self.save_manager = SaveManager(self.player_state)
         self.save_manager.load(config.DEFAULT_SAVE_PATH)
+
+        # Create and register Store actor
+        self.store = Store(self.player_state, self.catalog)
+        engine.register_actor(self.store)
 
         # Initialize music state (runtime, not saved)
         # Pass calibration offset from player state
