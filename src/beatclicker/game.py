@@ -67,45 +67,57 @@ INSTRUMENT_ID_TO_TYPE: Dict[str, InstrumentType] = {
 
 class Game:
     """
-    Main game controller managing the window, core logic, and UI components.
+    Main game setup and configuration for BeatClicker.
 
-    The Game class owns the PyGame display surface, core game objects
-    (PlayerState, MusicController, ChainTracker), and all UI components.
-    It runs the main game loop: handle events, update state, render, tick.
+    Game creates and registers systems and actors with the Engine, sets up
+    the UI widget tree, and then delegates to engine.run() for the main loop.
+    The Engine owns all lifecycle management (events, updates, rendering).
 
-    Core Objects
-    ============
+    Systems
+    =======
+
+    :ivar window_system: PyGame window management
+    :vartype window_system: WindowSystem
+    :ivar audio_system: Real-time audio synthesis
+    :vartype audio_system: AudioSystem
+
+    Actors
+    ======
+
+    :ivar store: Instrument pricing and purchase transactions
+    :vartype store: Store
+    :ivar music_state: Runtime musical state (timing, patterns)
+    :vartype music_state: MusicController
+    :ivar chain_tracker: Tracks consecutive successful clicks (session)
+    :vartype chain_tracker: ChainTracker
+
+    State and Data
+    ==============
 
     :ivar catalog: Static instrument definitions
     :vartype catalog: Dict[str, Instrument]
     :ivar player_state: Persistent player data (SAVED)
     :vartype player_state: PlayerState
-    :ivar music_state: Runtime musical state (timing, patterns)
-    :vartype music_state: MusicController
-    :ivar chain_tracker: Tracks consecutive successful clicks (session)
-    :vartype chain_tracker: ChainTracker
     :ivar save_manager: Handles saving and loading player state
     :vartype save_manager: SaveManager
-    :ivar audio_system: Real-time audio synthesis
-    :vartype audio_system: AudioSystem
 
-    PyGame Objects
-    ==============
+    UI Widgets
+    ==========
 
-    :ivar screen: The main PyGame display surface
-    :vartype screen: pygame.Surface
-    :ivar clock: PyGame clock for frame rate control
-    :vartype clock: pygame.Clock
-    :ivar running: Whether the game loop should continue
-    :vartype running: bool
-
-    UI Components
-    =============
-
-    :ivar components: List of all UI components
-    :vartype components: List[Component]
+    :ivar currency_display: Displays current notes currency
+    :vartype currency_display: CurrencyDisplay
     :ivar beat_icon: The central clickable beat indicator
     :vartype beat_icon: BeatIcon
+    :ivar chain_display: Displays current combo chain
+    :vartype chain_display: ChainDisplay
+    :ivar tempo_bar: Visual beat timing indicator
+    :vartype tempo_bar: TempoBar
+    :ivar store_panel: Instrument purchase interface
+    :vartype store_panel: StorePanel
+    :ivar menu_tab: Save/load menu
+    :vartype menu_tab: MenuTab
+    :ivar calibration_panel: BPM and offset calibration controls
+    :vartype calibration_panel: CalibrationPanel
 
     Event Broadcasting
     ==================
