@@ -33,6 +33,9 @@ from beatclicker.ui.chain_display import ChainDisplay
 from beatclicker.engine.components.broadcaster import Broadcaster
 from beatclicker.engine.components.listener import Listener
 from beatclicker.engine import engine
+from beatclicker.engine.systems.window_system import WindowSystem
+from beatclicker.engine.systems.audio_system import AudioSystem
+from beatclicker.engine.widgets.widgets import Panel
 
 
 # Window dimensions
@@ -117,13 +120,9 @@ class Game:
         """
         Initialize the game window, core objects, and UI components.
         """
-        self.screen: pygame.Surface = pygame.display.set_mode(
-            (WINDOW_WIDTH, WINDOW_HEIGHT)
-        )
-        pygame.display.set_caption(WINDOW_TITLE)
-
-        self.clock: pygame.time.Clock = pygame.time.Clock()
-        self.running: bool = True
+        # Create and register WindowSystem
+        self.window_system = WindowSystem(WINDOW_WIDTH, WINDOW_HEIGHT, WINDOW_TITLE)
+        engine.register_system(self.window_system)
 
         # Load static game data
         self.catalog: Dict[str, Instrument] = load_catalog()
@@ -162,21 +161,33 @@ class Game:
         # Manually call set_up on music_state since we're not using Engine registration yet (Phase 6)
         self.music_state.set_up()
 
-        # Initialize UI
-        self.components: List[Component] = []
-        self._set_up_components()
+        # Initialize UI and pass root widget to WindowSystem
+        root_panel = self._set_up_components()
+        self.window_system.set_root(root_panel)
 
-    def _set_up_components(self) -> None:
+    def _set_up_components(self) -> Panel:
         """
-        Create and position all UI components.
+        Create and position all UI components within a root panel.
+
+        :returns: Root panel containing all UI widgets
+        :rtype: Panel
         """
+        # Create root panel covering the entire window
+        root_panel = Panel(
+            position=(0, 0),
+            width=WINDOW_WIDTH,
+            height=WINDOW_HEIGHT,
+            bg_color=COLOR_BACKGROUND,
+            border_color=None
+        )
+
         # Currency display in top-left
         self.currency_display = CurrencyDisplay(
             position=(20, 20),
             player_state=self.player_state,
             catalog=self.catalog
         )
-        self.components.append(self.currency_display)
+        root_panel.add_child(self.currency_display)
 
         # Beat icon in center
         center_x = WINDOW_WIDTH // 2
@@ -185,13 +196,13 @@ class Game:
             position=(center_x, center_y),
             on_click=self._on_beat_click
         )
-        self.components.append(self.beat_icon)
+        root_panel.add_child(self.beat_icon)
 
         # Chain display above beat icon
         self.chain_display = ChainDisplay(
             position=(center_x, center_y - 130)
         )
-        self.components.append(self.chain_display)
+        root_panel.add_child(self.chain_display)
 
         # Tempo bar below beat icon
         tempo_bar_width = 400
@@ -207,7 +218,7 @@ class Game:
             get_late_window_ms=lambda: self.music_state.late_window_ms,
             get_perfect_window_ms=lambda: self.music_state.perfect_window_ms
         )
-        self.components.append(self.tempo_bar)
+        root_panel.add_child(self.tempo_bar)
 
         # Store panel on right side
         store_width = 250
@@ -222,7 +233,7 @@ class Game:
             player_state=self.player_state,
             on_purchase=self._on_instrument_purchase
         )
-        self.components.append(self.store_panel)
+        root_panel.add_child(self.store_panel)
 
         # Menu tab in top-right
         self.menu_tab = MenuTab(
@@ -230,7 +241,7 @@ class Game:
             on_save=self._on_menu_save,
             on_load=self._on_menu_load
         )
-        self.components.append(self.menu_tab)
+        root_panel.add_child(self.menu_tab)
 
         # Calibration panel in bottom-left (for testing)
         self.calibration_panel = CalibrationPanel(
@@ -244,7 +255,9 @@ class Game:
             get_scroll=self.tempo_bar.get_beats_visible,
             set_scroll=self.tempo_bar.set_beats_visible
         )
-        self.components.append(self.calibration_panel)
+        root_panel.add_child(self.calibration_panel)
+
+        return root_panel
 
     def _set_calibration_offset(self, offset_ms: float) -> None:
         """
