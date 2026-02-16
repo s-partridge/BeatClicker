@@ -44,7 +44,7 @@ The Engine is reusable infrastructure that runs any game:
 - Runs the main loop: `handle_events() → update(dt) → render()`
 - Calls lifecycle hooks on systems and actors that implement them
 - Fully agnostic—makes no assumptions about what's registered
-- All timing uses **float milliseconds** (dt parameter in update() is always milliseconds)
+- All timing uses **float seconds** (dt parameter in update() is always seconds)
 
 ```python
 class Engine:
@@ -78,7 +78,7 @@ class System(ABC):
     system_name : str           # Name for a system, not unique, editable
     def get_hooks(self) -> list[str]  # Declare implemented hooks
     def set_up(self) -> None:   # Acquire resources (optional)
-    def update(self, dt: float) -> None:  # dt in milliseconds (optional)
+    def update(self, dt: float) -> None:  # dt in seconds (optional)
     def render(self) -> None:       # Called each frame (optional)
     def handle_event(self, event) -> bool:  # Return True if consumed (optional)
     def tear_down(self) -> None:     # Release resources (optional)
@@ -144,7 +144,7 @@ class Actor(ABC):
     _components : list[Component]  # Components owned by this actor
     def add_component(self, component: Component) -> None
     def set_up(self) -> None:      # Called once after registration
-    def update(self, dt: float) -> None:  # dt in milliseconds (optional)
+    def update(self, dt: float) -> None:  # dt in seconds (optional)
     def tear_down(self) -> None:   # Tears down components, then self
 ```
 
@@ -272,7 +272,7 @@ Engine.run()
     ▼
     [MAIN LOOP]
     │
-    ├── dt = chrono.tick(60) → Returns float milliseconds
+    ├── dt = chrono.tick(60) → Returns float seconds
     │
     ├── _handle_events()
     │       │
@@ -281,7 +281,7 @@ Engine.run()
     │       └── For each system/actor with handle_event():
     │               └── First returning True wins
     │
-    ├── _update(dt)  [dt in milliseconds]
+    ├── _update(dt)  [dt in seconds]
     │       │
     │       ├── For each subscribed system:
     │       │       ├── WindowSystem.update(dt) → Updates widget tree

@@ -79,10 +79,12 @@ class MusicController(Actor):
         """
         Advance time for all musical components.
 
-        :param dt: Elapsed time in milliseconds
+        :param dt: Elapsed time in seconds
         :type dt: float
         """
-        self.beat_tracker.update(dt)
+        # Convert to milliseconds for internal beat tracking
+        dt_ms = dt * 1000.0
+        self.beat_tracker.update(dt_ms)
 
     def evaluate_click(self) -> ClickResult:
         """

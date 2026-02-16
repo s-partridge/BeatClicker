@@ -279,7 +279,7 @@ class Engine:
         """
         Run the update phase for subscribed systems and all actors.
 
-        :param dt: Time elapsed since last frame in milliseconds
+        :param dt: Time elapsed since last frame in seconds
         :type dt: float
         """
         for system_id in self._hook_subscribers["update"]:

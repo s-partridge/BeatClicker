@@ -405,16 +405,19 @@ class AudioSystem(System):
 
         Called each frame by the Engine.
 
-        :param dt: Elapsed time in milliseconds
+        :param dt: Elapsed time in seconds
         :type dt: float
         """
         if not self.audio_initialized:
             return
 
+        # Convert seconds to milliseconds for internal note tracking
+        dt_ms = dt * 1000.0
+
         # Update notes and collect expired ones
         expired = []
         for note in self.active_notes:
-            if note.update(dt):
+            if note.update(dt_ms):
                 expired.append(note)
 
         # Stop expired notes
