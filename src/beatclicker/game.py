@@ -140,11 +140,11 @@ class Game:
             bpm=DEFAULT_BPM,
             calibration_offset=self.player_state.calibration_offset
         )
+        engine.register_actor(self.music_state)
 
         # Session state (resets each session)
         self.chain_tracker = ChainTracker()
-        # Manually call set_up since we're not using Engine registration yet (Phase 6)
-        self.chain_tracker.set_up()
+        engine.register_actor(self.chain_tracker)
 
         # Create and register AudioSystem (manual initialization, no soundfont in constructor)
         self.audio_system = AudioSystem()
@@ -158,9 +158,6 @@ class Game:
         # Initialize listener for actor events
         self.listener = Listener(dispatcher)
         self.listener.subscribe("beat_resolved", self._on_beat_resolve)
-
-        # Manually call set_up on music_state since we're not using Engine registration yet (Phase 6)
-        self.music_state.set_up()
 
         # Initialize UI and pass root widget to WindowSystem
         root_panel = self._set_up_components()
