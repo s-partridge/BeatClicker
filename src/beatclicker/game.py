@@ -14,7 +14,7 @@ import pygame
 
 from beatclicker.core import config
 from beatclicker.core import (
-    AudioManager, Beat, ChainTracker, ClickResult,
+    Beat, ChainTracker, ClickResult,
     load_catalog, SaveManager
 )
 from beatclicker.core.instrument import Instrument
@@ -86,8 +86,8 @@ class Game:
     :vartype chain_tracker: ChainTracker
     :ivar save_manager: Handles saving and loading player state
     :vartype save_manager: SaveManager
-    :ivar audio_manager: Real-time audio synthesis
-    :vartype audio_manager: AudioManager
+    :ivar audio_system: Real-time audio synthesis
+    :vartype audio_system: AudioSystem
 
     PyGame Objects
     ==============
@@ -146,8 +146,9 @@ class Game:
         # Manually call set_up since we're not using Engine registration yet (Phase 6)
         self.chain_tracker.set_up()
 
-        # Initialize audio manager
-        self.audio_manager = AudioManager()
+        # Create and register AudioSystem (manual initialization, no soundfont in constructor)
+        self.audio_system = AudioSystem()
+        engine.register_system(self.audio_system)
         self._set_up_audio()
 
         # Initialize broadcaster for game state events
@@ -279,20 +280,20 @@ class Game:
         Attempts to load the soundfont and initialize audio playback.
         If initialization fails, the game continues without audio.
         """
-        if not AudioManager.is_available():
+        if not AudioSystem.is_available():
             print("[Game] Audio disabled: FluidSynth library not available.")
-            error = AudioManager.get_availability_error()
+            error = AudioSystem.get_availability_error()
             if error:
                 print(f"[Game] Details: {error}")
             return
 
-        if not self.audio_manager.initialize(config.SOUNDFONT_PATH):
+        if not self.audio_system.initialize(config.SOUNDFONT_PATH):
             print("[Game] Audio disabled: Failed to initialize audio system.")
             return
 
         # Register instruments with the audio system
         for instrument in self.catalog.values():
-            self.audio_manager.register_instrument(instrument.midi)
+            self.audio_system.register_instrument(instrument.midi)
 
         print("[Game] Audio system ready.")
 
@@ -375,7 +376,7 @@ class Game:
         :param beat: The beat that triggered this sound event
         :type beat: Beat
         """
-        if not self.audio_manager.is_initialized():
+        if not self.audio_system.is_initialized():
             return
 
         # Get owned instruments as InstrumentType set
@@ -394,7 +395,7 @@ class Game:
 
         # Play drum hits
         for drum_hit in beat_notes.drum_hits:
-            self.audio_manager.play_instrument(
+            self.audio_system.play_instrument(
                 "drum",
                 duration_ms,
                 note=drum_hit.note,
@@ -406,7 +407,7 @@ class Game:
         melodic_instruments = ["trumpet", "violin"]
         for i, melodic_note in enumerate(beat_notes.melodic_notes):
             if i < len(melodic_instruments):
-                self.audio_manager.play_instrument(
+                self.audio_system.play_instrument(
                     melodic_instruments[i],
                     duration_ms,
                     note=melodic_note.note,
@@ -458,7 +459,7 @@ class Game:
 
         # Cleanup on exit
         self.save_manager.save(config.DEFAULT_SAVE_PATH)
-        self.audio_manager.shutdown()
+        self.audio_system.shutdown()
 
     def _handle_events(self) -> None:
         """
@@ -487,7 +488,7 @@ class Game:
 
         # Update audio (handle note expiration)
         # AudioSystem expects dt in seconds
-        self.audio_manager.update(dt / 1000.0)
+        self.audio_system.update(dt / 1000.0)
 
         # Update UI components
         for component in self.components:
