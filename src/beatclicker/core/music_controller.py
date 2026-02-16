@@ -162,23 +162,23 @@ class MusicController(Actor):
         return self.beat_tracker.bpm
 
     @property
-    def beat_interval_ms(self) -> float:
+    def beat_interval(self) -> float:
         """Return the beat interval in milliseconds."""
         return self.beat_tracker.beat_interval_ms
 
     @property
-    def early_window_ms(self) -> float:
-        """Return the early timing window size."""
+    def early_window(self) -> float:
+        """Return the early timing window size in milliseconds."""
         return self.beat_tracker.early_window_ms
 
     @property
-    def late_window_ms(self) -> float:
-        """Return the late timing window size."""
+    def late_window(self) -> float:
+        """Return the late timing window size in milliseconds."""
         return self.beat_tracker.late_window_ms
 
     @property
-    def perfect_window_ms(self) -> float:
-        """Return the perfect timing window size."""
+    def perfect_window(self) -> float:
+        """Return the perfect timing window size in milliseconds."""
         return self.beat_tracker.perfect_window_ms
 
     @property

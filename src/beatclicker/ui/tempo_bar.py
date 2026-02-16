@@ -46,14 +46,14 @@ class TempoBar(ReadOnlyView):
     :vartype height: int
     :ivar get_beats: Function returning list of active Beat objects
     :vartype get_beats: Callable[[], List[Beat]]
-    :ivar get_beat_interval_ms: Function returning beat interval in milliseconds
-    :vartype get_beat_interval_ms: Callable[[], float]
-    :ivar get_early_window_ms: Function returning early window size in ms
-    :vartype get_early_window_ms: Callable[[], float]
-    :ivar get_late_window_ms: Function returning late window size in ms
-    :vartype get_late_window_ms: Callable[[], float]
-    :ivar get_perfect_window_ms: Function returning perfect window size in ms
-    :vartype get_perfect_window_ms: Callable[[], float]
+    :ivar get_beat_interval: Function returning beat interval in milliseconds
+    :vartype get_beat_interval: Callable[[], float]
+    :ivar get_early_window: Function returning early window size in ms
+    :vartype get_early_window: Callable[[], float]
+    :ivar get_late_window: Function returning late window size in ms
+    :vartype get_late_window: Callable[[], float]
+    :ivar get_perfect_window: Function returning perfect window size in ms
+    :vartype get_perfect_window: Callable[[], float]
     :ivar beats_visible: How many beats fit on the timeline (scroll speed)
     :vartype beats_visible: float
     :ivar track_color: The track background color
@@ -65,10 +65,10 @@ class TempoBar(ReadOnlyView):
     def __init__(self, position: Tuple[int, int],
                  width: int, height: int,
                  get_beats: Callable[[], List[Beat]],
-                 get_beat_interval_ms: Callable[[], float],
-                 get_early_window_ms: Callable[[], float],
-                 get_late_window_ms: Callable[[], float],
-                 get_perfect_window_ms: Callable[[], float],
+                 get_beat_interval: Callable[[], float],
+                 get_early_window: Callable[[], float],
+                 get_late_window: Callable[[], float],
+                 get_perfect_window: Callable[[], float],
                  beats_visible: float = DEFAULT_BEATS_VISIBLE,
                  track_color: Tuple[int, int, int] = COLOR_ACCENT_SECONDARY,
                  marker_color: Tuple[int, int, int] = COLOR_ACCENT_PRIMARY,
@@ -84,14 +84,14 @@ class TempoBar(ReadOnlyView):
         :type height: int
         :param get_beats: Function returning list of active Beat objects
         :type get_beats: Callable[[], List[Beat]]
-        :param get_beat_interval_ms: Function returning beat interval in ms
-        :type get_beat_interval_ms: Callable[[], float]
-        :param get_early_window_ms: Function returning early window size in ms
-        :type get_early_window_ms: Callable[[], float]
-        :param get_late_window_ms: Function returning late window size in ms
-        :type get_late_window_ms: Callable[[], float]
-        :param get_perfect_window_ms: Function returning perfect window size in ms
-        :type get_perfect_window_ms: Callable[[], float]
+        :param get_beat_interval: Function returning beat interval in ms
+        :type get_beat_interval: Callable[[], float]
+        :param get_early_window: Function returning early window size in ms
+        :type get_early_window: Callable[[], float]
+        :param get_late_window: Function returning late window size in ms
+        :type get_late_window: Callable[[], float]
+        :param get_perfect_window: Function returning perfect window size in ms
+        :type get_perfect_window: Callable[[], float]
         :param beats_visible: Number of beats visible on timeline. Defaults to 2.0.
         :type beats_visible: float
         :param track_color: The track background color.
@@ -106,10 +106,10 @@ class TempoBar(ReadOnlyView):
         self.width = width
         self.height = height
         self.get_beats = get_beats
-        self.get_beat_interval_ms = get_beat_interval_ms
-        self.get_early_window_ms = get_early_window_ms
-        self.get_late_window_ms = get_late_window_ms
-        self.get_perfect_window_ms = get_perfect_window_ms
+        self.get_beat_interval = get_beat_interval
+        self.get_early_window = get_early_window
+        self.get_late_window = get_late_window
+        self.get_perfect_window = get_perfect_window
         self.beats_visible = beats_visible
         self.track_color = track_color
         self.marker_color = marker_color
@@ -144,10 +144,10 @@ class TempoBar(ReadOnlyView):
         """
         x, y = self.position
         beats = self.get_beats()
-        beat_interval_ms = self.get_beat_interval_ms()
-        early_window_ms = self.get_early_window_ms()
-        late_window_ms = self.get_late_window_ms()
-        perfect_window_ms = self.get_perfect_window_ms()
+        beat_interval_ms = self.get_beat_interval()
+        early_window_ms = self.get_early_window()
+        late_window_ms = self.get_late_window()
+        perfect_window_ms = self.get_perfect_window()
 
         # Calculate pixels per millisecond (same scale as beat markers)
         ms_visible = self.beats_visible * beat_interval_ms

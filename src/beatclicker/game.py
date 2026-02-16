@@ -227,10 +227,10 @@ class Game:
             width=tempo_bar_width,
             height=20,
             get_beats=self.music_state.get_beats,
-            get_beat_interval_ms=lambda: self.music_state.beat_interval_ms,
-            get_early_window_ms=lambda: self.music_state.early_window_ms,
-            get_late_window_ms=lambda: self.music_state.late_window_ms,
-            get_perfect_window_ms=lambda: self.music_state.perfect_window_ms
+            get_beat_interval=lambda: self.music_state.beat_interval,
+            get_early_window=lambda: self.music_state.early_window,
+            get_late_window=lambda: self.music_state.late_window,
+            get_perfect_window=lambda: self.music_state.perfect_window
         )
         root_panel.add_child(self.tempo_bar)
 
@@ -404,7 +404,7 @@ class Game:
         )
 
         # Note duration: slightly less than beat interval for separation
-        duration_ms = self.music_state.beat_interval_ms * 0.8
+        duration_ms = self.music_state.beat_interval * 0.8
 
         # Play drum hits
         for drum_hit in beat_notes.drum_hits:
