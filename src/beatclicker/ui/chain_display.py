@@ -99,7 +99,7 @@ class ChainDisplay(Container):
         """
         Update the display, refreshing label text and colors from state.
 
-        :param dt: Delta time in milliseconds since last frame
+        :param dt: Delta time in seconds since last frame
         :type dt: float
         """
         # Update chain label text and color

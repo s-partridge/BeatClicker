@@ -298,7 +298,7 @@ class CalibrationPanel(Panel):
         """
         Update the panel, refreshing value labels from getters.
 
-        :param dt: Delta time in milliseconds since last frame
+        :param dt: Delta time in seconds since last frame
         :type dt: float
         """
         # Update value labels

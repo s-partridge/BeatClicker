@@ -105,7 +105,7 @@ class CurrencyDisplay(Container):
         """
         Update the display, refreshing label text from player state.
 
-        :param dt: Delta time in milliseconds since last frame
+        :param dt: Delta time in seconds since last frame
         :type dt: float
         """
         # Update income label (still polls inventory for now)

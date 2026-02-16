@@ -79,7 +79,7 @@ class Component(ABC):
         """
         Update the component state.
 
-        :param dt: Delta time in milliseconds since last frame
+        :param dt: Delta time in seconds since last frame
         :type dt: int
         """
         ...

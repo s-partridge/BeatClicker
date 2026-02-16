@@ -220,7 +220,7 @@ class StorePanel(Panel):
 
         Display refresh happens via event handlers instead of polling.
 
-        :param dt: Delta time in milliseconds since last frame
+        :param dt: Delta time in seconds since last frame
         :type dt: float
         """
         # Update children only (display refresh happens via events)

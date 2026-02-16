@@ -199,7 +199,7 @@ class MenuTab(Container):
         """
         Update the menu tab.
 
-        :param dt: Delta time in milliseconds since last frame
+        :param dt: Delta time in seconds since last frame
         :type dt: float
         """
         # Update children
