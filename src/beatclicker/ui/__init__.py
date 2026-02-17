@@ -17,7 +17,7 @@ Classes:
 - ChainDisplay: Shows current chain count and multiplier
 """
 
-from beatclicker.ui.components import Label, Panel, Button
+from beatclicker.engine.widgets import Label, Panel, Button
 from beatclicker.ui.currency_display import CurrencyDisplay
 from beatclicker.ui.beat_icon import BeatIcon
 from beatclicker.ui.tempo_bar import TempoBar
