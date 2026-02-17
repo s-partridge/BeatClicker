@@ -23,18 +23,38 @@ The Engine maintains two registries:
 
 ## Layer Definitions
 
-### 1. Game (Setup Only)
+### 1. GameInstance
 
-The Game class becomes pure configuration:
-- Instantiates systems (WindowSystem, AudioSystem, etc.) and actors (Store, BeatTracker, etc.)
-- Registers all systems and actors with the Engine
-- Starts the Engine
+The GameInstance is the game-specific configuration layer, owned by the Engine.
+It persists for the lifetime of the application and is responsible for registering systems,
+actors, and the UI root widget.
 
-**Game does NOT**:
+```python
+class GameInstance(ABC):
+    _actor_id : int
+    actor_name : str
+    def load(self, engine: "Engine") -> None   # Called by Engine.set_up() after systems initialize
+    def tear_down(self) -> None                # Called by Engine.tear_down()
+```
+
+Engine owns one GameInstance. `load()` is called during `engine.set_up()` after all systems
+have been initialized. Subclasses register remaining systems, create and register actors,
+load state, and set the UI root widget.
+
+**GameInstance does NOT**:
 - Own the window (that's WindowSystem)
 - Run the main loop (that's Engine)
 - Know what a click "means" (that's PlayerController)
 - Know how to calculate costs or income (that's Store)
+
+**BCGameInstance** (`core/bc_game_instance.py`) is the BeatClicker concrete subclass.
+`main.py` passes it to the Engine before calling `run()`:
+
+```python
+# main.py
+engine.load(BCGameInstance())
+engine.run()
+```
 
 ### 2. Engine
 
@@ -51,6 +71,7 @@ class Engine:
     _systems: dict[int, System]             # Registry keyed by system_id
     _actors: dict[int, Actor]               # Registry keyed by actor_id
     chrono: Chrono                          # Timing system (created in __init__)
+    def load_game_instance(self, instance: GameInstance) -> None
     def register_system(self, system: System) -> None
     def register_actor(self, actor: Actor) -> None
     def set_up(self) -> None               # Initialize all subscribed systems
@@ -141,12 +162,20 @@ and receive lifecycle hooks.
 class Actor(ABC):
     _actor_id : int                # Unique actor identifier, set on creation
     actor_name : str               # Name for an actor, not unique, editable
+    initialized : bool             # Set to True when set_up() runs
     _components : list[Component]  # Components owned by this actor
     def add_component(self, component: Component) -> None
-    def set_up(self) -> None:      # Called once after registration
+    def set_up(self) -> None:      # Sealed. Sets initialized=True, calls _on_set_up()
+    def _on_set_up(self) -> None:  # Override in subclasses instead of set_up()
     def update(self, dt: float) -> None:  # dt in seconds (optional)
-    def tear_down(self) -> None:   # Tears down components, then self
+    def tear_down(self) -> None:   # Sealed. Calls _on_tear_down(), then tears down components
+    def _on_tear_down(self) -> None:  # Override in subclasses instead of tear_down()
 ```
+
+**Template Method pattern**: `set_up()` and `tear_down()` are sealed on the base class.
+Subclasses override `_on_set_up()` and `_on_tear_down()` instead. This eliminates
+`super().set_up()` calls and guarantees that base-class bookkeeping (e.g. setting
+`initialized`) always runs.
 
 | Actor | Location | Responsibility |
 |-------|----------|----------------|
@@ -241,21 +270,11 @@ Z_MODAL = 100         # Future: modal dialogs
 ## Lifecycle Flow
 
 ```
-Game.__init__()
+main.py
     │
-    ├── Create Engine
+    ├── engine.load(BCGameInstance())
     │       │
-    │       └── Engine.__init__() automatically creates and registers Chrono
-    │
-    ├── Create and register systems:
-    │       ├── WindowSystem
-    │       └── AudioSystem
-    │
-    ├── Create and register actors:
-    │       ├── PlayerController
-    │       ├── Store
-    │       ├── MusicController
-    │       └── ChainTracker
+    │       └── Engine stores GameInstance; does not call load() yet
     │
     └── engine.run()
             │
@@ -264,10 +283,20 @@ Engine.run()
     │
     ├── Engine.set_up()
     │       │
-    │       └── For each subscribed system (in registration order):
-    │               ├── Chrono.set_up() → Initialize pygame.Clock
-    │               ├── WindowSystem.set_up() → Initialize pygame display
-    │               └── AudioSystem.set_up() → Initialize FluidSynth
+    │       ├── For each subscribed system (in registration order):
+    │       │       ├── Chrono.set_up() → Initialize pygame.Clock
+    │       │       ├── WindowSystem.set_up() → Initialize pygame display
+    │       │       └── BCAudioSystem.set_up() → Initialize FluidSynth, register instruments
+    │       │
+    │       └── game_instance.load(engine)
+    │               │
+    │               └── BCGameInstance.load():
+    │                       ├── Load catalog, PlayerState, SaveManager
+    │                       ├── Create and register actors (deferred set_up)
+    │                       └── Build UI widget tree, call window_system.set_root()
+    │
+    ├── For each uninitialized actor:
+    │       └── actor.set_up() → actor._on_set_up() (systems now available)
     │
     ▼
     [MAIN LOOP]
@@ -422,10 +451,9 @@ up systems via engine getter functions:
 
 ```python
 class MusicController(Actor):
-    def set_up(self) -> None:
-        self.audio = engine.get_system_by_name("AudioSystem")
-        dispatcher = engine.get_system_by_name("EventDispatcher")
-        self.broadcaster = Broadcaster(dispatcher)
+    def _on_set_up(self) -> None:
+        self.audio = engine.get_system_by_name("BCAudioSystem")
+        self.broadcaster = Broadcaster(engine.event_dispatcher)
         self.add_component(self.broadcaster)
 ```
 
@@ -435,14 +463,14 @@ class MusicController(Actor):
 
 ```
 src/beatclicker/
-├── main.py                           # Entry point
-├── game.py                           # Setup only (~50-100 lines)
+├── main.py                           # Entry point: engine.load(BCGameInstance()); engine.run()
 │
 ├── engine/                           # REUSABLE ENGINE INFRASTRUCTURE
 │   ├── __init__.py
 │   ├── engine.py                     # Engine class - systems + actors, runs loop
 │   ├── system.py                     # System ABC - infrastructure lifecycle
 │   ├── actor.py                      # Actor ABC - game entity lifecycle
+│   ├── game_instance.py              # GameInstance ABC - owned by Engine
 │   ├── component.py                  # Component ABC - composable functionality [NEW]
 │   ├── widget.py                     # Widget ABC - UI elements
 │   ├── container.py                  # Widget subtype - owns children
@@ -463,9 +491,11 @@ src/beatclicker/
 │   ├── config.py                     # Path constants
 │   │
 │   │   # Actors (game entities with behavior)
+│   ├── bc_game_instance.py           # GameInstance: BeatClicker-specific load/tear_down
+│   ├── bc_audio_system.py            # AudioSystem: loads soundfont + catalog instruments
 │   ├── player_controller.py          # Actor: handles user input [NEW]
 │   ├── store.py                      # Actor: pricing, transactions [NEW]
-│   ├── music_controller.py               # Actor: beat/pattern coordination [RENAMED from music_state.py]
+│   ├── music_controller.py           # Actor: beat/pattern coordination [RENAMED from music_state.py]
 │   ├── chain_tracker.py              # Actor: chain/combo logic
 │   │
 │   │   # Internal to MusicController
@@ -649,6 +679,24 @@ Convert Game to pure setup:
 4. Verify Game is ~50-100 lines (setup only)
 5. Verify engine/ has no imports from core/ or ui/
 
+### Phase 8: GameInstance
+
+1. Create `engine/game_instance.py` — GameInstance ABC with `load(engine)` and `tear_down()` hooks
+2. Add `engine.load(instance)` to Engine; call `instance.load(self)` in `set_up()` after systems initialize
+3. Create `core/bc_game_instance.py` — BCGameInstance absorbs everything currently in `game.py`:
+   system registration (WindowSystem, BCAudioSystem), state loading (Catalog, PlayerState,
+   SaveManager), actor creation and registration, UI widget tree construction, save-on-exit
+4. Simplify `main.py` to `engine.load(BCGameInstance()); engine.run()`
+5. Delete `game.py`
+
+### Phase 9: Lifecycle Template Method Pattern
+
+1. Seal `set_up()` and `tear_down()` on `Actor`; add `_on_set_up()` and `_on_tear_down()` hooks
+2. Same pattern on `System` for all hooks (`_on_set_up`, `_on_update`, `_on_render`, `_on_handle_event`, `_on_tear_down`)
+3. Same pattern on `Widget` for all hooks
+4. Rename all `set_up()` overrides in actors, systems, and widgets to `_on_set_up()`; remove `super()` calls
+5. Fix `immediate` logic inversion in `Engine.register_actor()` (currently `if not immediate` should be `if immediate`)
+
 ---
 
 ## Key Design Decisions
@@ -793,7 +841,8 @@ Option 3 is simplest but requires discipline (easy to forget event publish).
 - [ ] No regressions in behavior
 
 ### Final State
-- [ ] game.py is ~50-100 lines (setup only)
+- [ ] game.py is deleted; BCGameInstance in core/ owns all setup
+- [ ] main.py is `engine.load(BCGameInstance()); engine.run()`
 - [ ] Engine is a module-accessible singleton
 - [ ] Engine owns and runs the main loop
 - [ ] Engine has two registries: systems and actors

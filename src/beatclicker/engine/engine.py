@@ -118,7 +118,7 @@ class Engine:
             raise ValueError(f"Actor with ID {actor.actor_id} already registered")
         self._actors[actor.actor_id] = actor
 
-        if not immediate:
+        if immediate:
             actor.set_up()
 
     def set_up(self) -> None:
