@@ -9,7 +9,7 @@ Classes:
 - MusicController: Actor coordinating beat tracking and pattern generation
 """
 
-from typing import Callable, List, Optional
+from typing import Dict, List, Optional
 
 from beatclicker.core.beat import Beat
 from beatclicker.core.beat_tracker import BeatTracker, ClickResult
@@ -39,6 +39,8 @@ class MusicController(Actor):
     :vartype pattern_manager: PatternManager
     :ivar broadcaster: Component for publishing beat_resolved events
     :vartype broadcaster: Broadcaster or None
+    :ivar audio_system: Audio system for playing instrument sounds
+    :vartype audio_system: AudioSystem or None
     """
 
     def __init__(
@@ -61,16 +63,20 @@ class MusicController(Actor):
         self.beat_tracker = BeatTracker(bpm=bpm, offset_ms=calibration_offset)
         self.pattern_manager = PatternManager()
         self.broadcaster: Broadcaster | None = None
+        self.audio_system = None
 
     def set_up(self) -> None:
         """
         Initialize after registration with the Engine.
 
         Set up broadcaster component and register for beat resolution events.
+        Looks up AudioSystem for sound playback.
         """
         dispatcher = engine.event_dispatcher
         self.broadcaster = Broadcaster(dispatcher)
         self.add_component(self.broadcaster)
+
+        self.audio_system = engine.get_system_by_name("AudioSystem")
 
         # Register internal callback to convert beat tracker callbacks to events
         self.beat_tracker.register_resolve_listener(self._on_beat_resolve)
@@ -94,23 +100,6 @@ class MusicController(Actor):
         :rtype: ClickResult
         """
         return self.beat_tracker.evaluate_click()
-
-    def register_resolve_listener(
-        self,
-        callback: Callable[[Beat, bool, bool], None]
-    ) -> None:
-        """
-        Register a callback for when a beat resolves.
-
-        DEPRECATED: Use event subscription to beat_resolved instead.
-        This function is kept for backwards compatibility during refactoring.
-
-        The callback receives (beat, had_successful_click, had_wrong_click).
-
-        :param callback: Function to call when beat resolves
-        :type callback: Callable[[Beat, bool, bool], None]
-        """
-        self.beat_tracker.register_resolve_listener(callback)
 
     def _on_beat_resolve(
         self,
@@ -137,6 +126,51 @@ class MusicController(Actor):
                 had_successful_click=had_successful_click,
                 had_wrong_click=had_wrong_click
             )
+
+    # Melodic instruments in playback order (lead first, then harmonies)
+    _MELODIC_INSTRUMENT_ORDER = ["trumpet", "violin"]
+
+    def play_beat_sounds(self, beat: Beat, inventory: Dict[str, int]) -> None:
+        """
+        Play instrument sounds for a resolved beat.
+
+        Generates notes via the pattern manager based on owned instruments
+        and plays them through the audio system. Does nothing if audio is
+        unavailable or no instruments are owned.
+
+        :param beat: The beat that triggered playback
+        :type beat: Beat
+        :param inventory: Player inventory mapping instrument ID to count
+        :type inventory: Dict[str, int]
+        """
+        if self.audio_system is None or not self.audio_system.is_initialized():
+            return
+
+        owned = {inst_id for inst_id, count in inventory.items() if count > 0}
+        if not owned:
+            return
+
+        beat_notes = self.pattern_manager.get_notes_for_beat(beat.beat_id, owned)
+
+        # Note duration: slightly less than beat interval for separation
+        duration_ms = self.beat_interval * 0.8
+
+        for drum_hit in beat_notes.drum_hits:
+            self.audio_system.play_instrument(
+                "drum",
+                duration_ms,
+                note=drum_hit.note,
+                velocity=drum_hit.velocity
+            )
+
+        for i, melodic_note in enumerate(beat_notes.melodic_notes):
+            if i < len(self._MELODIC_INSTRUMENT_ORDER):
+                self.audio_system.play_instrument(
+                    self._MELODIC_INSTRUMENT_ORDER[i],
+                    duration_ms,
+                    note=melodic_note.note,
+                    velocity=melodic_note.velocity
+                )
 
     def get_beats(self) -> List[Beat]:
         """
