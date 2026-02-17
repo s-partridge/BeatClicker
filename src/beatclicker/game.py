@@ -24,9 +24,9 @@ from beatclicker.ui.store_panel import StorePanel
 from beatclicker.ui.menu_tab import MenuTab
 from beatclicker.ui.calibration_panel import CalibrationPanel
 from beatclicker.ui.chain_display import ChainDisplay
+from beatclicker.core.bc_audio_system import BCAudioSystem
 from beatclicker.engine import engine
 from beatclicker.engine.systems.window_system import WindowSystem
-from beatclicker.engine.systems.audio_system import AudioSystem
 from beatclicker.engine.widgets.widgets import Panel
 
 
@@ -59,7 +59,7 @@ class Game:
     :ivar window_system: PyGame window management
     :vartype window_system: WindowSystem
     :ivar audio_system: Real-time audio synthesis
-    :vartype audio_system: AudioSystem
+    :vartype audio_system: BCAudioSystem
 
     Actors
     ======
@@ -102,8 +102,8 @@ class Game:
         self.save_manager = SaveManager(self.player_state)
         self.save_manager.load(config.DEFAULT_SAVE_PATH)
 
-        # Register AudioSystem before actors so actors can look it up in set_up()
-        self.audio_system = AudioSystem()
+        # Create and register AudioSystem (set_up() called by engine.run())
+        self.audio_system = BCAudioSystem(self.catalog)
         engine.register_system(self.audio_system)
 
         # Create and register actors
@@ -121,9 +121,6 @@ class Game:
 
         self.player_controller = PlayerController(self.player_state, self.catalog)
         engine.register_actor(self.player_controller)
-
-        # Initialize audio after all registrations are complete
-        self._set_up_audio()
 
         # Build UI widget tree
         root_panel = self._set_up_components()
@@ -231,28 +228,6 @@ class Game:
         """
         self.music_state.set_offset(offset_ms)
         self.player_state.calibration_offset = offset_ms
-
-    def _set_up_audio(self) -> None:
-        """
-        Initialize the audio system with the soundfont.
-
-        If initialization fails, the game continues without audio.
-        """
-        if not AudioSystem.is_available():
-            print("[Game] Audio disabled: FluidSynth library not available.")
-            error = AudioSystem.get_availability_error()
-            if error:
-                print(f"[Game] Details: {error}")
-            return
-
-        if not self.audio_system.initialize(config.SOUNDFONT_PATH):
-            print("[Game] Audio disabled: Failed to initialize audio system.")
-            return
-
-        for instrument in self.catalog.values():
-            self.audio_system.register_instrument(instrument.midi)
-
-        print("[Game] Audio system ready.")
 
     def _on_menu_save(self) -> None:
         """Handle save button click from menu."""
