@@ -76,6 +76,7 @@ class ChainTracker(Actor):
 
         Set up the broadcaster component for publishing chain_changed events.
         """
+        super().set_up()
         dispatcher = engine.event_dispatcher
         self.broadcaster = Broadcaster(dispatcher)
         self.add_component(self.broadcaster)

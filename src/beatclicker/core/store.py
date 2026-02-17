@@ -60,6 +60,8 @@ class Store(Actor):
 
         Creates a Broadcaster for publishing purchase events.
         """
+        super().set_up()
+        
         dispatcher = engine.event_dispatcher
         self.broadcaster = Broadcaster(dispatcher)
         self.add_component(self.broadcaster)

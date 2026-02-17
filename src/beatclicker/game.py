@@ -107,20 +107,18 @@ class Game:
         engine.register_system(self.audio_system)
 
         # Create and register actors
-        self.store = Store(self.player_state, self.catalog)
-        engine.register_actor(self.store)
-
         self.music_state = MusicController(
             bpm=DEFAULT_BPM,
             calibration_offset=self.player_state.calibration_offset
         )
-        engine.register_actor(self.music_state)
-
+        self.store = Store(self.player_state, self.catalog)
         self.chain_tracker = ChainTracker()
-        engine.register_actor(self.chain_tracker)
+        self.player_controller = PlayerController(self.player_state, self.music_state, self.chain_tracker, self.catalog)
 
-        self.player_controller = PlayerController(self.player_state, self.catalog)
-        engine.register_actor(self.player_controller)
+        engine.register_actor(self.music_state, immediate=False)
+        engine.register_actor(self.player_controller, immediate=False)
+        engine.register_actor(self.store, immediate=False)
+        engine.register_actor(self.chain_tracker, immediate=False)
 
         # Build UI widget tree
         root_panel = self._set_up_components()

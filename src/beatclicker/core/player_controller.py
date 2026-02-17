@@ -11,6 +11,8 @@ Classes:
 from typing import Dict
 
 from beatclicker.core.beat import Beat
+from beatclicker.core.music_controller import MusicController
+from beatclicker.core.chain_tracker import ChainTracker
 from beatclicker.core.beat_tracker import ClickResult
 from beatclicker.core.instrument import Instrument
 from beatclicker.core.player_state import PlayerState
@@ -54,6 +56,8 @@ class PlayerController(Actor):
     def __init__(
         self,
         player_state: PlayerState,
+        music_controller: MusicController,
+        chain_tracker: ChainTracker,
         catalog: Dict[str, Instrument],
         name: str | None = None
     ) -> None:
@@ -62,6 +66,10 @@ class PlayerController(Actor):
 
         :param player_state: Player state for currency and inventory
         :type player_state: PlayerState
+        :param music_controller: Actor responsible for managing music and timing events
+        :type music_controller: MusicController
+        :param chain_tracker: Actor responsible counting successive beats
+        :type chain_tracker: ChainTracker
         :param catalog: Instrument catalog
         :type catalog: Dict[str, Instrument]
         :param name: Human-readable name. Defaults to "PlayerController".
@@ -70,10 +78,10 @@ class PlayerController(Actor):
         super().__init__(name)
         self.player_state = player_state
         self.catalog = catalog
+        self.music_controller = music_controller
+        self.chain_tracker = chain_tracker
         self.broadcaster: Broadcaster | None = None
         self.listener: Listener | None = None
-        self.music_controller = None
-        self.chain_tracker = None
 
     def set_up(self) -> None:
         """
@@ -82,8 +90,7 @@ class PlayerController(Actor):
         Looks up MusicController and ChainTracker actors, creates Broadcaster
         and Listener components, and subscribes to beat_resolved events.
         """
-        self.music_controller = engine.get_actor_by_name("MusicController")
-        self.chain_tracker = engine.get_actor_by_name("ChainTracker")
+        super().set_up()
 
         dispatcher = engine.event_dispatcher
         self.broadcaster = Broadcaster(dispatcher)

@@ -70,6 +70,7 @@ class Actor(ABC):
         self._actor_id: int = _allocate_actor_id()
         self.actor_name: str = name if name is not None else self.__class__.__name__
         self._components: list[Component] = []
+        self.initialized = False
 
     @property
     def actor_id(self) -> int:
@@ -88,7 +89,7 @@ class Actor(ABC):
         Override to perform initialization that requires access to other
         actors, systems, or the Engine. Called once after registration.
         """
-        pass
+        self.initialized = True
 
     def add_component(self, component: Component) -> None:
         """

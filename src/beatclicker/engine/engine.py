@@ -98,31 +98,43 @@ class Engine:
             if hook in self._hook_subscribers:
                 self._hook_subscribers[hook].append(system.system_id)
 
-    def register_actor(self, actor: Actor) -> None:
+    def register_actor(self, actor: Actor, immediate: bool = True) -> None:
         """
         Register an actor with the engine.
 
-        The actor's set_up() hook is called immediately after registration.
+        If immediate is True, the actor's set_up() hook is called immediately after registration.
+        If immediate is false, only register the actor. set_up
+
+        Set immediate to `False` for actors registrered during game initialization.
+        Actors loaded while the game is running should be registered with `immediate = True`.
 
         :param actor: The actor to register
         :type actor: Actor
+        :param defer: If true, delay set_up call
+        :type actor: bool
         :raises ValueError: If an actor with this ID is already registered
         """
         if actor.actor_id in self._actors:
             raise ValueError(f"Actor with ID {actor.actor_id} already registered")
         self._actors[actor.actor_id] = actor
-        actor.set_up()
+
+        if not immediate:
+            actor.set_up()
 
     def set_up(self) -> None:
         """
         Initialize all registered systems.
 
         Calls set_up() on all systems that subscribed to the set_up hook,
-        in registration order. Call this after registering all systems
-        and before calling run().
+        in registration order. Then calls set_up() on all actorr that have not yet been initialized.
+        Called internally immediately before first update.
         """
         for system_id in self._hook_subscribers["set_up"]:
             self._systems[system_id].set_up()
+
+        for actor in self._actors.values():
+            if not actor.initialized:
+                actor.set_up()
 
     def get_system_by_id(self, system_id: int) -> System:
         """

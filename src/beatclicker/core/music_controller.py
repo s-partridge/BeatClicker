@@ -18,7 +18,6 @@ from beatclicker.engine.actor import Actor
 from beatclicker.engine.components.broadcaster import Broadcaster
 from beatclicker.engine import engine
 
-
 # Default tempo
 DEFAULT_BPM = 120.0
 
@@ -72,11 +71,12 @@ class MusicController(Actor):
         Set up broadcaster component and register for beat resolution events.
         Looks up AudioSystem for sound playback.
         """
+        super().set_up()
         dispatcher = engine.event_dispatcher
         self.broadcaster = Broadcaster(dispatcher)
         self.add_component(self.broadcaster)
 
-        self.audio_system = engine.get_system_by_name("AudioSystem")
+        self.audio_system = engine.get_system_by_name("BCAudioSystem")
 
         # Register internal callback to convert beat tracker callbacks to events
         self.beat_tracker.register_resolve_listener(self._on_beat_resolve)
