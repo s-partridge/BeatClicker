@@ -13,6 +13,8 @@ from typing import Dict
 from beatclicker.core.instrument import Instrument
 from beatclicker.core.player_state import PlayerState
 from beatclicker.engine.actor import Actor
+from beatclicker.engine.components.broadcaster import Broadcaster
+from beatclicker.engine import engine
 
 
 class Store(Actor):
@@ -27,6 +29,8 @@ class Store(Actor):
     :vartype player_state: PlayerState
     :ivar catalog: Instrument catalog for definitions
     :vartype catalog: Dict[str, Instrument]
+    :ivar broadcaster: Component for publishing purchase events
+    :vartype broadcaster: Broadcaster or None
     """
 
     def __init__(
@@ -48,6 +52,17 @@ class Store(Actor):
         super().__init__(name)
         self.player_state = player_state
         self.catalog = catalog
+        self.broadcaster: Broadcaster | None = None
+
+    def set_up(self) -> None:
+        """
+        Initialize after registration with the Engine.
+
+        Creates a Broadcaster for publishing purchase events.
+        """
+        dispatcher = engine.event_dispatcher
+        self.broadcaster = Broadcaster(dispatcher)
+        self.add_component(self.broadcaster)
 
     def get_price(self, instrument_id: str) -> int:
         """
@@ -99,6 +114,11 @@ class Store(Actor):
             return False
 
         self.player_state.purchase_instrument(instrument_id)
+
+        if self.broadcaster is not None:
+            self.broadcaster.publish("notes_changed", notes=self.player_state.notes)
+            self.broadcaster.publish("inventory_changed", instrument_id=instrument_id)
+
         return True
 
     def get_income_per_beat(self) -> int:
