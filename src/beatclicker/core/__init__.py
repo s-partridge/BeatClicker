@@ -20,7 +20,6 @@ Classes:
 - ClickResult: Enum representing the result of a click evaluation
 - BeatTracker: Central timing authority managing beats and evaluation
 - SaveManager: Handles saving and loading player state
-- AudioManager: FluidSynth wrapper for real-time audio synthesis
 - Scale: Musical scale with note generation and membership checking
 - ScaleType: Enum of available musical scale types
 - MeasureTracker: Tracks beat position within measures
@@ -38,10 +37,6 @@ Classes:
 
 Functions:
 - load_catalog: Load instrument definitions from config
-
-Deprecated (kept for compatibility):
-- InstrumentType: Enum of instrument types (used by PatternManager)
-- MusicState: Alias for MusicController
 """
 
 from beatclicker.core.beat import Beat, BeatState
@@ -53,7 +48,6 @@ from beatclicker.core.player_controller import PlayerController
 from beatclicker.core.store import Store
 from beatclicker.core.session_state import SessionState
 from beatclicker.core.save_manager import SaveManager
-from beatclicker.core.audio_manager import AudioManager
 from beatclicker.core.music_theory import Scale, ScaleType
 from beatclicker.core.measure_tracker import (
     MeasureTracker, PhraseTracker, TimeSignature, TIME_4_4, TIME_3_4
@@ -65,14 +59,7 @@ from beatclicker.core.pattern_manager import (
 from beatclicker.core.instrument import Instrument
 from beatclicker.core.catalog import load_catalog
 
-# Deprecated: kept for PatternManager compatibility
-from beatclicker.core.instrument_manager import InstrumentType
-
-# Backward compatibility: MusicState is now MusicController
-MusicState = MusicController
-
 __all__ = [
-    "AudioManager",
     "Beat",
     "BeatNotes",
     "BeatState",
@@ -83,13 +70,11 @@ __all__ = [
     "DrumHit",
     "DrumPattern",
     "Instrument",
-    "InstrumentType",  # Deprecated: kept for PatternManager
     "load_catalog",
     "MeasureTracker",
     "MelodicNote",
     "MelodicPattern",
     "MusicController",
-    "MusicState",  # Deprecated: alias for MusicController
     "PatternManager",
     "PatternMode",
     "PhraseTracker",
