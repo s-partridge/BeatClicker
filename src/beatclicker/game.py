@@ -1,28 +1,22 @@
 """
-Main game class and loop for BeatClicker.
+Main game setup for BeatClicker.
 
-This module contains the Game class which manages the PyGame window,
-event handling, core game logic, and rendering of all UI components.
+This module contains the Game class, which creates and registers all systems
+and actors with the Engine, builds the UI widget tree, and starts the loop.
 
 Classes:
-- Game: Main game controller and loop manager
+- Game: Setup-only class that wires together all game components
 """
 
-from typing import Dict, List, Set
-
-import pygame
+from typing import Dict
 
 from beatclicker.core import config
 from beatclicker.core import (
-    Beat, ChainTracker, ClickResult,
-    load_catalog, SaveManager, Store
+    ChainTracker, load_catalog, SaveManager, Store, PlayerController
 )
 from beatclicker.core.instrument import Instrument
 from beatclicker.core.player_state import PlayerState
 from beatclicker.core.music_controller import MusicController
-# Keep InstrumentType temporarily for pattern manager compatibility
-from beatclicker.core.instrument_manager import InstrumentType
-from beatclicker.ui.components import Component
 from beatclicker.ui.currency_display import CurrencyDisplay
 from beatclicker.ui.beat_icon import BeatIcon
 from beatclicker.ui.tempo_bar import TempoBar
@@ -30,8 +24,6 @@ from beatclicker.ui.store_panel import StorePanel
 from beatclicker.ui.menu_tab import MenuTab
 from beatclicker.ui.calibration_panel import CalibrationPanel
 from beatclicker.ui.chain_display import ChainDisplay
-from beatclicker.engine.components.broadcaster import Broadcaster
-from beatclicker.engine.components.listener import Listener
 from beatclicker.engine import engine
 from beatclicker.engine.systems.window_system import WindowSystem
 from beatclicker.engine.systems.audio_system import AudioSystem
@@ -51,18 +43,6 @@ COLOR_BACKGROUND = (26, 26, 46)  # #1a1a2e - dark navy
 
 # Game settings
 DEFAULT_BPM = 120.0
-BASE_NOTES_PER_CLICK = 1
-
-# Timing multipliers
-PERFECT_MULTIPLIER = 3.0
-GOOD_MULTIPLIER = 2.0
-
-# Mapping from instrument IDs to InstrumentType (for pattern manager)
-INSTRUMENT_ID_TO_TYPE: Dict[str, InstrumentType] = {
-    "drum": InstrumentType.DRUM,
-    "trumpet": InstrumentType.TRUMPET,
-    "violin": InstrumentType.VIOLIN,
-}
 
 
 class Game:
@@ -70,7 +50,7 @@ class Game:
     Main game setup and configuration for BeatClicker.
 
     Game creates and registers systems and actors with the Engine, sets up
-    the UI widget tree, and then delegates to engine.run() for the main loop.
+    the UI widget tree, and delegates to engine.run() for the main loop.
     The Engine owns all lifecycle management (events, updates, rendering).
 
     Systems
@@ -90,6 +70,8 @@ class Game:
     :vartype music_state: MusicController
     :ivar chain_tracker: Tracks consecutive successful clicks (session)
     :vartype chain_tracker: ChainTracker
+    :ivar player_controller: Handles user input and coordinates actors
+    :vartype player_controller: PlayerController
 
     State and Data
     ==============
@@ -100,37 +82,11 @@ class Game:
     :vartype player_state: PlayerState
     :ivar save_manager: Handles saving and loading player state
     :vartype save_manager: SaveManager
-
-    UI Widgets
-    ==========
-
-    :ivar currency_display: Displays current notes currency
-    :vartype currency_display: CurrencyDisplay
-    :ivar beat_icon: The central clickable beat indicator
-    :vartype beat_icon: BeatIcon
-    :ivar chain_display: Displays current combo chain
-    :vartype chain_display: ChainDisplay
-    :ivar tempo_bar: Visual beat timing indicator
-    :vartype tempo_bar: TempoBar
-    :ivar store_panel: Instrument purchase interface
-    :vartype store_panel: StorePanel
-    :ivar menu_tab: Save/load menu
-    :vartype menu_tab: MenuTab
-    :ivar calibration_panel: BPM and offset calibration controls
-    :vartype calibration_panel: CalibrationPanel
-
-    Event Broadcasting
-    ==================
-
-    :ivar broadcaster: Component for publishing game state events
-    :vartype broadcaster: Broadcaster
-    :ivar listener: Component for subscribing to actor events
-    :vartype listener: Listener
     """
 
     def __init__(self) -> None:
         """
-        Initialize the game window, core objects, and UI components.
+        Initialize game systems, actors, state, and UI widget tree.
         """
         # Create and register WindowSystem
         self.window_system = WindowSystem(WINDOW_WIDTH, WINDOW_HEIGHT, WINDOW_TITLE)
@@ -146,36 +102,28 @@ class Game:
         self.save_manager = SaveManager(self.player_state)
         self.save_manager.load(config.DEFAULT_SAVE_PATH)
 
-        # Create and register Store actor
+        # Create and register actors
         self.store = Store(self.player_state, self.catalog)
         engine.register_actor(self.store)
 
-        # Initialize music state (runtime, not saved)
-        # Pass calibration offset from player state
         self.music_state = MusicController(
             bpm=DEFAULT_BPM,
             calibration_offset=self.player_state.calibration_offset
         )
         engine.register_actor(self.music_state)
 
-        # Session state (resets each session)
         self.chain_tracker = ChainTracker()
         engine.register_actor(self.chain_tracker)
 
-        # Create and register AudioSystem (manual initialization, no soundfont in constructor)
+        self.player_controller = PlayerController(self.player_state, self.catalog)
+        engine.register_actor(self.player_controller)
+
+        # Create and register AudioSystem
         self.audio_system = AudioSystem()
         engine.register_system(self.audio_system)
         self._set_up_audio()
 
-        # Initialize broadcaster for game state events
-        dispatcher = engine.event_dispatcher
-        self.broadcaster = Broadcaster(dispatcher)
-
-        # Initialize listener for actor events
-        self.listener = Listener(dispatcher)
-        self.listener.subscribe("beat_resolved", self._on_beat_resolve)
-
-        # Initialize UI and pass root widget to WindowSystem
+        # Build UI widget tree
         root_panel = self._set_up_components()
         self.window_system.set_root(root_panel)
 
@@ -186,7 +134,6 @@ class Game:
         :returns: Root panel containing all UI widgets
         :rtype: Panel
         """
-        # Create root panel covering the entire window
         root_panel = Panel(
             position=(0, 0),
             width=WINDOW_WIDTH,
@@ -208,7 +155,7 @@ class Game:
         center_y = WINDOW_HEIGHT // 2 - 40
         self.beat_icon = BeatIcon(
             position=(center_x, center_y),
-            on_click=self._on_beat_click
+            on_click=self.player_controller.handle_click
         )
         root_panel.add_child(self.beat_icon)
 
@@ -245,7 +192,7 @@ class Game:
             height=store_height,
             catalog=self.catalog,
             player_state=self.player_state,
-            on_purchase=self._on_instrument_purchase
+            on_purchase=self.store.purchase
         )
         root_panel.add_child(self.store_panel)
 
@@ -257,7 +204,7 @@ class Game:
         )
         root_panel.add_child(self.menu_tab)
 
-        # Calibration panel in bottom-left (for testing)
+        # Calibration panel in bottom-left
         self.calibration_panel = CalibrationPanel(
             position=(20, WINDOW_HEIGHT - 140),
             width=170,
@@ -277,9 +224,6 @@ class Game:
         """
         Set the calibration offset in both music state and player state.
 
-        Updates both the runtime music state and the persistent player
-        state so the offset is saved.
-
         :param offset_ms: Calibration offset in milliseconds
         :type offset_ms: float
         """
@@ -290,7 +234,6 @@ class Game:
         """
         Initialize the audio system with the soundfont.
 
-        Attempts to load the soundfont and initialize audio playback.
         If initialization fails, the game continues without audio.
         """
         if not AudioSystem.is_available():
@@ -304,157 +247,18 @@ class Game:
             print("[Game] Audio disabled: Failed to initialize audio system.")
             return
 
-        # Register instruments with the audio system
         for instrument in self.catalog.values():
             self.audio_system.register_instrument(instrument.midi)
 
         print("[Game] Audio system ready.")
 
-    def _on_beat_click(self) -> None:
-        """
-        Handle a click on the beat icon.
-
-        Evaluate timing through MusicController, update chain, and award notes
-        based on the result.
-        """
-        result = self.music_state.evaluate_click()
-        self.chain_tracker.on_click_result(result)
-
-        # Calculate notes earned based on result
-        if result == ClickResult.PERFECT:
-            multiplier = PERFECT_MULTIPLIER * self.chain_tracker.get_multiplier()
-            self.player_state.add_notes(BASE_NOTES_PER_CLICK, multiplier)
-            self.broadcaster.publish("notes_changed", notes=self.player_state.notes)
-        elif result == ClickResult.GOOD:
-            multiplier = GOOD_MULTIPLIER * self.chain_tracker.get_multiplier()
-            self.player_state.add_notes(BASE_NOTES_PER_CLICK, multiplier)
-            self.broadcaster.publish("notes_changed", notes=self.player_state.notes)
-        # EARLY, LATE, BLOCKED earn nothing
-
-    def _on_beat_resolve(self, beat: Beat,
-                         had_successful_click: bool,
-                         had_wrong_click: bool,
-                         **kwargs) -> None:
-        """
-        Handle beat_resolved event.
-
-        Award idle notes if the player didn't click wrong.
-        Update chain tracker based on click outcome.
-        Play instrument sounds for owned instruments.
-
-        :param beat: The resolved beat object
-        :type beat: Beat
-        :param had_successful_click: Whether a successful click occurred
-        :type had_successful_click: bool
-        :param had_wrong_click: Whether a wrong click occurred
-        :type had_wrong_click: bool
-        """
-        # Award idle notes only if no wrong click
-        idle_income = self.player_state.get_idle_income(self.catalog)
-        if not had_wrong_click and idle_income > 0:
-            self.player_state.add_notes(idle_income)
-            self.broadcaster.publish("notes_changed", notes=self.player_state.notes)
-
-        # Update chain tracker
-        self.chain_tracker.on_beat_resolve(had_successful_click, had_wrong_click)
-
-        # Play sounds for owned instruments
-        self._play_beat_sounds(beat)
-
-    def _get_owned_instrument_types(self) -> Set[InstrumentType]:
-        """
-        Get owned instruments as InstrumentType set for pattern manager.
-
-        Temporary bridge between new inventory system and old InstrumentType.
-
-        :returns: Set of owned InstrumentType values
-        :rtype: Set[InstrumentType]
-        """
-        owned: Set[InstrumentType] = set()
-        for instrument_id, count in self.player_state.inventory.items():
-            if count > 0:
-                instrument_type = INSTRUMENT_ID_TO_TYPE.get(instrument_id)
-                if instrument_type:
-                    owned.add(instrument_type)
-        return owned
-
-    def _play_beat_sounds(self, beat: Beat) -> None:
-        """
-        Play sounds for all owned instruments on the beat.
-
-        Uses the pattern manager to generate appropriate notes based on
-        beat position and owned instruments. Drums follow rhythmic patterns
-        while melodic instruments play harmonically correct chord tones.
-
-        :param beat: The beat that triggered this sound event
-        :type beat: Beat
-        """
-        if not self.audio_system.is_initialized():
-            return
-
-        # Get owned instruments as InstrumentType set
-        owned = self._get_owned_instrument_types()
-
-        if not owned:
-            return
-
-        # Get notes from pattern manager
-        beat_notes = self.music_state.pattern_manager.get_notes_for_beat(
-            beat.beat_id, owned
-        )
-
-        # Note duration: slightly less than beat interval for separation
-        duration_ms = self.music_state.beat_interval * 0.8
-
-        # Play drum hits
-        for drum_hit in beat_notes.drum_hits:
-            self.audio_system.play_instrument(
-                "drum",
-                duration_ms,
-                note=drum_hit.note,
-                velocity=drum_hit.velocity
-            )
-
-        # Play melodic notes
-        # Assign notes to instruments in order: lead first, then harmonies
-        melodic_instruments = ["trumpet", "violin"]
-        for i, melodic_note in enumerate(beat_notes.melodic_notes):
-            if i < len(melodic_instruments):
-                self.audio_system.play_instrument(
-                    melodic_instruments[i],
-                    duration_ms,
-                    note=melodic_note.note,
-                    velocity=melodic_note.velocity
-                )
-
-    def _on_instrument_purchase(self, instrument_id: str) -> None:
-        """
-        Handle purchase of an instrument.
-
-        Spend notes and add the instrument to the player's inventory.
-        Publishes notes_changed and inventory_changed events.
-
-        :param instrument_id: The instrument ID to purchase
-        :type instrument_id: str
-        """
-        cost = self.player_state.get_instrument_cost(instrument_id, self.catalog)
-        if self.player_state.spend_notes(cost):
-            self.player_state.purchase_instrument(instrument_id)
-            self.broadcaster.publish("notes_changed", notes=self.player_state.notes)
-            self.broadcaster.publish("inventory_changed", instrument_id=instrument_id)
-
     def _on_menu_save(self) -> None:
-        """
-        Handle save button click from menu.
-        """
+        """Handle save button click from menu."""
         self.save_manager.save(config.DEFAULT_SAVE_PATH)
 
     def _on_menu_load(self) -> None:
-        """
-        Handle load button click from menu.
-        """
+        """Handle load button click from menu."""
         self.save_manager.load(config.DEFAULT_SAVE_PATH)
-        # Update music state calibration from loaded player state
         self.music_state.set_offset(self.player_state.calibration_offset)
 
     def run(self) -> None:
@@ -465,6 +269,4 @@ class Game:
         Saves game state on exit.
         """
         engine.run()
-
-        # Cleanup on exit
         self.save_manager.save(config.DEFAULT_SAVE_PATH)
