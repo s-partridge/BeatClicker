@@ -102,6 +102,10 @@ class Game:
         self.save_manager = SaveManager(self.player_state)
         self.save_manager.load(config.DEFAULT_SAVE_PATH)
 
+        # Register AudioSystem before actors so actors can look it up in set_up()
+        self.audio_system = AudioSystem()
+        engine.register_system(self.audio_system)
+
         # Create and register actors
         self.store = Store(self.player_state, self.catalog)
         engine.register_actor(self.store)
@@ -118,9 +122,7 @@ class Game:
         self.player_controller = PlayerController(self.player_state, self.catalog)
         engine.register_actor(self.player_controller)
 
-        # Create and register AudioSystem
-        self.audio_system = AudioSystem()
-        engine.register_system(self.audio_system)
+        # Initialize audio after all registrations are complete
         self._set_up_audio()
 
         # Build UI widget tree

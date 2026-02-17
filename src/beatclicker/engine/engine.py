@@ -102,7 +102,7 @@ class Engine:
         """
         Register an actor with the engine.
 
-        The actor's set_up() hook is called after registration.
+        The actor's set_up() hook is called immediately after registration.
 
         :param actor: The actor to register
         :type actor: Actor
