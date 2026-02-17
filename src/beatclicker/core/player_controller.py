@@ -8,7 +8,24 @@ Classes:
 - PlayerController: Actor managing user input and action routing
 """
 
+from typing import Dict
+
+from beatclicker.core.beat import Beat
+from beatclicker.core.beat_tracker import ClickResult
+from beatclicker.core.instrument import Instrument
+from beatclicker.core.player_state import PlayerState
 from beatclicker.engine.actor import Actor
+from beatclicker.engine.components.broadcaster import Broadcaster
+from beatclicker.engine.components.listener import Listener
+from beatclicker.engine import engine
+
+
+# Notes awarded per click before multipliers
+BASE_NOTES_PER_CLICK = 1
+
+# Score multipliers for click quality
+PERFECT_MULTIPLIER = 3.0
+GOOD_MULTIPLIER = 2.0
 
 
 class PlayerController(Actor):
@@ -16,53 +33,112 @@ class PlayerController(Actor):
     Actor managing user input and routing actions to other actors.
 
     The PlayerController receives user input (clicks, purchases, etc.) and
-    coordinates with other actors (MusicController, Store, ChainTracker) to
-    process the actions and update game state.
+    coordinates with other actors (MusicController, ChainTracker) to process
+    actions and update game state. Subscribes to beat_resolved to award idle
+    income and trigger sound playback.
 
-    This actor serves as the central coordinator for player actions, knowing
-    which actors to call for each type of input.
+    :ivar player_state: Persistent player data
+    :vartype player_state: PlayerState
+    :ivar catalog: Static instrument definitions
+    :vartype catalog: Dict[str, Instrument]
+    :ivar broadcaster: Component for publishing notes_changed events
+    :vartype broadcaster: Broadcaster or None
+    :ivar listener: Component for subscribing to engine events
+    :vartype listener: Listener or None
+    :ivar music_controller: Actor managing beat timing and patterns
+    :vartype music_controller: MusicController or None
+    :ivar chain_tracker: Actor tracking combo chains
+    :vartype chain_tracker: ChainTracker or None
     """
 
-    def __init__(self, name: str | None = None) -> None:
+    def __init__(
+        self,
+        player_state: PlayerState,
+        catalog: Dict[str, Instrument],
+        name: str | None = None
+    ) -> None:
         """
         Initialize the player controller.
 
+        :param player_state: Player state for currency and inventory
+        :type player_state: PlayerState
+        :param catalog: Instrument catalog
+        :type catalog: Dict[str, Instrument]
         :param name: Human-readable name. Defaults to "PlayerController".
         :type name: str or None
         """
         super().__init__(name)
+        self.player_state = player_state
+        self.catalog = catalog
+        self.broadcaster: Broadcaster | None = None
+        self.listener: Listener | None = None
+        self.music_controller = None
+        self.chain_tracker = None
 
     def set_up(self) -> None:
         """
         Initialize after registration with the Engine.
 
-        Will be used in later phases to look up and store references
-        to other actors (MusicController, Store, ChainTracker).
+        Looks up MusicController and ChainTracker actors, creates Broadcaster
+        and Listener components, and subscribes to beat_resolved events.
         """
-        pass
+        self.music_controller = engine.get_actor_by_name("MusicController")
+        self.chain_tracker = engine.get_actor_by_name("ChainTracker")
+
+        dispatcher = engine.event_dispatcher
+        self.broadcaster = Broadcaster(dispatcher)
+        self.add_component(self.broadcaster)
+
+        self.listener = Listener(dispatcher)
+        self.add_component(self.listener)
+        self.listener.subscribe("beat_resolved", self._on_beat_resolve)
 
     def handle_click(self) -> None:
         """
-        Handle a player click event.
+        Handle a player click on the beat icon.
 
-        Routes the click to MusicController for evaluation and
-        coordinates with ChainTracker for combo updates.
-
-        To be implemented in Phase 5 (Event Integration).
+        Evaluates timing via MusicController, updates the chain tracker,
+        and awards notes based on click quality. PERFECT and GOOD clicks
+        earn notes scaled by the current chain multiplier.
         """
-        pass
+        result = self.music_controller.evaluate_click()
+        self.chain_tracker.on_click_result(result)
 
-    def handle_purchase(self, instrument_id: str) -> bool:
+        if result == ClickResult.PERFECT:
+            multiplier = PERFECT_MULTIPLIER * self.chain_tracker.get_multiplier()
+            self.player_state.add_notes(BASE_NOTES_PER_CLICK, multiplier)
+            self.broadcaster.publish("notes_changed", notes=self.player_state.notes)
+        elif result == ClickResult.GOOD:
+            multiplier = GOOD_MULTIPLIER * self.chain_tracker.get_multiplier()
+            self.player_state.add_notes(BASE_NOTES_PER_CLICK, multiplier)
+            self.broadcaster.publish("notes_changed", notes=self.player_state.notes)
+        # EARLY, LATE, BLOCKED earn nothing
+
+    def _on_beat_resolve(
+        self,
+        beat: Beat,
+        had_successful_click: bool,
+        had_wrong_click: bool,
+        **kwargs
+    ) -> None:
         """
-        Handle a purchase request.
+        Handle beat_resolved event.
 
-        Routes the purchase to Store for validation and execution.
+        Awards idle income if the player did not click wrong, updates the
+        chain tracker based on click outcome, and triggers sound playback.
 
-        :param instrument_id: The instrument ID to purchase
-        :type instrument_id: str
-        :returns: True if purchase successful, False otherwise
-        :rtype: bool
-
-        To be implemented in Phase 5 (Event Integration).
+        :param beat: The resolved beat object
+        :type beat: Beat
+        :param had_successful_click: Whether a successful click occurred
+        :type had_successful_click: bool
+        :param had_wrong_click: Whether a wrong click occurred
+        :type had_wrong_click: bool
         """
-        return False
+        idle_income = self.player_state.get_idle_income(self.catalog)
+        if not had_wrong_click and idle_income > 0:
+            self.player_state.add_notes(idle_income)
+            self.broadcaster.publish("notes_changed", notes=self.player_state.notes)
+
+        self.chain_tracker.on_beat_resolve(had_successful_click, had_wrong_click)
+
+        self.music_controller.play_beat_sounds(beat, self.player_state.inventory)
