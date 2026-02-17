@@ -23,10 +23,9 @@ import random
 from enum import Enum, auto
 from typing import Dict, List, NamedTuple, Optional, Set
 
-from beatclicker.core.audio_manager import (
+from beatclicker.engine.systems.audio_system import (
     GM_DRUM_BASS, GM_DRUM_SNARE, GM_DRUM_CLOSED_HIHAT
 )
-from beatclicker.core.instrument_manager import InstrumentType
 from beatclicker.core.measure_tracker import PhraseTracker, TimeSignature, TIME_4_4
 from beatclicker.core.music_theory import Scale, ScaleType
 
@@ -344,8 +343,8 @@ class PatternManager:
     :vartype melodic_range_low: int
     :ivar melodic_range_high: Highest MIDI note for melodic instruments
     :vartype melodic_range_high: int
-    :ivar lead_instrument: Which instrument plays melody (others harmonize)
-    :vartype lead_instrument: InstrumentType
+    :ivar lead_instrument: Which instrument ID plays melody (others harmonize)
+    :vartype lead_instrument: str
     :ivar sequential_index: Current position in sequential mode
     :vartype sequential_index: int
     """
@@ -360,7 +359,7 @@ class PatternManager:
         melodic_pattern: Optional[MelodicPattern] = None,
         melodic_mode: PatternMode = PatternMode.RANDOM,
         melodic_range: tuple = (60, 72),
-        lead_instrument: InstrumentType = InstrumentType.TRUMPET
+        lead_instrument: str = "trumpet"
     ) -> None:
         """
         Initialize the pattern manager.
@@ -381,8 +380,8 @@ class PatternManager:
         :type melodic_mode: PatternMode
         :param melodic_range: (low, high) MIDI range for melody. Defaults to (60, 72).
         :type melodic_range: tuple
-        :param lead_instrument: Lead instrument type. Defaults to TRUMPET.
-        :type lead_instrument: InstrumentType
+        :param lead_instrument: Lead instrument ID. Defaults to "trumpet".
+        :type lead_instrument: str
         """
         self.scale = scale if scale else Scale(root=60, scale_type=ScaleType.MAJOR)
         self.phrase_tracker = PhraseTracker(time_signature, phrase_length)
@@ -511,7 +510,7 @@ class PatternManager:
     def get_notes_for_beat(
         self,
         beat_id: int,
-        owned_instruments: Set[InstrumentType]
+        owned_instruments: Set[str]
     ) -> BeatNotes:
         """
         Generate all notes to play for a given beat.
@@ -522,8 +521,8 @@ class PatternManager:
 
         :param beat_id: The beat ID (0-indexed sequential)
         :type beat_id: int
-        :param owned_instruments: Set of owned instrument types
-        :type owned_instruments: Set[InstrumentType]
+        :param owned_instruments: Set of owned instrument IDs
+        :type owned_instruments: Set[str]
         :returns: Complete note data for the beat
         :rtype: BeatNotes
         """
@@ -533,11 +532,11 @@ class PatternManager:
         beat_in_measure = self.phrase_tracker.get_beat_in_measure(beat_id)
 
         # Drums
-        if InstrumentType.DRUM in owned_instruments:
+        if "drum" in owned_instruments:
             drum_hits = list(self.drum_pattern.get_hits(beat_in_measure))
 
         # Melodic instruments
-        melodic_instruments = owned_instruments - {InstrumentType.DRUM}
+        melodic_instruments = owned_instruments - {"drum"}
         if not melodic_instruments:
             return BeatNotes(drum_hits, melodic_notes)
 
@@ -549,7 +548,7 @@ class PatternManager:
         harmony_index = 0
 
         # Sort instruments for consistent ordering
-        sorted_instruments = sorted(melodic_instruments, key=lambda x: x.value)
+        sorted_instruments = sorted(melodic_instruments)
 
         for instrument in sorted_instruments:
             if instrument == self.lead_instrument:
@@ -615,12 +614,12 @@ class PatternManager:
         if mode == PatternMode.SEQUENTIAL:
             self.sequential_index = 0
 
-    def set_lead_instrument(self, instrument: InstrumentType) -> None:
+    def set_lead_instrument(self, instrument: str) -> None:
         """
         Set which instrument plays the melody.
 
-        :param instrument: The lead instrument type
-        :type instrument: InstrumentType
+        :param instrument: The lead instrument ID
+        :type instrument: str
         """
         self.lead_instrument = instrument
 
