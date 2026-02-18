@@ -16,7 +16,7 @@ from beatclicker.core.chain_tracker import ChainTracker
 from beatclicker.core.beat_tracker import ClickResult
 from beatclicker.core.instrument import Instrument
 from beatclicker.core.player_state import PlayerState
-from beatclicker.engine.actor import Actor
+from beatclicker.engine.game_element import GameElement
 from beatclicker.engine.components.broadcaster import Broadcaster
 from beatclicker.engine.components.listener import Listener
 from beatclicker.engine import engine
@@ -30,7 +30,7 @@ PERFECT_MULTIPLIER = 3.0
 GOOD_MULTIPLIER = 2.0
 
 
-class PlayerController(Actor):
+class PlayerController(GameElement):
     """
     Actor managing user input and routing actions to other actors.
 

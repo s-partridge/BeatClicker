@@ -14,7 +14,7 @@ from typing import Dict, List, Optional
 from beatclicker.core.beat import Beat
 from beatclicker.core.beat_tracker import BeatTracker, ClickResult
 from beatclicker.core.pattern_manager import PatternManager
-from beatclicker.engine.actor import Actor
+from beatclicker.engine.game_element import GameElement
 from beatclicker.engine.components.broadcaster import Broadcaster
 from beatclicker.engine import engine
 
@@ -22,7 +22,7 @@ from beatclicker.engine import engine
 DEFAULT_BPM = 120.0
 
 
-class MusicController(Actor):
+class MusicController(GameElement):
     """
     Actor coordinating musical timing and pattern generation.
 

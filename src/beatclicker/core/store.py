@@ -12,12 +12,12 @@ from typing import Dict
 
 from beatclicker.core.instrument import Instrument
 from beatclicker.core.player_state import PlayerState
-from beatclicker.engine.actor import Actor
+from beatclicker.engine.game_element import GameElement
 from beatclicker.engine.components.broadcaster import Broadcaster
 from beatclicker.engine import engine
 
 
-class Store(Actor):
+class Store(GameElement):
     """
     Actor managing instrument purchases and pricing logic.
 

@@ -2,13 +2,15 @@
 Game engine infrastructure.
 
 This package contains reusable engine components that could work for any game.
-The engine manages systems (infrastructure) and actors (game entities) through
-a central Engine singleton that runs the main loop.
+The engine manages systems (infrastructure) and an active GameMode (game
+entities) through a central Engine singleton that runs the main loop.
 
 Classes:
-    Engine: Main loop runner with system and actor registries
+    Engine: Main loop runner with system registry and active GameMode
     System: ABC for infrastructure components
-    Actor: ABC for game entities with behavior
+    GameElement: ABC for game entities with lifecycle and tree structure
+    GameMode: ABC for game scenes that own GameElements
+    Scaffold: ABC for bootstrapping the engine with game-specific configuration
     Component: Base for composable functionality
     Widget: ABC for UI elements
 
@@ -23,8 +25,19 @@ Subpackages:
 
 from beatclicker.engine.engine import Engine, engine
 from beatclicker.engine.system import System
-from beatclicker.engine.actor import Actor
+from beatclicker.engine.game_element import GameElement
+from beatclicker.engine.game_mode import GameMode
+from beatclicker.engine.scaffold import Scaffold
 from beatclicker.engine.component import Component
 from beatclicker.engine.widgets import Widget
 
-__all__ = ["Engine", "engine", "System", "Actor", "Component", "Widget"]
+__all__ = [
+    "Engine",
+    "engine",
+    "System",
+    "GameElement",
+    "GameMode",
+    "Scaffold",
+    "Component",
+    "Widget",
+]
