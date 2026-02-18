@@ -3,19 +3,21 @@
 ## Executive Summary
 
 This document describes a **full architectural conversion** of BeatClicker from a monolithic
-Game class into a proper game engine structure. The current codebase has all logic crammed
+Game class into a proper game engine structure. The original codebase had all logic crammed
 into `game.py` (~500+ lines) with inconsistent patterns across UI elements. This refactor
-separates concerns into distinct layers: Engine, Systems, Actors, State, Widgets,
+separates concerns into distinct layers: Engine, Systems, GameMode, GameElements, State,
 and Static Data.
 
-**Goal**: Game.py becomes pure setup (~50-100 lines) that instantiates systems and actors,
-registers them with the Engine, and starts the loop. The Engine owns the main loop and all
-lifecycle management. The Engine is fully agnostic—it could run a game with a window, a
-headless server, or anything else depending on what's registered.
+**Goal**: `game.py` is replaced by a `BCScaffold` that registers systems with the engine
+and provides the starting `BCGameMode`. The Engine owns the main loop and all system
+lifecycle management. The active GameMode owns all game elements — managers, controllers,
+and widgets — and is responsible for updating and rendering them. The Engine is fully
+agnostic—it could run a game with a window, a headless server, or anything else depending
+on what's registered.
 
-The Engine maintains two registries:
-- **Systems**: Infrastructure (WindowSystem, AudioSystem)
-- **Actors**: Game entities with behavior (PlayerController, Store, BeatTracker, ChainTracker)
+The Engine maintains:
+- **Systems registry**: Infrastructure (WindowSystem, AudioSystem)
+- **Active GameMode**: Owns all game elements and drives the update/render cycle
 
 **Diagram**: See `architecture-diagram.mmd` for a visual overview (Mermaid format).
 
@@ -23,71 +25,103 @@ The Engine maintains two registries:
 
 ## Layer Definitions
 
-### 1. GameInstance
+### 1. Scaffold
 
-The GameInstance is the game-specific configuration layer, owned by the Engine.
-It persists for the lifetime of the application and is responsible for registering systems,
-actors, and the UI root widget.
+The Scaffold is a temporary bootstrapping object that wires a specific game into the engine.
+It is created in `main.py`, calls `build(engine)`, and is then discarded. The engine never
+knows it exists.
 
 ```python
-class GameInstance(ABC):
-    _actor_id : int
-    actor_name : str
-    def load(self, engine: "Engine") -> None   # Called by Engine.set_up() after systems initialize
-    def tear_down(self) -> None                # Called by Engine.tear_down()
+class Scaffold(ABC):
+    def build(self, engine: "Engine") -> None:  # Sealed. Calls hooks in order.
+        self._initialize_systems(engine)
+        self._initialize_game(engine)
+        self._configure_game(engine)
+
+    def _initialize_systems(self, engine: "Engine") -> None: ...  # Register systems
+    def _initialize_game(self, engine: "Engine") -> None: ...     # Create and set starting mode
+    def _configure_game(self, engine: "Engine") -> None: ...      # Post-system configuration
 ```
 
-Engine owns one GameInstance. `load()` is called during `engine.set_up()` after all systems
-have been initialized. Subclasses register remaining systems, create and register actors,
-load state, and set the UI root widget.
-
-**GameInstance does NOT**:
-- Own the window (that's WindowSystem)
-- Run the main loop (that's Engine)
-- Know what a click "means" (that's PlayerController)
-- Know how to calculate costs or income (that's Store)
-
-**BCGameInstance** (`core/bc_game_instance.py`) is the BeatClicker concrete subclass.
-`main.py` passes it to the Engine before calling `run()`:
+`build()` is sealed and calls hooks in a guaranteed order. Systems must exist before the
+game mode is created, so `_initialize_systems` always runs first. Subclasses override only
+the hooks they need. No `super()` calls required.
 
 ```python
 # main.py
-engine.load(BCGameInstance())
+scaffold = BCScaffold()
+scaffold.build(engine)
 engine.run()
 ```
+
+**BCScaffold** (`core/bc_scaffold.py`) is the BeatClicker concrete implementation. It
+registers BCAudioSystem and WindowSystem, creates and sets the initial BCGameMode, and
+loads save data.
+
+**Scaffold does NOT**:
+- Persist after `build()` completes
+- Know what a click "means" (that's PlayerController)
+- Own game state after setup (that belongs to GameMode and its elements)
+- Get called by the engine (the engine never sees it)
 
 ### 2. Engine
 
 The Engine is reusable infrastructure that runs any game:
-- Maintains two registries: Systems (infrastructure) and Actors (game entities), both keyed by ID
+- Maintains a Systems registry (infrastructure), keyed by ID
+- Owns the active GameMode, which drives all game-element logic
 - Owns the Chrono timing system for delta time measurement
-- Runs the main loop: `handle_events() → update(dt) → render()`
-- Calls lifecycle hooks on systems and actors that implement them
-- Fully agnostic—makes no assumptions about what's registered
+- Runs the main loop: `handle_events() → active_mode.update(dt) → active_mode.render(surface) → window_system.flip()`
+- Calls lifecycle hooks on systems
+- Fully agnostic—makes no assumptions about what systems or mode are registered
 - All timing uses **float seconds** (dt parameter in update() is always seconds)
 
 ```python
 class Engine:
     _systems: dict[int, System]             # Registry keyed by system_id
-    _actors: dict[int, Actor]               # Registry keyed by actor_id
+    _active_mode: GameMode | None           # Currently active game mode
     chrono: Chrono                          # Timing system (created in __init__)
-    def load_game_instance(self, instance: GameInstance) -> None
     def register_system(self, system: System) -> None
-    def register_actor(self, actor: Actor) -> None
-    def set_up(self) -> None               # Initialize all subscribed systems
+    def set_mode(self, mode: GameMode) -> None   # Exits current mode, enters new one
+    def set_up(self) -> None               # Initialize all registered systems
     def get_system_by_id(self, system_id: int) -> System
-    def get_actor_by_id(self, actor_id: int) -> Actor
     def get_system_by_name(self, name: str) -> System
-    def get_actor_by_name(self, name: str) -> Actor
     def get_systems_by_type(self, system_type: type) -> list[System]
-    def get_actors_by_type(self, actor_type: type) -> list[Actor]
-    def run(self) -> None      # Calls set_up(), then runs main loop
-    def tear_down(self) -> None            # Tear down actors and systems
+    def run(self) -> None                  # Calls set_up(), then runs main loop
+    def tear_down(self) -> None            # Exit active mode, tear down systems
 ```
 
-Any game should only ever have one Engine. The single engine should be module-accessible, instantiated the first time the module is loaded.
+Any game should only ever have one Engine. The single engine should be module-accessible,
+instantiated the first time the module is loaded.
 
-### 3. Systems
+### 3. GameMode
+
+GameMode defines a distinct phase of the game (gameplay, main menu, pause screen, etc.).
+The Engine owns the active GameMode. When a mode is activated, it sets up its elements.
+When deactivated, it tears them down. Different modes can coexist without knowing about
+each other.
+
+```python
+class GameMode(ABC):
+    _elements: list[GameElement]           # Top-level elements owned by this mode
+
+    def enter(self) -> None:               # Sealed. Sets up elements, calls _on_enter()
+    def exit(self) -> None:                # Sealed. Calls _on_exit(), tears down elements
+    def update(self, dt: float) -> None:   # Traverses element tree, respects active/updatable flags
+    def render(self, surface) -> None:     # Traverses element tree, respects active/renderable flags
+    def handle_event(self, event) -> bool: # Distributes events to elements
+
+    def _on_enter(self) -> None: ...       # Override to create and register elements
+    def _on_exit(self) -> None: ...        # Override for cleanup before teardown
+```
+
+`enter()` and `exit()` are sealed. The base class guarantees elements are set up before
+`_on_enter()` runs and torn down after `_on_exit()`. Subclasses never call `super()`.
+
+GameMode owns its elements — managers, controllers, and widgets all live here. The engine
+never touches elements directly. Switching modes tears down the old mode's elements and
+sets up the new mode's elements automatically.
+
+### 4. Systems
 
 Systems are infrastructure—reusable building blocks that could work in any game.
 They register with the Engine and declare which lifecycle hooks they implement
@@ -100,9 +134,9 @@ class System(ABC):
     def get_hooks(self) -> list[str]  # Declare implemented hooks
     def set_up(self) -> None:   # Acquire resources (optional)
     def update(self, dt: float) -> None:  # dt in seconds (optional)
-    def render(self) -> None:       # Called each frame (optional)
+    def render(self) -> None:   # Called each frame (optional)
     def handle_event(self, event) -> bool:  # Return True if consumed (optional)
-    def tear_down(self) -> None:     # Release resources (optional)
+    def tear_down(self) -> None:  # Release resources (optional)
 ```
 
 **Lifecycle separation**: `__init__` stores configuration (no side effects, no external
@@ -117,7 +151,7 @@ hooks the system subscribes to—no wasted calls to empty functions.
 |--------|----------|----------------|
 | **Chrono** | `engine/systems/` | Timing system (delta time, frame limiting) |
 | **EventDispatcher** | `engine/systems/` | Pub/sub event channels for decoupled communication |
-| **WindowSystem** | `engine/systems/` | PyGame window, widget tree management, rendering |
+| **WindowSystem** | `engine/systems/` | PyGame window, surface management, display flip |
 | **AudioSystem** | `engine/systems/` | FluidSynth wrapper, note playback, soundfonts |
 
 #### WindowSystem API
@@ -128,67 +162,84 @@ class WindowSystem(System):
         ...
 
     def get_hooks(self) -> list[str]:
-        return ["set_up", "update", "render", "handle_event", "tear_down"]
+        return ["set_up", "handle_event", "tear_down"]
 
-    def set_root(self, widget: Widget) -> None:
-        # Game passes in its root widget/frame
+    @property
+    def surface(self) -> pygame.Surface:
+        # Returns the display surface for the active mode to render onto
+
+    def flip(self) -> None:
+        # Flip the display buffer after rendering
 
     def set_up(self) -> None:
         # Initialize pygame display
 
-    def update(self, dt: float) -> None:
-        # Update widget tree
-
-    def render(self) -> None:
-        # Clear screen, draw widget tree in z-order, flip display
-
     def handle_event(self, event) -> bool:
-        # Distribute events to widget tree
+        # Handle window-level events (QUIT, resize)
 
     def tear_down(self) -> None:
         # Cleanup pygame display
 ```
 
-Game creates a root widget (game-specific layout) and passes it to WindowSystem via
-`set_root()`. WindowSystem manages the window and renders whatever widget tree it receives.
+WindowSystem provides the display surface and handles the display flip. The active
+GameMode renders its elements to that surface. WindowSystem no longer manages a
+widget tree — that responsibility belongs to the GameMode.
 
-### 4. Actors
+### 5. GameElements
 
-Actors are game entities with behavior—the "people" in the game world. Each actor has
-responsibilities and makes decisions within its domain. Actors register with the Engine
-and receive lifecycle hooks.
+GameElements are the entities that live inside a GameMode — managers, controllers,
+widgets, and any other game objects with lifecycle and behavior. They form a tree:
+each element can own child elements. Lifecycle cascades down the tree.
 
 ```python
-class Actor(ABC):
-    _actor_id : int                # Unique actor identifier, set on creation
-    actor_name : str               # Name for an actor, not unique, editable
-    initialized : bool             # Set to True when set_up() runs
-    _components : list[Component]  # Components owned by this actor
+class GameElement(ABC):
+    _element_id: int               # Unique identifier, set on creation
+    element_name: str              # Name, not unique, editable
+    active: bool                   # When False, skips update/render for entire subtree
+    updatable: bool                # Whether this element participates in update traversal
+    renderable: bool               # Whether this element participates in render traversal
+    _children: list[GameElement]   # Child elements owned by this element
+    _components: list[Component]   # Components owned by this element
+
+    def add_child(self, element: GameElement) -> None
     def add_component(self, component: Component) -> None
-    def set_up(self) -> None:      # Sealed. Sets initialized=True, calls _on_set_up()
-    def _on_set_up(self) -> None:  # Override in subclasses instead of set_up()
-    def update(self, dt: float) -> None:  # dt in seconds (optional)
-    def tear_down(self) -> None:   # Sealed. Calls _on_tear_down(), then tears down components
-    def _on_tear_down(self) -> None:  # Override in subclasses instead of tear_down()
+
+    def set_up(self) -> None:               # Sealed. Sets up components and children, calls _on_set_up()
+    def _on_set_up(self) -> None: ...       # Override in subclasses
+
+    def update(self, dt: float) -> None:    # If not active or not updatable, returns early.
+    def _on_update(self, dt: float) -> None: ...  # Calls _on_update(), then recurses into children.
+
+    def render(self, surface) -> None:      # If not active or not renderable, returns early.
+    def _on_render(self, surface) -> None: ...    # Calls _on_render(), then recurses into children.
+
+    def handle_event(self, event) -> bool:
+    def _on_handle_event(self, event) -> bool: ...
+
+    def tear_down(self) -> None:            # Sealed. Calls _on_tear_down(), tears down children and components.
+    def _on_tear_down(self) -> None: ...
 ```
 
 **Template Method pattern**: `set_up()` and `tear_down()` are sealed on the base class.
-Subclasses override `_on_set_up()` and `_on_tear_down()` instead. This eliminates
-`super().set_up()` calls and guarantees that base-class bookkeeping (e.g. setting
-`initialized`) always runs.
+All lifecycle hooks are prefixed with `_on_` and are safe to override without `super()` calls.
 
-| Actor | Location | Responsibility |
-|-------|----------|----------------|
-| **PlayerController** | `core/` | Handles user input, coordinates with other actors |
-| **Store** | `core/` | Pricing logic, transactions |
-| **MusicController** | `core/` | Beat tracking, pattern generation (contains BeatTracker, PatternManager internally) |
-| **ChainTracker** | `core/` | Combo tracking, multipliers |
+**Tree traversal**: `update()` and `render()` traverse the child tree with early-exit pruning.
+If `active` is False, the entire subtree is skipped. If `updatable` or `renderable` is False,
+only that call type is skipped for that node — children may still participate independently.
 
-**Key insight**: Actors are MVC Controllers. They contain the game logic. The Store knows
-pricing rules. The BeatTracker knows timing rules. PlayerController routes user input
-to the appropriate actors.
+**Parent-child communication**: A parent directly accesses and updates its children since
+it owns them. Cross-element communication (unrelated branches of the tree) goes through
+the event system.
 
-### 5. State (Pure Data)
+**Subtypes**:
+
+| Subtype | Default Flags | Responsibility |
+|---------|---------------|----------------|
+| **Manager** | updatable=True, renderable=False | Domain logic (Store, MusicController, ChainTracker) |
+| **Controller** | updatable=True, renderable=False | User or AI input binding (PlayerController) |
+| **Widget** | updatable=True, renderable=True | UI elements for application interaction |
+
+### 6. State (Pure Data)
 
 State classes hold data. They may have helper functions but minimal logic.
 
@@ -196,25 +247,6 @@ State classes hold data. They may have helper functions but minimal logic.
 |-------|-------------|----------|
 | **PlayerState** | Saved to disk | notes, inventory (Dict[str, int]), calibration_offset |
 | **SessionState** | Runtime only | chain_tracker (resets each launch) |
-
-### 6. Widgets (UI Elements)
-
-Widgets are visual UI elements managed by WindowSystem. They are NOT Systems—they're a
-separate hierarchy for building user interfaces.
-
-```python
-class Widget(ABC):
-    z_index: int                   # Render ordering (higher = on top)
-    visible: bool                  # Skip draw() if False
-    enabled: bool                  # Skip handle_event() if False
-    _components: list[Component]   # Components owned by this widget
-
-    def add_component(self, component: Component) -> None
-    def handle_event(self, event) -> bool:  # Return True if consumed
-    def update(self, dt: float) -> None:
-    def draw(self, surface) -> None:
-    def tear_down(self) -> None:   # Tears down components, then self
-```
 
 ### 7. Static Data
 
@@ -225,33 +257,38 @@ Immutable reference data for instrument definitions (costs, MIDI config, etc.).
 
 ## Widget Hierarchy
 
+Widgets are a GameElement subtype for UI elements intended for application interaction.
+They inherit the full GameElement tree structure (children, components, lifecycle) and
+add rendering and event-handling contracts. `renderable=True` by default.
+
 ### Base Classes (engine/widgets/)
 
 ```
-Widget (ABC)
-├── Container (ABC)           # Owns children, auto-delegates lifecycle
-│   └── Panel                 # Concrete (ui/widgets.py)
-│       ├── StorePanel
-│       ├── MenuTab
-│       └── CalibrationPanel
-├── ReadOnlyView (ABC)        # Display-only, no-op handle_event/update
-│   └── Label                 # Concrete (ui/widgets.py)
-│       ├── CurrencyDisplay
-│       └── ChainDisplay
-└── Button                    # Concrete clickable widget (ui/widgets.py)
+GameElement (ABC)
+└── Widget (ABC)               # renderable=True, handles events, z_index, visible, enabled
+    ├── Container (ABC)        # Owns children, auto-delegates lifecycle
+    │   └── Panel              # Concrete (ui/widgets.py)
+    │       ├── StorePanel
+    │       ├── MenuTab
+    │       └── CalibrationPanel
+    ├── ReadOnlyView (ABC)     # Display-only, no-op handle_event
+    │   └── Label              # Concrete (ui/widgets.py)
+    │       ├── CurrencyDisplay
+    │       └── ChainDisplay
+    └── Button                 # Concrete clickable widget (ui/widgets.py)
 ```
 
 ### Container Behavior
 - Maintains `_children: List[Widget]`
 - `handle_event()`: Routes to children in reverse z-order (top first), stops on first consumer
-- `update(dt)`: Calls update on all children
-- `draw()`: Draws children in z-order (bottom first)
-- `shutdown()`: Shuts down all children
+- `_on_update(dt)`: Calls update on all children
+- `_on_render()`: Draws children in z-order (bottom first)
+- `tear_down()`: Tears down all children
 
 ### ReadOnlyView Behavior
 - `handle_event()`: Always returns False (never consumes)
-- `update(dt)`: No-op by default (override for animations)
-- Only implements `draw()`
+- `_on_update(dt)`: No-op by default (override for animations)
+- Only implements `_on_render()`
 
 ### Z-Index Assignments
 
@@ -272,31 +309,31 @@ Z_MODAL = 100         # Future: modal dialogs
 ```
 main.py
     │
-    ├── engine.load(BCGameInstance())
-    │       │
-    │       └── Engine stores GameInstance; does not call load() yet
-    │
-    └── engine.run()
+    ├── scaffold = BCScaffold()
+    └── scaffold.build(engine)
             │
-            ▼
-Engine.run()
+            ├── _initialize_systems(engine)
+            │       ├── engine.register_system(BCAudioSystem(...))
+            │       └── engine.register_system(WindowSystem(...))
+            │
+            ├── _initialize_game(engine)
+            │       └── engine.set_mode(BCGameMode(...))
+            │
+            └── _configure_game(engine)
+                    └── (load save data, read config, etc.)
+
+engine.run()
     │
     ├── Engine.set_up()
-    │       │
-    │       ├── For each subscribed system (in registration order):
-    │       │       ├── Chrono.set_up() → Initialize pygame.Clock
-    │       │       ├── WindowSystem.set_up() → Initialize pygame display
-    │       │       └── BCAudioSystem.set_up() → Initialize FluidSynth, register instruments
-    │       │
-    │       └── game_instance.load(engine)
-    │               │
-    │               └── BCGameInstance.load():
-    │                       ├── Load catalog, PlayerState, SaveManager
-    │                       ├── Create and register actors (deferred set_up)
-    │                       └── Build UI widget tree, call window_system.set_root()
+    │       └── For each registered system (in registration order):
+    │               ├── BCAudioSystem.set_up() → Initialize FluidSynth, register instruments
+    │               └── WindowSystem.set_up() → Initialize pygame display
     │
-    ├── For each uninitialized actor:
-    │       └── actor.set_up() → actor._on_set_up() (systems now available)
+    ├── active_mode.enter()
+    │       └── BCGameMode._on_enter():
+    │               ├── Create managers (MusicController, Store, ChainTracker)
+    │               ├── Create controllers (PlayerController)
+    │               └── Create and arrange widgets (BeatIcon, StorePanel, etc.)
     │
     ▼
     [MAIN LOOP]
@@ -304,26 +341,22 @@ Engine.run()
     ├── dt = chrono.tick(60) → Returns float seconds
     │
     ├── _handle_events()
-    │       │
-    │       ├── QUIT → Engine.running = False
-    │       │
-    │       └── For each system/actor with handle_event():
-    │               └── First returning True wins
+    │       ├── For each system with handle_event():
+    │       │       └── WindowSystem handles QUIT, resize → returns True if consumed
+    │       └── active_mode.handle_event(event)
+    │               └── Distributes to elements (widgets consume, managers ignore)
     │
-    ├── _update(dt)  [dt in seconds]
-    │       │
-    │       ├── For each subscribed system:
-    │       │       ├── WindowSystem.update(dt) → Updates widget tree
-    │       │       └── AudioSystem.update(dt) → Note expiration
-    │       │
-    │       └── For each actor:
-    │               ├── MusicController.update(dt) → Advances timing, manages patterns
-    │               └── ChainTracker.update(dt) → Updates combo state
+    ├── active_mode.update(dt)
+    │       └── Traverses element tree (active=True, updatable=True elements only):
+    │               ├── MusicController._on_update(dt) → Advances timing, manages patterns
+    │               ├── ChainTracker._on_update(dt) → Updates combo state
+    │               └── Widget._on_update(dt) → Animations, etc.
     │
-    └── _render()
-            │
-            └── For each subscribed system:
-                    └── WindowSystem.render() → Clear, draw widgets, flip
+    ├── active_mode.render(surface)
+    │       └── Traverses element tree (active=True, renderable=True elements only):
+    │               └── Widgets render in z-order
+    │
+    └── window_system.flip()
 ```
 
 ---
@@ -332,8 +365,8 @@ Engine.run()
 
 ### Overview
 
-Components are reusable pieces of functionality that attach to other objects (actors,
-widgets, etc.). They follow composition over inheritance—an actor "has a" Broadcaster,
+Components are reusable pieces of functionality that attach to other objects (game elements,
+etc.). They follow composition over inheritance—an element "has a" Broadcaster,
 not "is a" Broadcaster.
 
 This is NOT Entity-Component-System (ECS). In ECS, components are pure data and
@@ -351,7 +384,7 @@ class Component:
         pass
 ```
 
-All components inherit from Component. The Actor and Widget base classes manage
+All components inherit from Component. The GameElement base class manages
 component lifecycle automatically:
 
 - `_components` list initialized in base class
@@ -377,9 +410,9 @@ The EventDispatcher provides decoupled communication. Publishers fire events on
 named channels without knowing who's listening. Subscribers register for channels
 without knowing who's publishing.
 
-This solves the dangling reference problem: widgets don't hold references to actors,
-they subscribe to event channels. When an actor dies, widgets simply stop receiving
-events.
+This solves the dangling reference problem: widgets don't hold references to managers,
+they subscribe to event channels. When a manager is torn down, widgets simply stop
+receiving events.
 
 ### EventDispatcher (System)
 
@@ -441,16 +474,16 @@ automatically.
 | `beat_hit` | `timing, accuracy` | MusicController | ChainTracker, UI |
 | `chain_changed` | `chain, multiplier` | ChainTracker | ChainDisplay |
 | `notes_changed` | `notes` | PlayerState | CurrencyDisplay |
-| `actor_removed` | `actor_id` | Engine | Any interested widgets |
+| `inventory_changed` | `inventory` | Store | StorePanel |
 
 ### Service Access
 
 Systems can hold references to other systems directly. Systems always exist for
-the lifetime of the engine, so dangling references aren't a concern. Actors look
-up systems via engine getter functions:
+the lifetime of the engine, so dangling references aren't a concern. Game elements
+look up systems via engine getter functions in `_on_set_up()`:
 
 ```python
-class MusicController(Actor):
+class MusicController(Manager):
     def _on_set_up(self) -> None:
         self.audio = engine.get_system_by_name("BCAudioSystem")
         self.broadcaster = Broadcaster(engine.event_dispatcher)
@@ -463,40 +496,46 @@ class MusicController(Actor):
 
 ```
 src/beatclicker/
-├── main.py                           # Entry point: engine.load(BCGameInstance()); engine.run()
+├── main.py                           # Entry point: scaffold.build(engine); engine.run()
 │
 ├── engine/                           # REUSABLE ENGINE INFRASTRUCTURE
 │   ├── __init__.py
-│   ├── engine.py                     # Engine class - systems + actors, runs loop
+│   ├── engine.py                     # Engine class - systems registry + active mode, runs loop
 │   ├── system.py                     # System ABC - infrastructure lifecycle
-│   ├── actor.py                      # Actor ABC - game entity lifecycle
-│   ├── game_instance.py              # GameInstance ABC - owned by Engine
-│   ├── component.py                  # Component ABC - composable functionality [NEW]
-│   ├── widget.py                     # Widget ABC - UI elements
+│   ├── game_element.py               # GameElement ABC - tree node, lifecycle, capability flags
+│   ├── game_mode.py                  # GameMode ABC - owns elements, drives update/render
+│   ├── scaffold.py                   # Scaffold ABC - bootstrapping contract
+│   ├── component.py                  # Component ABC - composable functionality
+│   ├── widget.py                     # Widget ABC - renderable UI element (GameElement subtype)
 │   ├── container.py                  # Widget subtype - owns children
 │   ├── readonly_view.py              # Widget subtype - display only
 │   ├── components/
 │   │   ├── __init__.py
-│   │   ├── broadcaster.py            # Publishes events [NEW]
-│   │   └── listener.py               # Subscribes to events [NEW]
+│   │   ├── broadcaster.py            # Publishes events
+│   │   └── listener.py               # Subscribes to events
 │   └── systems/
 │       ├── __init__.py
-│       ├── chrono.py                 # Timing system [NEW]
-│       ├── event_dispatcher.py       # Pub/sub event system [NEW]
-│       ├── window_system.py          # PyGame window management [NEW]
-│       └── audio_system.py           # FluidSynth wrapper [MOVED from core/audio_manager.py]
+│       ├── chrono.py                 # Timing system
+│       ├── event_dispatcher.py       # Pub/sub event system
+│       ├── window_system.py          # PyGame window, surface, display flip
+│       └── audio_system.py           # FluidSynth wrapper
 │
-├── core/                             # GAME-SPECIFIC: ACTORS + STATE + DATA
+├── core/                             # GAME-SPECIFIC: SCAFFOLD + MODE + ELEMENTS + STATE + DATA
 │   ├── __init__.py
 │   ├── config.py                     # Path constants
 │   │
-│   │   # Actors (game entities with behavior)
-│   ├── bc_game_instance.py           # GameInstance: BeatClicker-specific load/tear_down
+│   │   # Bootstrapping
+│   ├── bc_scaffold.py                # Scaffold: registers systems, sets starting mode
 │   ├── bc_audio_system.py            # AudioSystem: loads soundfont + catalog instruments
-│   ├── player_controller.py          # Actor: handles user input [NEW]
-│   ├── store.py                      # Actor: pricing, transactions [NEW]
-│   ├── music_controller.py           # Actor: beat/pattern coordination [RENAMED from music_state.py]
-│   ├── chain_tracker.py              # Actor: chain/combo logic
+│   ├── bc_game_mode.py               # GameMode: owns all BeatClicker game elements
+│   │
+│   │   # Managers (GameElement subtype)
+│   ├── music_controller.py           # Manager: beat/pattern coordination
+│   ├── store.py                      # Manager: pricing, transactions
+│   ├── chain_tracker.py              # Manager: chain/combo logic
+│   │
+│   │   # Controllers (GameElement subtype)
+│   ├── player_controller.py          # Controller: handles user input
 │   │
 │   │   # Internal to MusicController
 │   ├── beat_tracker.py               # Beat timing logic
@@ -504,18 +543,18 @@ src/beatclicker/
 │   │
 │   │   # State (pure data)
 │   ├── player_state.py               # Data: notes, inventory, calibration
-│   ├── session_state.py              # Data: runtime state [NEW]
+│   ├── session_state.py              # Data: runtime state
 │   │
 │   │   # Supporting modules
 │   ├── catalog.py                    # load_catalog() → Dict[str, Instrument]
 │   ├── instrument.py                 # Instrument data class
 │   ├── beat.py                       # Beat data class
+│   ├── save_manager.py               # Save/load player state to disk
 │   ├── measure_tracker.py            # Measure/phrase tracking
 │   └── music_theory.py               # Scale, chord helpers
 │
 └── ui/                               # GAME-SPECIFIC WIDGETS (View layer)
     ├── __init__.py
-    ├── components.py                 # Backward compat, re-exports from engine.widgets
     ├── beat_icon.py
     ├── tempo_bar.py
     ├── store_panel.py                # Extends engine.Container
@@ -531,50 +570,37 @@ The `engine/` folder contains **reusable infrastructure** that could be used for
 
 | Module | Purpose |
 |--------|---------|
-| `engine/engine.py` | Engine class - systems + actors registries, runs main loop, owns Chrono |
+| `engine/engine.py` | Engine class - systems registry, active mode, main loop |
 | `engine/system.py` | System ABC - infrastructure lifecycle hooks |
-| `engine/actor.py` | Actor ABC - game entity lifecycle hooks |
+| `engine/game_element.py` | GameElement ABC - tree node, lifecycle, capability flags |
+| `engine/game_mode.py` | GameMode ABC - owns elements, drives update/render |
+| `engine/scaffold.py` | Scaffold ABC - bootstrapping contract |
 | `engine/component.py` | Component ABC - composable functionality base |
 | `engine/components/broadcaster.py` | Publishes events to channels |
 | `engine/components/listener.py` | Subscribes to channels, tracks subscriptions |
-| `engine/widgets/widget.py` | Widget ABC - UI element base with z_index, visible, enabled |
+| `engine/widgets/widget.py` | Widget ABC - UI element (GameElement subtype), renderable=True |
 | `engine/widgets/container.py` | Widget subtype for widgets that own children |
 | `engine/widgets/readonly_view.py` | Widget subtype for display-only widgets |
-| `engine/systems/chrono.py` | Timing system - delta time, frame limiting (abstracts pygame.Clock) |
-| `engine/systems/window_system.py` | PyGame window, widget tree, rendering |
+| `engine/systems/chrono.py` | Timing system - delta time, frame limiting |
+| `engine/systems/window_system.py` | PyGame window, surface management, display flip |
 | `engine/systems/audio_system.py` | FluidSynth wrapper (reusable for soundfont-based games) |
 
 Everything in `core/` and `ui/` is BeatClicker-specific.
 
-### File Changes Summary
+### File Changes Summary (Phases 8+)
 
 | Old Location | New Location | Reason |
 |--------------|--------------|--------|
-| `core/audio_manager.py` | `engine/systems/audio_system.py` | Reusable engine system |
-| `core/save_manager.py` | (stays in core/) | Game-specific, uses PlayerState |
-| `core/music_state.py` | `core/music_controller.py` | It's an Actor, not pure state |
-| `ui/components.py` | `engine/widgets/widgets.py` | Primitives moved to engine |
-| (new) | `engine/engine.py` | Core engine class |
-| (new) | `engine/system.py` | System ABC |
-| (new) | `engine/actor.py` | Actor ABC |
-| (new) | `engine/component.py` | Component ABC |
-| (new) | `engine/components/broadcaster.py` | Event publisher component |
-| (new) | `engine/components/listener.py` | Event subscriber component |
-| (new) | `engine/systems/chrono.py` | Timing system |
-| (new) | `engine/systems/event_dispatcher.py` | Pub/sub event system |
-| (new) | `engine/widgets/widget.py` | Widget ABC |
-| (new) | `engine/widgets/container.py` | Widget subtype |
-| (new) | `engine/widgets/readonly_view.py` | Widget subtype |
-| (new) | `engine/systems/window_system.py` | PyGame window management |
-| (new) | `core/player_controller.py` | Actor: handles user input |
-| (new) | `core/store.py` | Actor: pricing, transactions |
-| (new) | `core/session_state.py` | Runtime state data |
+| `engine/actor.py` | `engine/game_element.py` | Renamed Actor → GameElement |
+| `game.py` | `core/bc_scaffold.py` + `core/bc_game_mode.py` | Split bootstrapping from element ownership |
+| (new) | `engine/game_mode.py` | GameMode ABC |
+| (new) | `engine/scaffold.py` | Scaffold ABC |
 
 ---
 
 ## Migration Phases
 
-### Phase 1: Engine Core
+### Phase 1: Engine Core ✅
 
 Create the core engine infrastructure:
 
@@ -590,7 +616,7 @@ Create the core engine infrastructure:
 10. Move `core/audio_manager.py` → `engine/systems/audio_system.py`
 11. Add re-export alias at old audio_manager location for backward compatibility
 
-### Phase 2: Widget Infrastructure
+### Phase 2: Widget Infrastructure ✅
 
 Create the widget hierarchy:
 
@@ -600,10 +626,7 @@ Create the widget hierarchy:
 4. Create `engine/widgets/readonly_view.py` - ReadOnlyView base class (Widget subtype)
 5. Migrate `ui/components.py` → `engine/widgets/widgets.py` (Label, Panel, Button)
 
-Note: WindowSystem handles widget tree management directly via set_root(). No
-separate UISystem is needed.
-
-### Phase 3: Actors
+### Phase 3: Actors ✅
 
 Create game entity actors:
 
@@ -613,7 +636,7 @@ Create game entity actors:
 4. Convert `core/chain_tracker.py` to Actor
 5. Create `core/session_state.py` - Runtime state data
 
-### Phase 4: Widget Migration
+### Phase 4: Widget Migration ✅
 
 Migrate UI widgets to extend concrete base classes:
 
@@ -623,7 +646,7 @@ Migrate UI widgets to extend concrete base classes:
 4. Migrate CurrencyDisplay to extend Label
 5. Migrate ChainDisplay to extend Label
 
-### Phase 5: Event Integration
+### Phase 5: Event Integration ✅
 
 Wire up event-based communication for **state change broadcasts only**. UI action callbacks
 (button clicks) remain as direct function calls until Phase 6 when actors take over.
@@ -631,37 +654,11 @@ Wire up event-based communication for **state change broadcasts only**. UI actio
 **State Change Events** (one-to-many broadcasts):
 
 1. `notes_changed` - Published when PlayerState currency changes
-   - Add Broadcaster to Game (temporary - will move to PlayerState in Phase 6)
-   - Add Listener to CurrencyDisplay and StorePanel
-   - CurrencyDisplay stops polling player_state.notes in update()
-   - StorePanel refreshes affordability on notes changes
-
 2. `chain_changed` - Published when ChainTracker combo changes
-   - Add Broadcaster to ChainTracker
-   - Add Listener to ChainDisplay
-   - ChainDisplay stops polling via get_chain/get_multiplier callbacks
-   - Remove callback parameters from ChainDisplay constructor
-
 3. `inventory_changed` - Published when instruments are purchased
-   - Published by Game after purchase completes (temporary)
-   - StorePanel subscribes to refresh display
-
 4. `beat_resolved` - Convert MusicController callback to event
-   - Replace register_resolve_listener callback pattern with event publish
-   - Game subscribes to handle beat resolution logic
 
-**Keep as Direct Callbacks** (not events):
-- BeatIcon on_click → Game (button action, not state broadcast)
-- StorePanel on_purchase → Game (button action, not state broadcast)
-- MenuTab on_save/on_load → Game (button actions)
-- CalibrationPanel getters/setters → MusicController/TempoBar (utility functions)
-
-**Why Not Button Events**: Button clicks are commands (do this action), not state changes
-(something changed). They route to a single handler, not broadcast to multiple subscribers.
-Phase 6 will refactor where these callbacks route to (PlayerController, Store actors) but
-they'll remain direct function calls.
-
-### Phase 6: Refactor Game
+### Phase 6: Refactor Game ✅
 
 Convert Game to pure setup:
 
@@ -671,7 +668,7 @@ Convert Game to pure setup:
 4. Game calls engine.run() - Engine owns the main loop
 5. Remove main loop from Game entirely
 
-### Phase 7: Cleanup
+### Phase 7: Cleanup ✅
 
 1. Remove obsolete wrapper functions from Game
 2. Remove old callback patterns
@@ -679,23 +676,37 @@ Convert Game to pure setup:
 4. Verify Game is ~50-100 lines (setup only)
 5. Verify engine/ has no imports from core/ or ui/
 
-### Phase 8: GameInstance
+### Phase 8: GameElement, GameMode, and Scaffold
 
-1. Create `engine/game_instance.py` — GameInstance ABC with `load(engine)` and `tear_down()` hooks
-2. Add `engine.load(instance)` to Engine; call `instance.load(self)` in `set_up()` after systems initialize
-3. Create `core/bc_game_instance.py` — BCGameInstance absorbs everything currently in `game.py`:
-   system registration (WindowSystem, BCAudioSystem), state loading (Catalog, PlayerState,
-   SaveManager), actor creation and registration, UI widget tree construction, save-on-exit
-4. Simplify `main.py` to `engine.load(BCGameInstance()); engine.run()`
-5. Delete `game.py`
+1. Rename `engine/actor.py` → `engine/game_element.py`; rename `Actor` → `GameElement`;
+   add `updatable`, `renderable`, `active` flags and `_children` list with `add_child()`;
+   update all imports across the codebase
+2. Create `engine/game_mode.py` — GameMode ABC with sealed `enter()`/`exit()`,
+   `_on_enter()`/`_on_exit()` hooks, `update()`, `render()`, `handle_event()`
+3. Create `engine/scaffold.py` — Scaffold ABC with sealed `build(engine)` calling
+   `_initialize_systems()`, `_initialize_game()`, `_configure_game()` in order
+4. Update Engine: remove actor registry; add `_active_mode` and `set_mode()`; update run
+   loop to delegate `update()`/`render()` to active mode; `tear_down()` calls `active_mode.exit()`
+5. Update WindowSystem: remove `set_root()` and widget tree management; add `surface`
+   property and `flip()`; update `get_hooks()` accordingly
+6. Create `core/bc_game_mode.py` — BCGameMode absorbs all element creation from `game.py`:
+   managers (MusicController, Store, ChainTracker), controllers (PlayerController), widgets
+7. Create `core/bc_scaffold.py` — BCScaffold absorbs system registration and save data
+   loading from `game.py`
+8. Update `main.py` to: `scaffold = BCScaffold(); scaffold.build(engine); engine.run()`
+9. Delete `game.py`
 
 ### Phase 9: Lifecycle Template Method Pattern
 
-1. Seal `set_up()` and `tear_down()` on `Actor`; add `_on_set_up()` and `_on_tear_down()` hooks
-2. Same pattern on `System` for all hooks (`_on_set_up`, `_on_update`, `_on_render`, `_on_handle_event`, `_on_tear_down`)
+1. Seal `set_up()` and `tear_down()` on `GameElement`; verify `_on_set_up()` and
+   `_on_tear_down()` hooks are complete (partially done for Actor — verify and finalize)
+2. Same pattern on `System` for all hooks (`_on_set_up`, `_on_update`, `_on_render`,
+   `_on_handle_event`, `_on_tear_down`)
 3. Same pattern on `Widget` for all hooks
-4. Rename all `set_up()` overrides in actors, systems, and widgets to `_on_set_up()`; remove `super()` calls
-5. Fix `immediate` logic inversion in `Engine.register_actor()` (currently `if not immediate` should be `if immediate`)
+4. Rename all `set_up()` overrides in managers, controllers, systems, and widgets
+   to `_on_set_up()`; remove all `super()` calls
+5. Fix `immediate` logic inversion in `Engine.register_actor()` if still present
+   after Phase 8 refactor
 
 ---
 
@@ -708,49 +719,47 @@ input, tracked state. This led to a 500+ line monolith that was hard to test, mo
 
 The Engine pattern separates concerns:
 - **Engine**: Reusable loop runner and system container
-- **Systems**: Self-contained units of functionality
-- **Game**: Just configuration/setup
+- **Systems**: Self-contained units of infrastructure
+- **Scaffold**: Just configuration/bootstrapping
 
 Benefits:
 - Engine is reusable across projects
 - Systems are testable in isolation
-- Adding features means adding systems, not modifying Game
+- Adding features means adding elements to a mode, not modifying a monolith
 - Engine is agnostic—could run a windowed game, headless server, or anything else
 
-### Why Two Registries (Systems + Actors)?
+### Why GameMode?
 
-**Systems** are infrastructure—reusable across games:
-- WindowSystem, AudioSystem
-- Handle low-level concerns (display, sound)
+Without GameMode, the engine directly owns game elements — but game elements are
+scene-dependent. A main menu and a gameplay session need entirely different elements.
+GameMode provides a clean boundary: switching modes tears down one set of elements
+and sets up another, with no special casing required anywhere.
 
-**Actors** are game entities—specific to this game:
-- PlayerController, Store, BeatTracker, ChainTracker
-- Handle game logic (input, pricing, timing, combos)
+### Why GameElement?
 
-This separation keeps the engine reusable. A different game would use the same Systems
-but register different Actors.
+GameElements are the entities inside a mode. The tree structure (elements owning children)
+allows logical and visual concerns to be organized hierarchically: a game object can own
+its rendered representation as a child, decoupling the rendering from the logic. The
+`updatable`/`renderable`/`active` flags let the traversal skip irrelevant branches without
+adding special cases to the engine.
 
-### Why Actors?
+**Subtypes** (Manager, Controller, Widget) express intent rather than enforcing hard
+technical distinctions. The engine treats them all as GameElements.
 
-Actors are the MVC Controllers—entities with responsibilities. Each actor handles its
-domain:
-- **Store**: Knows pricing rules, handles transactions
-- **BeatTracker**: Knows timing rules, evaluates beats
-- **ChainTracker**: Knows combo rules, tracks multipliers
-- **PlayerController**: Routes user input to other actors
+### Why Scaffold?
 
-This is classic OOP: objects with behavior, not just data structures with external
-functions operating on them.
+There was no formal contract for how a game wires itself into the engine. Scaffold
+formalizes that bootstrapping step. It's temporary — created in `main.py`, used once,
+and discarded — which accurately reflects what bootstrapping is. The sealed `build()`
+with ordered hooks guarantees systems exist before the game mode tries to use them.
 
-### Why Widgets Are Separate?
+### Why Widgets Are a GameElement Subtype?
 
-Widgets are the MVC View—they display and accept input, but don't make decisions.
-WindowSystem manages widget lifecycle via set_root(). Widgets talk to Actors via callbacks.
-
-The separation:
-- **Actors**: Controllers (logic)
-- **State**: Model (data)
-- **Widgets**: View (presentation)
+Widgets share the same lifecycle, component ownership, and tree structure as other
+game elements. Making Widget a GameElement subtype standardizes ownership and lets
+a game object own its rendered representation as a child element. The distinction
+between a Widget (UI, application interaction) and other renderable GameElements is
+one of intent, not of mechanism.
 
 ---
 
@@ -760,73 +769,28 @@ The separation:
 
 **Current Implementation**: MenuTab's "dropdown" menu is not a true dropdown or child widget.
 It's an overlay that renders in the center of the screen, conditionally drawn when `menu_open`
-is True. The panel and buttons are not added as children to MenuTab; they're just stored as
-instance variables and rendered manually in `draw()`.
+is True.
 
 **Future Work**: Convert MenuTab's overlay to a proper modal dialog pattern:
 - Create a Modal widget that extends Container
 - Modals should be rendered at Z_MODAL level (z_index=100)
 - Modal should handle backdrop clicks to close
 - MenuTab should create/destroy or show/hide the modal instead of toggling a flag
-- This aligns with proper UI architecture where all widgets are part of the widget tree
-
-**Why Not Now**: The current overlay behavior works and changing it during Phase 4 would
-expand scope. Better to complete the widget migration first and address modal patterns
-as a post-Phase 7 enhancement.
 
 ### Particle Systems
-
-The Engine/System architecture handles heterogeneous major systems. Particle effects (note
-bursts, sparkles on perfect hits) would involve **hundreds of homogeneous instances** - a
-different problem that benefits from ECS (Entity-Component-System) and data-oriented design.
 
 A future ParticleSystem would:
 - Register with Engine as a single System
 - Internally store particles in contiguous arrays: positions[], velocities[], lifetimes[]
-- Use **NumPy for vectorized update math** (Python loop overhead otherwise kills performance)
+- Use **NumPy for vectorized update math**
 - Blit sprites at each position in render()
 
-PyGame has no native particle system, so this would be custom. The architecture accommodates it:
-Engine doesn't care what a System does internally, only that it implements lifecycle hooks.
+### GameElement Tree Optimization
 
-An AnimationSystem could follow similar patterns for sprite animations.
-
-### UI Action Routing After Phase 6
-
-Currently (Phase 5), UI button callbacks route directly to Game functions. In Phase 6 when
-Game becomes pure setup, these need to route to appropriate actors:
-
-- **BeatIcon on_click** → PlayerController.handle_click()
-  - PlayerController evaluates click via MusicController
-  - PlayerController coordinates with ChainTracker for combo updates
-  - PlayerController awards notes to PlayerState
-
-- **StorePanel on_purchase** → Store.purchase(instrument_id)
-  - Store validates affordability and executes transaction
-  - Store publishes inventory_changed event after successful purchase
-
-The callbacks remain direct function calls (not events), but their destination changes from
-Game to the appropriate actor. This requires WindowSystem integration so widgets can look up
-actors via the engine when needed, or Game passes actor references to widgets at construction.
-
-### PlayerState Event Publishing
-
-Phase 5 has Game publishing `notes_changed` after modifying PlayerState. This is temporary
-because PlayerState is currently a pure data class without engine access.
-
-**Post-Phase 7 Options**:
-
-1. **Observer Pattern in PlayerState**: Add internal observer list to PlayerState, publish
-   locally without engine dependency. Game or actors register callbacks during setup.
-
-2. **PlayerState as Component**: Convert PlayerState to a Component owned by an actor (e.g.,
-   PlayerController). The actor publishes events when state changes.
-
-3. **Explicit Event Publishing**: Keep PlayerState pure data, but callers explicitly publish
-   events after mutations (current approach, formalized).
-
-Option 1 maintains PlayerState independence. Option 2 fits the component architecture.
-Option 3 is simplest but requires discipline (easy to forget event publish).
+Currently the tree traversal checks `active`/`updatable`/`renderable` lazily at each node.
+For large trees with many inactive branches, an eager propagation approach would be more
+efficient: maintain a `has_active_descendants` flag that updates when children change state,
+allowing entire subtrees to be skipped without visiting them.
 
 ---
 
@@ -841,16 +805,17 @@ Option 3 is simplest but requires discipline (easy to forget event publish).
 - [ ] No regressions in behavior
 
 ### Final State
-- [ ] game.py is deleted; BCGameInstance in core/ owns all setup
-- [ ] main.py is `engine.load(BCGameInstance()); engine.run()`
+- [ ] `game.py` is deleted; BCScaffold and BCGameMode in `core/` own all setup
+- [ ] `main.py` is three lines: create scaffold, build, run
 - [ ] Engine is a module-accessible singleton
-- [ ] Engine owns and runs the main loop
-- [ ] Engine has two registries: systems and actors
-- [ ] Game logic lives in Actors (Store, MusicController, ChainTracker, PlayerController)
+- [ ] Engine owns Systems registry and active GameMode only
+- [ ] Engine run loop delegates update/render to active mode
+- [ ] Active mode owns all game elements (managers, controllers, widgets)
+- [ ] Game logic lives in GameElements (Store, MusicController, ChainTracker, PlayerController)
 - [ ] State is pure data (PlayerState, SessionState)
-- [ ] Game widgets extend Panel, Label, or Button (concrete implementations)
-- [ ] Z-index ordering works correctly for widgets
+- [ ] Widgets are GameElement subtypes with renderable=True
+- [ ] Widget z-index ordering works correctly
+- [ ] GameElement tree traversal respects active/updatable/renderable flags
 - [ ] No circular dependencies between layers
-- [ ] All old manager classes converted to systems
-- [ ] engine/ has NO imports from core/ or ui/ (reusability check)
+- [ ] `engine/` has NO imports from `core/` or `ui/` (reusability check)
 - [ ] Engine is fully agnostic (no game-specific code)
