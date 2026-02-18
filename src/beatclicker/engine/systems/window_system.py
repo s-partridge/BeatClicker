@@ -1,9 +1,9 @@
 """
 PyGame window management system.
 
-WindowSystem owns the PyGame display surface and handles window lifecycle.
-Game creates a root widget and passes it via set_root(). WindowSystem
-renders the widget tree and distributes events to it.
+WindowSystem creates and owns the PyGame display surface. It handles
+window-level events (ESC, resize) and flips the display each frame.
+Widget rendering is driven by the active GameMode's element tree traversal.
 
 Classes:
     WindowSystem: System managing PyGame window and display
@@ -20,9 +20,9 @@ class WindowSystem(System):
     """
     System managing PyGame window and display.
 
-    Creates and owns the PyGame display surface. Game passes in a root
-    widget via set_root(), and WindowSystem handles rendering the widget
-    tree and distributing events.
+    Creates and owns the PyGame display surface. Handles window-level
+    events (ESC to quit, resize). Flips the display each frame after
+    the active GameMode has rendered its element tree.
 
     Instance Variables
     ==================
@@ -35,8 +35,6 @@ class WindowSystem(System):
     :vartype _title: str
     :ivar _surface: PyGame display surface
     :vartype _surface: pygame.Surface or None
-    :ivar _root: Root widget of the UI tree
-    :vartype _root: Widget or None
     """
 
     def __init__(
@@ -59,7 +57,6 @@ class WindowSystem(System):
         self._height: int = height
         self._title: str = title
         self._surface: pygame.Surface | None = None
-        self._root: Any = None  # Widget, but that's defined in Phase 2
 
     @property
     def surface(self) -> pygame.Surface:
@@ -73,15 +70,6 @@ class WindowSystem(System):
         if self._surface is None:
             raise RuntimeError("WindowSystem not initialized; call set_up() first")
         return self._surface
-
-    def get_hooks(self) -> list[str]:
-        """
-        Return the hooks this system implements.
-
-        :returns: List of hook names
-        :rtype: list[str]
-        """
-        return ["set_up", "update", "render", "handle_event", "tear_down"]
 
     @property
     def width(self) -> int:
@@ -103,17 +91,14 @@ class WindowSystem(System):
         """
         return self._height
 
-    def set_root(self, widget: Any) -> None:
+    def get_hooks(self) -> list[str]:
         """
-        Set the root widget of the UI tree.
+        Return the hooks this system implements.
 
-        Game creates a root widget (game-specific layout) and passes it here.
-        WindowSystem renders this tree and distributes events to it.
-
-        :param widget: The root widget
-        :type widget: Widget
+        :returns: List of hook names
+        :rtype: list[str]
         """
-        self._root = widget
+        return ["set_up", "render", "handle_event", "tear_down"]
 
     def set_up(self) -> None:
         """
@@ -124,57 +109,36 @@ class WindowSystem(System):
         pygame.display.set_caption(self._title)
         self._surface = pygame.display.set_mode((self._width, self._height))
 
+    def flip(self) -> None:
+        """
+        Flip the display buffer to show the current frame.
+        """
+        pygame.display.flip()
+
     def render(self) -> None:
         """
-        Render the frame.
+        Flip the display to present the current frame.
 
-        Clears the screen, draws the widget tree in z-order (if set),
-        and flips the display.
+        Widget rendering is performed by the active GameMode's element tree
+        traversal before this hook is called by the engine.
         """
-        if self._surface is None:
-            return
-
-        # Clear screen
-        self._surface.fill((0, 0, 0))
-
-        # Draw widget tree if set
-        if self._root is not None and hasattr(self._root, "draw"):
-            self._root.draw(self._surface)
-
-        # Flip display
         pygame.display.flip()
 
     def handle_event(self, event: Any) -> bool:
         """
-        Distribute event to widget tree.
+        Handle window-level events.
 
         Handles ESC key to quit by posting a QUIT event.
-        Other events are passed to the widget tree.
 
         :param event: The PyGame event to handle
         :type event: pygame.event.Event
         :returns: True if the event was consumed
         :rtype: bool
         """
-        # Handle ESC key to quit
         if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
             pygame.event.post(pygame.event.Event(pygame.QUIT))
             return True
-
-        # Pass to widget tree
-        if self._root is not None and hasattr(self._root, "handle_event"):
-            return self._root.handle_event(event)
         return False
-
-    def update(self, dt: float) -> None:
-        """
-        Update the widget tree.
-
-        :param dt: Time elapsed since last frame in seconds
-        :type dt: float
-        """
-        if self._root is not None and hasattr(self._root, "update"):
-            self._root.update(dt)
 
     def tear_down(self) -> None:
         """

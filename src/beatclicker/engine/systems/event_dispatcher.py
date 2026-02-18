@@ -11,9 +11,12 @@ Classes:
     EventDispatcher: System providing pub/sub event channels
 """
 
+import logging
 from typing import Callable, Any
 
 from beatclicker.engine.system import System
+
+logger = logging.getLogger(__name__)
 
 
 class EventDispatcher(System):
@@ -86,13 +89,15 @@ class EventDispatcher(System):
         Publish an event to a channel.
 
         Calls all subscribed callbacks with the provided keyword arguments.
-        Silently does nothing if the channel has no subscribers.
+        Logs a warning if the channel has no subscribers — this catches
+        typos in channel names and wiring mistakes at the call site.
 
         :param channel: Name of the channel to publish to
         :type channel: str
         :param kwargs: Event data passed to all callbacks
         """
-        if channel not in self._channels:
+        if channel not in self._channels or not self._channels[channel]:
+            logger.warning("Event published to channel %r with no subscribers", channel)
             return
 
         for callback in self._channels[channel].values():

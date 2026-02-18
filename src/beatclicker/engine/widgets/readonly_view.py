@@ -2,8 +2,8 @@
 Base class for display-only widgets.
 
 ReadOnlyView widgets display information but do not respond to events.
-They provide sensible defaults for handle_event() (returns False) and
-update() (no-op), requiring only draw() to be implemented.
+They override handle_event() to always return False, signaling that
+they never consume events and do not participate in event routing.
 
 Classes:
     ReadOnlyView: ABC for display-only widgets
@@ -23,12 +23,12 @@ class ReadOnlyView(Widget, ABC):
     ReadOnlyViews never consume events and have no per-frame update logic
     by default. Subclasses only need to implement draw().
 
-    Override update() if the widget needs animations or time-based behavior.
+    Override _on_update() if the widget needs animations or time-based behavior.
 
     Instance Variables
     ==================
 
-    Inherits all instance variables from Widget.
+    Inherits all instance variables from Widget and GameElement.
     """
 
     def handle_event(self, event: pygame.event.Event) -> bool:
@@ -41,14 +41,3 @@ class ReadOnlyView(Widget, ABC):
         :rtype: bool
         """
         return False
-
-    def update(self, dt: float) -> None:
-        """
-        Perform per-frame update logic.
-
-        No-op by default. Override for animations or time-based behavior.
-
-        :param dt: Time elapsed since last frame in seconds
-        :type dt: float
-        """
-        pass

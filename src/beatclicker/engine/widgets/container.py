@@ -1,9 +1,10 @@
 """
 Base class for widgets that contain child widgets.
 
-Containers manage a collection of child widgets and automatically delegate
-lifecycle operations to them. Event routing respects z-order (top-first),
-while rendering draws bottom-first.
+Containers manage a collection of child widgets with z-sorted ordering.
+Event routing respects z-order (reverse order, topmost first). Rendering
+and lifecycle are handled by the GameElement tree traversal — Container
+only manages the z-sort order and event routing logic unique to it.
 
 Classes:
     Container: ABC for widgets that own child widgets
@@ -20,30 +21,23 @@ class Container(Widget, ABC):
     """
     Abstract base class for widgets that contain children.
 
-    Containers maintain a list of child widgets and delegate lifecycle
-    operations to them. Children are stored sorted by z-index for
-    efficient rendering and event routing.
+    Containers maintain their children in z-sorted order. Event routing
+    checks enabled and routes in reverse z-order (highest z-index first).
+    Update, render, and teardown are managed by the GameElement tree —
+    Container adds no behavior of its own for these phases.
+
+    The inherited _children list from GameElement is used for child storage.
+    Children added via add_child() are kept sorted by z-index.
 
     Event Routing
     -------------
     Events are routed to children in reverse z-order (highest z-index first).
     The first child to return True from handle_event() consumes the event.
 
-    Rendering
-    ---------
-    Children are drawn in z-order (lowest z-index first), so higher z-index
-    widgets appear on top.
-
-    Lifecycle
-    ---------
-    When tear_down() is called, all children are torn down before the
-    container itself.
-
     Instance Variables
     ==================
 
-    :ivar _children: Child widgets owned by this container
-    :vartype _children: list[Widget]
+    Inherits all instance variables from Widget and GameElement.
     """
 
     def __init__(self, z_index: int = 0) -> None:
@@ -54,13 +48,13 @@ class Container(Widget, ABC):
         :type z_index: int
         """
         super().__init__(z_index)
-        self._children: list[Widget] = []
 
     def add_child(self, child: Widget) -> None:
         """
         Add a child widget to this container.
 
-        Children are kept sorted by z-index for efficient iteration.
+        Children are kept sorted by z-index for correct rendering and
+        event routing order.
 
         :param child: The widget to add
         :type child: Widget
@@ -83,9 +77,9 @@ class Container(Widget, ABC):
 
     def handle_event(self, event: pygame.event.Event) -> bool:
         """
-        Route an event to child widgets.
+        Route an event to child widgets in reverse z-order.
 
-        Events are routed in reverse z-order (highest z-index first).
+        Events are routed to enabled children from highest z-index first.
         The first child to return True consumes the event.
 
         :param event: The event to handle
@@ -98,43 +92,11 @@ class Container(Widget, ABC):
 
         # Iterate in reverse z-order (top-first)
         for child in reversed(self._children):
-            if child.enabled and child.handle_event(event):
-                return True
+            widget_child = child if isinstance(child, Widget) else None
+            if widget_child is not None and widget_child.enabled:
+                if widget_child.handle_event(event):
+                    return True
         return False
-
-    def update(self, dt: float) -> None:
-        """
-        Update all child widgets.
-
-        :param dt: Time elapsed since last frame in seconds
-        :type dt: float
-        """
-        for child in self._children:
-            child.update(dt)
-
-    def draw(self, surface: pygame.Surface) -> None:
-        """
-        Draw all visible child widgets.
-
-        Children are drawn in z-order (lowest z-index first).
-
-        :param surface: The PyGame surface to render to
-        :type surface: pygame.Surface
-        """
-        for child in self._children:
-            if child.visible:
-                child.draw(surface)
-
-    def tear_down(self) -> None:
-        """
-        Tear down all children, then this container.
-
-        All children are torn down before the container's own cleanup.
-        """
-        for child in self._children:
-            child.tear_down()
-        self._children.clear()
-        super().tear_down()
 
 
 def _get_z_index(widget: Widget) -> int:
