@@ -1,12 +1,13 @@
 """
 Core engine class that runs the main game loop.
 
-The Engine maintains two registries (systems and actors) and orchestrates the
-main loop: handle_events → update → render. It is fully agnostic—it makes no
-assumptions about what systems or actors are registered.
+The Engine maintains a systems registry and an active GameMode. It
+orchestrates the main loop: handle_events → active_mode.render(surface) →
+active_mode.update(dt) → system render hooks. Fully agnostic — makes no
+assumptions about what systems or mode are registered.
 
 Classes:
-    Engine: Main loop runner with system and actor registries
+    Engine: Main loop runner with system registry and active GameMode
 
 Entry Point:
     engine: Module-level Engine singleton
@@ -15,18 +16,19 @@ Entry Point:
 import pygame
 
 from beatclicker.engine.system import System
-from beatclicker.engine.actor import Actor
+from beatclicker.engine.game_mode import GameMode
 from beatclicker.engine.systems.chrono import Chrono
 from beatclicker.engine.systems.event_dispatcher import EventDispatcher
 
 
 class Engine:
     """
-    Main game engine that manages systems, actors, and the game loop.
+    Main game engine that manages systems and the active GameMode.
 
-    The Engine maintains two registries: systems (infrastructure) and actors
-    (game entities), both keyed by unique ID. It runs the main loop, calling
-    lifecycle hooks on registered components in the appropriate order.
+    The Engine maintains a systems registry keyed by system ID, and holds
+    the active GameMode which owns all game elements. It runs the main loop,
+    calling lifecycle hooks on registered systems and delegating update/render
+    to the active mode.
 
     Any game should only ever have one Engine. Use the module-level `engine`
     singleton rather than instantiating this class directly.
@@ -34,9 +36,10 @@ class Engine:
     Main Loop Order
     ===============
 
-    1. handle_events: Poll pygame events, distribute to systems then actors
-    2. update: Call update(dt) on all systems, then all actors
-    3. render: Call render() on all systems
+    1. handle_events: Poll pygame events; distribute to systems then active mode
+    2. active_mode.update(dt): Update game elements via mode traversal
+    3. active_mode.render(surface): Render game elements via mode traversal
+    4. System render hooks: WindowSystem flips the display
 
     Instance Variables
     ==================
@@ -45,8 +48,8 @@ class Engine:
     :vartype running: bool
     :ivar _systems: Registry of systems by ID
     :vartype _systems: dict[int, System]
-    :ivar _actors: Registry of actors by ID
-    :vartype _actors: dict[int, Actor]
+    :ivar _active_mode: The currently active game mode
+    :vartype _active_mode: GameMode or None
     :ivar chrono: Timing system for delta time and frame limiting
     :vartype chrono: Chrono
     :ivar event_dispatcher: Pub/sub event system for decoupled communication
@@ -58,11 +61,11 @@ class Engine:
         Initialize the engine with empty registries.
 
         Creates and registers the Chrono timing system and EventDispatcher.
-        No resources are acquired - call set_up() before run().
+        No resources are acquired — call run() to start.
         """
         self.running: bool = False
         self._systems: dict[int, System] = {}
-        self._actors: dict[int, Actor] = {}
+        self._active_mode: GameMode | None = None
         self._hook_subscribers: dict[str, list[int]] = {
             "set_up": [],
             "update": [],
@@ -84,7 +87,7 @@ class Engine:
         Register a system with the engine.
 
         Subscribes the system to hooks declared by get_hooks(). Does not
-        call set_up() - that happens when Engine.set_up() is called.
+        call set_up() — that happens when Engine.set_up() is called.
 
         :param system: The system to register
         :type system: System
@@ -98,43 +101,30 @@ class Engine:
             if hook in self._hook_subscribers:
                 self._hook_subscribers[hook].append(system.system_id)
 
-    def register_actor(self, actor: Actor, immediate: bool = True) -> None:
+    def set_mode(self, mode: GameMode) -> None:
         """
-        Register an actor with the engine.
+        Set the active game mode.
 
-        If immediate is True, the actor's set_up() hook is called immediately after registration.
-        If immediate is false, only register the actor. set_up
+        If a mode is currently active, it is exited first. The new mode
+        is stored and will be entered when the engine runs (or immediately
+        if already running).
 
-        Set immediate to `False` for actors registrered during game initialization.
-        Actors loaded while the game is running should be registered with `immediate = True`.
-
-        :param actor: The actor to register
-        :type actor: Actor
-        :param defer: If true, delay set_up call
-        :type actor: bool
-        :raises ValueError: If an actor with this ID is already registered
+        :param mode: The game mode to activate
+        :type mode: GameMode
         """
-        if actor.actor_id in self._actors:
-            raise ValueError(f"Actor with ID {actor.actor_id} already registered")
-        self._actors[actor.actor_id] = actor
-
-        if immediate:
-            actor.set_up()
+        if self._active_mode is not None:
+            self._active_mode.exit()
+        self._active_mode = mode
 
     def set_up(self) -> None:
         """
         Initialize all registered systems.
 
         Calls set_up() on all systems that subscribed to the set_up hook,
-        in registration order. Then calls set_up() on all actorr that have not yet been initialized.
-        Called internally immediately before first update.
+        in registration order. Called internally by run() before the loop.
         """
         for system_id in self._hook_subscribers["set_up"]:
             self._systems[system_id].set_up()
-
-        for actor in self._actors.values():
-            if not actor.initialized:
-                actor.set_up()
 
     def get_system_by_id(self, system_id: int) -> System:
         """
@@ -149,20 +139,6 @@ class Engine:
         if system_id not in self._systems:
             raise KeyError(f"No system with ID {system_id} registered")
         return self._systems[system_id]
-
-    def get_actor_by_id(self, actor_id: int) -> Actor:
-        """
-        Retrieve a registered actor by its unique ID.
-
-        :param actor_id: The unique ID of the actor
-        :type actor_id: int
-        :returns: The registered actor
-        :rtype: Actor
-        :raises KeyError: If no actor with that ID is registered
-        """
-        if actor_id not in self._actors:
-            raise KeyError(f"No actor with ID {actor_id} registered")
-        return self._actors[actor_id]
 
     def get_system_by_name(self, name: str) -> System:
         """
@@ -181,23 +157,6 @@ class Engine:
                 return system
         raise KeyError(f"No system with name {name!r} registered")
 
-    def get_actor_by_name(self, name: str) -> Actor:
-        """
-        Retrieve a registered actor by name.
-
-        If multiple actors share the same name, returns the first match.
-
-        :param name: The name of the actor
-        :type name: str
-        :returns: The registered actor
-        :rtype: Actor
-        :raises KeyError: If no actor with that name is registered
-        """
-        for actor in self._actors.values():
-            if actor.actor_name == name:
-                return actor
-        raise KeyError(f"No actor with name {name!r} registered")
-
     def get_systems_by_type(self, system_type: type) -> list[System]:
         """
         Retrieve all registered systems of a given type.
@@ -209,31 +168,24 @@ class Engine:
         """
         return [s for s in self._systems.values() if isinstance(s, system_type)]
 
-    def get_actors_by_type(self, actor_type: type) -> list[Actor]:
-        """
-        Retrieve all registered actors of a given type.
-
-        :param actor_type: The type of actors to retrieve
-        :type actor_type: type
-        :returns: List of matching actors (empty if none found)
-        :rtype: list[Actor]
-        """
-        return [a for a in self._actors.values() if isinstance(a, actor_type)]
-
     def run(self) -> None:
         """
         Start the main game loop.
 
-        Calls set_up() on all systems first, then runs the loop.
-        The loop continues until self.running is set to False (typically via
-        a QUIT event). Each iteration calls _handle_events(), _update(dt),
-        and _render() in sequence. After the loop exits, tear_down() is called.
+        Calls set_up() on all systems, then enters the active mode. Runs
+        until self.running is set to False (typically via a QUIT event).
+        Each iteration calls _handle_events(), _update(dt), and _render()
+        in sequence. Calls tear_down() after the loop exits.
         """
         self.set_up()
+
+        if self._active_mode is not None:
+            self._active_mode.enter()
+
         self.running = True
 
         while self.running:
-            dt = self.chrono.tick(60)  # Delta time in milliseconds
+            dt = self.chrono.tick(60)
             self._handle_events()
             self._update(dt)
             self._render()
@@ -242,20 +194,20 @@ class Engine:
 
     def tear_down(self) -> None:
         """
-        Release all resources for systems and actors.
+        Release all resources for the active mode and all systems.
 
-        Calls tear_down() on all actors first, then subscribed systems,
+        Exits the active game mode first, then tears down subscribed systems
         in reverse registration order.
         """
-        # Tear down actors first (game logic), then systems (infrastructure)
-        for actor in reversed(list(self._actors.values())):
-            actor.tear_down()
+        if self._active_mode is not None:
+            self._active_mode.exit()
+            self._active_mode = None
 
         for system_id in reversed(self._hook_subscribers["tear_down"]):
             self._systems[system_id].tear_down()
 
     def shutdown(self) -> None:
-        """Signal the engine to stop."""
+        """Signal the engine to stop the main loop."""
         self.running = False
 
     def _handle_events(self) -> None:
@@ -263,8 +215,8 @@ class Engine:
         Poll and distribute pygame events.
 
         QUIT events stop the main loop. Other events are passed to subscribed
-        systems first, then actors. The first handler returning True consumes
-        the event.
+        systems first, then the active mode. The first handler returning True
+        consumes the event.
         """
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
@@ -278,18 +230,13 @@ class Engine:
                     consumed = True
                     break
 
-            # If not consumed, distribute to actors
-            # Note: Actors don't have handle_event in the current design,
-            # but we check anyway for future flexibility
-            if not consumed:
-                for actor in self._actors.values():
-                    if hasattr(actor, "handle_event"):
-                        if actor.handle_event(event):
-                            break
+            # If not consumed, distribute to the active mode
+            if not consumed and self._active_mode is not None:
+                self._active_mode.handle_event(event)
 
     def _update(self, dt: float) -> None:
         """
-        Run the update phase for subscribed systems and all actors.
+        Run the update phase for subscribed systems and the active mode.
 
         :param dt: Time elapsed since last frame in seconds
         :type dt: float
@@ -297,16 +244,30 @@ class Engine:
         for system_id in self._hook_subscribers["update"]:
             self._systems[system_id].update(dt)
 
-        for actor in self._actors.values():
-            actor.update(dt)
+        if self._active_mode is not None:
+            self._active_mode.update(dt)
 
     def _render(self) -> None:
         """
-        Run the render phase for subscribed systems.
+        Run the render phase.
 
-        Actors do not render directly; their visual representation is handled
-        by widgets managed through WindowSystem.
+        Retrieves the surface from the first system that provides one,
+        then calls active_mode.render(surface) for game element rendering.
+        System render hooks are called after (e.g. WindowSystem flips).
         """
+        # Get the render surface from any system that provides one
+        surface = None
+        for system in self._systems.values():
+            if hasattr(system, "surface"):
+                try:
+                    surface = system.surface
+                    break
+                except RuntimeError:
+                    pass
+
+        if self._active_mode is not None and surface is not None:
+            self._active_mode.render(surface)
+
         for system_id in self._hook_subscribers["render"]:
             self._systems[system_id].render()
 
