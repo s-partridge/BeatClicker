@@ -144,10 +144,7 @@ class Panel(Container):
 
     def draw(self, surface: pygame.Surface) -> None:
         """
-        Render the panel background and border.
-
-        Draws only this panel's own visual. Children are rendered by the
-        GameElement tree traversal after this function returns.
+        Render the panel background and border, then draw children.
 
         :param surface: The PyGame surface to render to
         :type surface: pygame.Surface
@@ -156,6 +153,7 @@ class Panel(Container):
         if self.border_color is not None:
             pygame.draw.rect(surface, self.border_color, self.rect,
                              self.border_width)
+        super().draw(surface)
 
 
 class Button(Widget):

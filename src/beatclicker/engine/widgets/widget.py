@@ -73,12 +73,27 @@ class Widget(GameElement):
         self.visible: bool = True
         self.enabled: bool = True
 
+    def render(self, surface: Any) -> None:
+        """
+        Render this widget to the surface.
+
+        Calls _on_render() which delegates to draw(). Does NOT recurse into
+        children via the GameElement traversal — child rendering is handled
+        by draw() on Container subclasses. This separates Widget's draw()
+        chain from the GameElement update/lifecycle traversal.
+
+        :param surface: The PyGame surface to render to
+        :type surface: pygame.Surface
+        """
+        if not self.active:
+            return
+        self._on_render(surface)
+
     def _on_render(self, surface: Any) -> None:
         """
-        Render this widget's own content to the surface.
+        Render this widget's visual content to the surface.
 
-        Calls draw() if the widget is visible. Children are rendered
-        by the GameElement tree traversal after this hook returns.
+        Calls draw() if the widget is visible.
 
         :param surface: The PyGame surface to render to
         :type surface: pygame.Surface
@@ -89,10 +104,10 @@ class Widget(GameElement):
     @abstractmethod
     def draw(self, surface: pygame.Surface) -> None:
         """
-        Render this widget's own visual content to a surface.
+        Render this widget and its children to a surface.
 
-        Draw only this widget's content — background, text, shapes, etc.
-        Do not draw children; the GameElement tree traversal handles them.
+        Implement to draw this widget's visual content. Container subclasses
+        should also call draw() on their children to propagate rendering.
 
         :param surface: The PyGame surface to render to
         :type surface: pygame.Surface
