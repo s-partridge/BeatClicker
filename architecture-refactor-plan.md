@@ -162,17 +162,20 @@ class WindowSystem(System):
         ...
 
     def get_hooks(self) -> list[str]:
-        return ["set_up", "handle_event", "tear_down"]
+        return ["set_up", "render", "handle_event", "tear_down"]
 
     @property
     def surface(self) -> pygame.Surface:
-        # Returns the display surface for the active mode to render onto
-
-    def flip(self) -> None:
-        # Flip the display buffer after rendering
+        # Returns the display surface
 
     def set_up(self) -> None:
         # Initialize pygame display
+        # Subscribe to paint_register, paint_unregister, paint_reorder channels
+
+    def render(self) -> None:
+        # Iterate z-sorted paint list bottom-to-top
+        # Check visible before drawing each widget
+        # Flip display
 
     def handle_event(self, event) -> bool:
         # Handle window-level events (QUIT, resize)
@@ -181,9 +184,10 @@ class WindowSystem(System):
         # Cleanup pygame display
 ```
 
-WindowSystem provides the display surface and handles the display flip. The active
-GameMode renders its elements to that surface. WindowSystem no longer manages a
-widget tree — that responsibility belongs to the GameMode.
+WindowSystem owns a z-sorted list of non-owning widget references. Widgets register
+and unregister themselves by publishing paint events through the EventDispatcher —
+WindowSystem has no direct coupling to the element tree. The `visible` flag is checked
+at render time; hiding a widget does not require unregistration.
 
 ### 5. GameElements
 
@@ -260,6 +264,12 @@ Immutable reference data for instrument definitions (costs, MIDI config, etc.).
 Widgets are a GameElement subtype for UI elements intended for application interaction.
 They inherit the full GameElement tree structure (children, components, lifecycle) and
 add rendering and event-handling contracts. `renderable=True` by default.
+
+Widget base class implicitly owns a Broadcaster component. It uses this to publish
+paint events to the EventDispatcher — no direct coupling to WindowSystem. WindowSystem
+subscribes to these channels during its own `_on_set_up()` and manages its z-sorted
+paint list accordingly. If no WindowSystem is registered, the EventDispatcher's
+no-subscriber warning fires, making missing wiring immediately visible.
 
 ### Base Classes (engine/widgets/)
 
@@ -428,7 +438,8 @@ class EventDispatcher(System):
 
 - `subscribe()` returns a subscription ID, creates channel if needed
 - `unsubscribe()` removes by channel + ID (O(1) lookup)
-- `publish()` calls each listener with `**kwargs`, silently does nothing if no listeners
+- `publish()` calls each listener with `**kwargs`. If the channel has no subscribers,
+  logs a warning — this catches typos in channel names and wiring mistakes at the call site
 
 ### Broadcaster Component
 
@@ -475,6 +486,9 @@ automatically.
 | `chain_changed` | `chain, multiplier` | ChainTracker | ChainDisplay |
 | `notes_changed` | `notes` | PlayerState | CurrencyDisplay |
 | `inventory_changed` | `inventory` | Store | StorePanel |
+| `paint_register` | `widget, z_index` | Widget (on set_up) | WindowSystem |
+| `paint_unregister` | `widget` | Widget (on tear_down) | WindowSystem |
+| `paint_reorder` | `widget, z_index` | Widget (on z-index change) | WindowSystem |
 
 ### Service Access
 
