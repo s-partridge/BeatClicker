@@ -49,6 +49,19 @@ class Container(Widget, ABC):
         """
         super().__init__(z_index)
 
+    def draw(self, surface: pygame.Surface) -> None:
+        """
+        Draw this container's own visual content.
+
+        Base Container has no visual of its own — children are rendered by
+        the GameElement tree traversal automatically. Subclasses that need
+        a background or border should override this.
+
+        :param surface: The PyGame surface to render to
+        :type surface: pygame.Surface
+        """
+        pass
+
     def add_child(self, child: Widget) -> None:
         """
         Add a child widget to this container.
