@@ -184,10 +184,12 @@ class WindowSystem(System):
         # Cleanup pygame display
 ```
 
-WindowSystem owns a z-sorted list of non-owning widget references. Widgets register
-and unregister themselves by publishing paint events through the EventDispatcher —
-WindowSystem has no direct coupling to the element tree. The `visible` flag is checked
-at render time; hiding a widget does not require unregistration.
+WindowSystem owns a z-sorted list of non-owning WidgetContext references. WidgetContexts
+register and unregister by publishing paint events through the EventDispatcher on
+`_on_set_up()`/`_on_tear_down()` — WindowSystem has no direct coupling to the element
+tree. The `visible` flag on WidgetContext is checked at render time; hiding a context
+does not require unregistration. WindowSystem calls `ctx.render(surface)` on each
+visible context in z-order, then flips the display.
 
 ### 5. GameElements
 
@@ -241,7 +243,7 @@ the event system.
 |---------|---------------|----------------|
 | **Manager** | updatable=True, renderable=False | Domain logic (Store, MusicController, ChainTracker) |
 | **Controller** | updatable=True, renderable=False | User or AI input binding (PlayerController) |
-| **Widget** | updatable=True, renderable=True | UI elements for application interaction |
+| **WidgetContext** | updatable=True, renderable=True | Owns and renders a Widget subtree; a stacking context |
 
 ### 6. State (Pure Data)
 
@@ -261,44 +263,102 @@ Immutable reference data for instrument definitions (costs, MIDI config, etc.).
 
 ## Widget Hierarchy
 
-Widgets are a GameElement subtype for UI elements intended for application interaction.
-They inherit the full GameElement tree structure (children, components, lifecycle) and
-add rendering and event-handling contracts. `renderable=True` by default.
+Widgets are **not** GameElement subtypes. They exist in a parallel hierarchy, owned and
+managed by WidgetContexts. The two hierarchies are cleanly separated: the GameElement tree
+handles lifecycle and update; the Widget tree handles rendering and interaction.
 
-Widget base class implicitly owns a Broadcaster component. It uses this to publish
-paint events to the EventDispatcher — no direct coupling to WindowSystem. WindowSystem
-subscribes to these channels during its own `_on_set_up()` and manages its z-sorted
-paint list accordingly. If no WindowSystem is registered, the EventDispatcher's
-no-subscriber warning fires, making missing wiring immediately visible.
+**WidgetContext** bridges the two worlds. It is a GameElement subtype that owns a root
+Widget, manages UI event dispatch, and registers with WindowSystem via paint events.
+Each WidgetContext is a stacking context — a self-contained visual layer with its own
+z-position in the global paint list.
 
-### Base Classes (engine/widgets/)
+### Widget Base Class
+
+```python
+class Widget(ABC):
+    z_index: int            # Position within owning Container's z-order
+    visible: bool           # Whether this widget is drawn
+    enabled: bool           # Whether this widget is interactive
+    _widget_context: WidgetContext  # Direct reference to owning WidgetContext
+
+    def update(self, dt: float) -> None: ...        # State changes
+    def draw(self, surface: Surface) -> None: ...   # Abstract: visual output
+    def handle_event(self, event) -> bool: ...      # Input handling
+    def fire_event(self, event_name: str, **params) -> None:
+        # Calls _widget_context.receive_event(self, event_name, **params) directly
+```
+
+`_widget_context` is set by Container when a widget is added to the tree. Widgets are
+owned outright — there is no dynamic context-switching for ordinary widgets.
+
+### Widget Class Hierarchy
 
 ```
-GameElement (ABC)
-└── Widget (ABC)               # renderable=True, handles events, z_index, visible, enabled
-    ├── Container (ABC)        # Owns children, auto-delegates lifecycle
-    │   └── Panel              # Concrete (ui/widgets.py)
-    │       ├── StorePanel
-    │       ├── MenuTab
-    │       └── CalibrationPanel
-    ├── ReadOnlyView (ABC)     # Display-only, no-op handle_event
-    │   └── Label              # Concrete (ui/widgets.py)
-    │       ├── CurrencyDisplay
-    │       └── ChainDisplay
-    └── Button                 # Concrete clickable widget (ui/widgets.py)
+Widget (ABC)                     # Standalone — NOT a GameElement
+├── Container (ABC)              # Owns children, propagates _widget_context
+│   └── Panel                    # Concrete (engine/widgets/widgets.py)
+│       ├── StorePanel           # (ui/)
+│       ├── MenuTab              # (ui/)
+│       └── CalibrationPanel     # (ui/)
+├── ReadOnlyView (ABC)           # Display-only, no-op handle_event
+│   └── Label                    # Concrete (engine/widgets/widgets.py)
+│       ├── CurrencyDisplay      # (ui/)
+│       └── ChainDisplay         # (ui/)
+└── Button                       # Concrete clickable widget (engine/widgets/widgets.py)
 ```
 
 ### Container Behavior
-- Maintains `_children: List[Widget]`
-- `handle_event()`: Routes to children in reverse z-order (top first), stops on first consumer
-- `_on_update(dt)`: Calls update on all children
-- `_on_render()`: Draws children in z-order (bottom first)
-- `tear_down()`: Tears down all children
+- Maintains `_children: list[Widget]` sorted by z_index
+- `add_child(child)`: Adds child, propagates `_widget_context` reference down to child
+- `draw(surface)`: Draws self, then draws children in z-order (bottom-first)
+- `handle_event(event)`: Routes to children in reverse z-order (top-first), stops on first consumer
+- `update(dt)`: Cascades to all children
 
 ### ReadOnlyView Behavior
 - `handle_event()`: Always returns False (never consumes)
-- `_on_update(dt)`: No-op by default (override for animations)
-- Only implements `_on_render()`
+- `update(dt)`: No-op by default (override for animations)
+
+### WidgetContext (GameElement subtype)
+
+```python
+class WidgetContext(GameElement):
+    visible: bool                              # Whether the entire context is drawn
+    _root: Widget                              # Root widget (typically a Container)
+    _handlers: dict[tuple[Widget, str], Callable]  # (widget, event_name) → handler
+
+    def register_handler(self, widget: Widget, event_name: str, handler: Callable) -> None
+    def receive_event(self, widget: Widget, event_name: str, **params) -> None
+
+    def _on_set_up(self) -> None:    # Publishes paint_register
+    def _on_tear_down(self) -> None: # Publishes paint_unregister
+    def _on_update(self, dt) -> None:         # Delegates to _root.update(dt)
+    def _on_render(self, surface) -> None:    # If visible: calls _root.draw(surface)
+    def _on_handle_event(self, event) -> bool: # Delegates to _root.handle_event(event)
+```
+
+WidgetContext wires handlers at construction time by holding direct Widget references.
+The dispatch table keys on the Widget instance (object identity), not a separate ID.
+
+### UI Event Flow
+
+Widget fires `fire_event(event_name, **params)` → WidgetContext receives it via
+`receive_event(widget, event_name, **params)` → dispatch table lookup → handler called.
+
+This is point-to-point, not broadcast. UI events do **not** go through EventDispatcher.
+
+### Multiple WidgetContexts per GameMode
+
+Each major UI area has its own concrete WidgetContext subclass — registered as a
+GameElement with BCGameMode. For BeatClicker:
+
+| WidgetContext | Owns |
+|---|---|
+| `GameHUDContext` | CurrencyDisplay, BeatIcon, ChainDisplay, TempoBar |
+| `StoreContext` | StorePanel |
+| `MenuContext` | MenuTab, CalibrationPanel |
+
+Z-ordering between contexts is managed by WindowSystem's paint list. Each context
+has a z_index that determines its global render position.
 
 ### Z-Index Assignments
 
@@ -486,9 +546,9 @@ automatically.
 | `chain_changed` | `chain, multiplier` | ChainTracker | ChainDisplay |
 | `notes_changed` | `notes` | PlayerState | CurrencyDisplay |
 | `inventory_changed` | `inventory` | Store | StorePanel |
-| `paint_register` | `widget, z_index` | Widget (on set_up) | WindowSystem |
-| `paint_unregister` | `widget` | Widget (on tear_down) | WindowSystem |
-| `paint_reorder` | `widget, z_index` | Widget (on z-index change) | WindowSystem |
+| `paint_register` | `widget_context, z_index` | WidgetContext (on set_up) | WindowSystem |
+| `paint_unregister` | `widget_context` | WidgetContext (on tear_down) | WindowSystem |
+| `paint_reorder` | `widget_context, z_index` | WidgetContext (on z-index change) | WindowSystem |
 
 ### Service Access
 
@@ -543,6 +603,11 @@ src/beatclicker/
 │   ├── bc_audio_system.py            # AudioSystem: loads soundfont + catalog instruments
 │   ├── bc_game_mode.py               # GameMode: owns all BeatClicker game elements
 │   │
+│   │   # WidgetContexts (GameElement subtypes, own Widget subtrees)
+│   ├── game_hud_context.py           # Owns CurrencyDisplay, BeatIcon, ChainDisplay, TempoBar
+│   ├── store_context.py              # Owns StorePanel
+│   └── menu_context.py              # Owns MenuTab, CalibrationPanel
+│   │
 │   │   # Managers (GameElement subtype)
 │   ├── music_controller.py           # Manager: beat/pattern coordination
 │   ├── store.py                      # Manager: pricing, transactions
@@ -571,11 +636,11 @@ src/beatclicker/
     ├── __init__.py
     ├── beat_icon.py
     ├── tempo_bar.py
-    ├── store_panel.py                # Extends engine.Container
-    ├── menu_tab.py                   # Extends engine.Container
-    ├── calibration_panel.py          # Extends engine.Container
-    ├── currency_display.py           # Extends engine.ReadOnlyView
-    └── chain_display.py              # Extends engine.ReadOnlyView
+    ├── store_panel.py                # Extends engine.Panel
+    ├── menu_tab.py                   # Extends engine.Panel
+    ├── calibration_panel.py          # Extends engine.Panel
+    ├── currency_display.py           # Extends engine.Label
+    └── chain_display.py              # Extends engine.Label
 ```
 
 ### Engine vs Game-Specific
@@ -592,9 +657,10 @@ The `engine/` folder contains **reusable infrastructure** that could be used for
 | `engine/component.py` | Component ABC - composable functionality base |
 | `engine/components/broadcaster.py` | Publishes events to channels |
 | `engine/components/listener.py` | Subscribes to channels, tracks subscriptions |
-| `engine/widgets/widget.py` | Widget ABC - UI element (GameElement subtype), renderable=True |
+| `engine/widgets/widget.py` | Widget ABC - standalone UI element (not a GameElement) |
 | `engine/widgets/container.py` | Widget subtype for widgets that own children |
 | `engine/widgets/readonly_view.py` | Widget subtype for display-only widgets |
+| `engine/widgets/widget_context.py` | WidgetContext - GameElement that owns a Widget subtree |
 | `engine/systems/chrono.py` | Timing system - delta time, frame limiting |
 | `engine/systems/window_system.py` | PyGame window, surface management, display flip |
 | `engine/systems/audio_system.py` | FluidSynth wrapper (reusable for soundfont-based games) |
@@ -690,7 +756,7 @@ Convert Game to pure setup:
 4. Verify Game is ~50-100 lines (setup only)
 5. Verify engine/ has no imports from core/ or ui/
 
-### Phase 8: GameElement, GameMode, and Scaffold
+### Phase 8: GameElement, GameMode, and Scaffold ✅
 
 1. Rename `engine/actor.py` → `engine/game_element.py`; rename `Actor` → `GameElement`;
    add `updatable`, `renderable`, `active` flags and `_children` list with `add_child()`;
@@ -710,7 +776,36 @@ Convert Game to pure setup:
 8. Update `main.py` to: `scaffold = BCScaffold(); scaffold.build(engine); engine.run()`
 9. Delete `game.py`
 
-### Phase 9: Lifecycle Template Method Pattern
+### Phase 9: WidgetContext Architecture
+
+1. Rewrite `engine/widgets/widget.py` — Widget is a standalone ABC (no GameElement
+   inheritance). Keeps `z_index`, `visible`, `enabled`, `update(dt)`, `draw(surface)`,
+   `handle_event(event)`. Adds `_widget_context` reference and `fire_event(event_name,
+   **params)` which calls `_widget_context.receive_event(self, event_name, **params)`
+2. Rewrite `engine/widgets/container.py` — `_children: list[Widget]` (z-sorted).
+   `add_child()` propagates `_widget_context` to the new child. `draw()` draws self then
+   children in z-order. No GameElement ancestry.
+3. Create `engine/widgets/widget_context.py` — `WidgetContext(GameElement)` with
+   `visible`, `_root: Widget`, dispatch table `dict[tuple[Widget, str], Callable]`,
+   `register_handler()`, `receive_event()`. `_on_set_up()` publishes `paint_register`.
+   `_on_tear_down()` publishes `paint_unregister`. Delegates `_on_update`, `_on_render`,
+   `_on_handle_event` to `_root`.
+4. Update `engine/systems/window_system.py` — subscribe to `paint_register`,
+   `paint_unregister`, `paint_reorder` in `_on_set_up()`. Maintain z-sorted paint list
+   of WidgetContexts. `render()` iterates list: checks `ctx.visible`, calls
+   `ctx.render(surface)`, then flips.
+5. Update all concrete widget classes (`Label`, `Button`, `Panel`, `ReadOnlyView`,
+   and all `ui/` subclasses) — remove GameElement ancestry; ensure `update()`, `draw()`,
+   `handle_event()` signatures match new Widget base.
+6. Create concrete WidgetContext subclasses in `core/`:
+   - `GameHUDContext` — owns CurrencyDisplay, BeatIcon, ChainDisplay, TempoBar
+   - `StoreContext` — owns StorePanel
+   - `MenuContext` — owns MenuTab, CalibrationPanel
+7. Update `core/bc_game_mode.py` — `_on_enter()` creates and registers the concrete
+   WidgetContexts as GameElements instead of building root_panel directly.
+8. Update `engine/__init__.py` to export `WidgetContext`.
+
+### Phase 10: Lifecycle Template Method Pattern
 
 1. Seal `set_up()` and `tear_down()` on `GameElement`; verify `_on_set_up()` and
    `_on_tear_down()` hooks are complete (partially done for Actor — verify and finalize)
@@ -767,13 +862,20 @@ formalizes that bootstrapping step. It's temporary — created in `main.py`, use
 and discarded — which accurately reflects what bootstrapping is. The sealed `build()`
 with ordered hooks guarantees systems exist before the game mode tries to use them.
 
-### Why Widgets Are a GameElement Subtype?
+### Why WidgetContext, Not Widget-as-GameElement?
 
-Widgets share the same lifecycle, component ownership, and tree structure as other
-game elements. Making Widget a GameElement subtype standardizes ownership and lets
-a game object own its rendered representation as a child element. The distinction
-between a Widget (UI, application interaction) and other renderable GameElements is
-one of intent, not of mechanism.
+Widgets and GameElements represent two distinct hierarchies with different concerns.
+GameElements form a lifecycle tree: set_up, update, tear_down cascade top-down.
+Widgets form a visual tree: draw calls cascade through Containers, z-ordering is local,
+and event routing is input-driven. Merging them creates two parallel traversals on the
+same tree — GameMode traverses for update, WindowSystem traverses for draw — which
+conflict on z-ordering and stacking.
+
+WidgetContext resolves this cleanly. It is a GameElement (lifecycle, update) that owns
+a Widget subtree (visual, draw). Each WidgetContext is a stacking context: WindowSystem
+manages their global z-order via the paint list; each context manages its own internal
+z-order through Container. Widgets fire UI events directly to their owning WidgetContext
+via a dispatch table — no EventDispatcher involvement.
 
 ---
 
