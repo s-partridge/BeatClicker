@@ -15,8 +15,6 @@ import pygame
 from beatclicker.engine.widgets.container import Container
 from beatclicker.engine.widgets.widgets import Label, COLOR_TEXT, COLOR_ACCENT_PRIMARY
 from beatclicker.engine.widgets.widget import Z_OVERLAY
-from beatclicker.engine.components.listener import Listener
-from beatclicker.engine import engine
 
 
 class ChainDisplay(Container):
@@ -42,8 +40,6 @@ class ChainDisplay(Container):
     :vartype chain_label: Label
     :ivar mult_label: Label displaying multiplier
     :vartype mult_label: Label
-    :ivar listener: Component for subscribing to chain_changed events
-    :vartype listener: Listener
     """
 
     def __init__(self, position: Tuple[int, int],
@@ -68,12 +64,6 @@ class ChainDisplay(Container):
         self.multiplier = 1.0
         self.color = color
         self.accent_color = accent_color
-
-        # Set up listener for chain_changed events
-        dispatcher = engine.event_dispatcher
-        self.listener = Listener(dispatcher)
-        self.listener.subscribe("chain_changed", self._on_chain_changed)
-        self.add_component(self.listener)
 
         # Create chain label (centered at position)
         self.chain_label = Label(

@@ -17,8 +17,6 @@ from beatclicker.core.player_state import PlayerState
 from beatclicker.engine.widgets.container import Container
 from beatclicker.engine.widgets.widgets import Label, COLOR_TEXT
 from beatclicker.engine.widgets.widget import Z_OVERLAY
-from beatclicker.engine.components.listener import Listener
-from beatclicker.engine import engine
 
 
 # Subdued color for income display
@@ -44,8 +42,6 @@ class CurrencyDisplay(Container):
     :vartype notes_label: Label
     :ivar income_label: Label displaying income per beat
     :vartype income_label: Label
-    :ivar listener: Component for subscribing to notes_changed events
-    :vartype listener: Listener
     """
 
     def __init__(self, position: Tuple[int, int],
@@ -75,12 +71,6 @@ class CurrencyDisplay(Container):
         self.notes = 0
         self.player_state = player_state  # Keep for inventory (income calculation)
         self.catalog = catalog
-
-        # Set up listener for notes_changed events
-        dispatcher = engine.event_dispatcher
-        self.listener = Listener(dispatcher)
-        self.listener.subscribe("notes_changed", self._on_notes_changed)
-        self.add_component(self.listener)
 
         # Create notes label
         self.notes_label = Label(

@@ -19,8 +19,6 @@ from beatclicker.engine.widgets.widgets import (
     COLOR_PANEL_BG, COLOR_TEXT, COLOR_ACCENT_SECONDARY, COLOR_ACCENT_PRIMARY
 )
 from beatclicker.engine.widgets.widget import Z_PANEL
-from beatclicker.engine.components.listener import Listener
-from beatclicker.engine import engine
 
 
 # Layout constants
@@ -57,8 +55,6 @@ class StorePanel(Panel):
     :vartype info_labels: Dict[str, Label]
     :ivar buy_buttons: Buy buttons keyed by instrument ID
     :vartype buy_buttons: Dict[str, Button]
-    :ivar listener: Component for subscribing to state change events
-    :vartype listener: Listener
     """
 
     def __init__(self, position: Tuple[int, int],
@@ -99,13 +95,6 @@ class StorePanel(Panel):
         self.catalog = catalog
         self.player_state = player_state
         self.on_purchase = on_purchase
-
-        # Set up listener for state change events
-        dispatcher = engine.event_dispatcher
-        self.listener = Listener(dispatcher)
-        self.listener.subscribe("notes_changed", self._on_state_changed)
-        self.listener.subscribe("inventory_changed", self._on_state_changed)
-        self.add_component(self.listener)
 
         # Create header label
         header_x = position[0] + 20
@@ -249,12 +238,3 @@ class StorePanel(Panel):
             else:
                 self.buy_buttons[instrument_id].bg_color = COLOR_UNAFFORDABLE
 
-    def _on_state_changed(self, **kwargs) -> None:
-        """
-        Handle notes_changed and inventory_changed events.
-
-        Refresh display when currency or inventory changes.
-
-        :param kwargs: Event data (ignored, we just refresh)
-        """
-        self._refresh_display()
