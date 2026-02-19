@@ -776,7 +776,7 @@ Convert Game to pure setup:
 8. Update `main.py` to: `scaffold = BCScaffold(); scaffold.build(engine); engine.run()`
 9. Delete `game.py`
 
-### Phase 9: WidgetContext Architecture
+### Phase 9: WidgetContext Architecture ✅
 
 1. Rewrite `engine/widgets/widget.py` — remove GameElement inheritance; add
    `_widget_context` and `fire_event()`
@@ -794,15 +794,20 @@ Convert Game to pure setup:
 
 ### Phase 10: Lifecycle Template Method Pattern
 
-1. Seal `set_up()` and `tear_down()` on `GameElement`; verify `_on_set_up()` and
-   `_on_tear_down()` hooks are complete (partially done for Actor — verify and finalize)
-2. Same pattern on `System` for all hooks (`_on_set_up`, `_on_update`, `_on_render`,
-   `_on_handle_event`, `_on_tear_down`)
-3. Same pattern on `Widget` for all hooks
-4. Rename all `set_up()` overrides in managers, controllers, systems, and widgets
-   to `_on_set_up()`; remove all `super()` calls
-5. Fix `immediate` logic inversion in `Engine.register_actor()` if still present
-   after Phase 8 refactor
+1. Verify `GameElement` — `set_up()` and `tear_down()` are already sealed with
+   `_on_set_up()` and `_on_tear_down()` hooks; confirm the implementations are
+   complete and correct
+2. Apply template method pattern to `System` for `set_up()` and `tear_down()` only —
+   seal both, add `_on_set_up()` and `_on_tear_down()` hooks; `update()`, `render()`,
+   and `handle_event()` remain direct overrides (no base-class cascading concern)
+3. Drop `get_hooks()` from `System` entirely — Engine calls all hooks on all systems
+   unconditionally; the overhead of no-op calls across a handful of systems is negligible
+4. Rename `set_up()` overrides in all managers and controllers (`MusicController`,
+   `Store`, `ChainTracker`, `PlayerController`) to `_on_set_up()`; remove `super()` calls
+5. Rename `set_up()` and `tear_down()` overrides in concrete systems (`WindowSystem`,
+   `AudioSystem`, `Chrono`) to `_on_set_up()` and `_on_tear_down()`
+6. Check for `immediate` logic remnant in `Engine` from old `register_actor()` — remove
+   if still present after Phase 8 refactor
 
 ---
 
@@ -879,6 +884,14 @@ is True.
 - Modals should be rendered at Z_MODAL level (z_index=100)
 - Modal should handle backdrop clicks to close
 - MenuTab should create/destroy or show/hide the modal instead of toggling a flag
+
+### System Hook Opt-Out
+
+If a System ever needs to conditionally skip work in a high-frequency hook (e.g., an
+idle background system that should skip `update()`), that is the System's own concern —
+`_on_update()` can return early based on its own state. The Engine does not gate hook
+calls; any opt-out logic lives inside the System itself. This mirrors how inactive
+GameElements skip their own work rather than being excluded by the traversal.
 
 ### Particle Systems
 
