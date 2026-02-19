@@ -54,14 +54,12 @@ class Store(GameElement):
         self.catalog = catalog
         self.broadcaster: Broadcaster | None = None
 
-    def set_up(self) -> None:
+    def _on_set_up(self) -> None:
         """
         Initialize after registration with the Engine.
 
         Creates a Broadcaster for publishing purchase events.
         """
-        super().set_up()
-        
         dispatcher = engine.event_dispatcher
         self.broadcaster = Broadcaster(dispatcher)
         self.add_component(self.broadcaster)

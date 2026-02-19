@@ -114,16 +114,7 @@ class WindowSystem(System):
         """
         return self._height
 
-    def get_hooks(self) -> list[str]:
-        """
-        Return the hooks this system implements.
-
-        :returns: List of hook names.
-        :rtype: list[str]
-        """
-        return ["set_up", "render", "handle_event", "tear_down"]
-
-    def set_up(self) -> None:
+    def _on_set_up(self) -> None:
         """
         Initialize PyGame display and subscribe to paint events.
 
@@ -181,7 +172,7 @@ class WindowSystem(System):
             return True
         return False
 
-    def tear_down(self) -> None:
+    def _on_tear_down(self) -> None:
         """
         Unsubscribe from paint events and clean up PyGame display.
         """

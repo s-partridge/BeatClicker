@@ -64,14 +64,13 @@ class MusicController(GameElement):
         self.broadcaster: Broadcaster | None = None
         self.audio_system = None
 
-    def set_up(self) -> None:
+    def _on_set_up(self) -> None:
         """
         Initialize after registration with the Engine.
 
         Set up broadcaster component and register for beat resolution events.
         Looks up AudioSystem for sound playback.
         """
-        super().set_up()
         dispatcher = engine.event_dispatcher
         self.broadcaster = Broadcaster(dispatcher)
         self.add_component(self.broadcaster)

@@ -38,11 +38,7 @@ class Chrono(System):
         super().__init__(name)
         self._clock: pygame.time.Clock | None = None
 
-    def get_hooks(self) -> list[str]:
-        """Return the list of hooks this system implements."""
-        return ["set_up", "tear_down"]
-
-    def set_up(self) -> None:
+    def _on_set_up(self) -> None:
         """Initialize the pygame clock."""
         self._clock = pygame.time.Clock()
 
@@ -64,6 +60,6 @@ class Chrono(System):
         # pygame.Clock.tick() returns int milliseconds - convert to seconds
         return float(self._clock.tick(target_fps)) / 1000.0
 
-    def tear_down(self) -> None:
+    def _on_tear_down(self) -> None:
         """Release timing resources."""
         self._clock = None

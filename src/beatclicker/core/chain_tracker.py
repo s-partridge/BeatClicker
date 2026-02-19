@@ -70,13 +70,12 @@ class ChainTracker(GameElement):
         self.grace_remaining = grace_max
         self.broadcaster: Broadcaster | None = None
 
-    def set_up(self) -> None:
+    def _on_set_up(self) -> None:
         """
         Initialize after registration with the Engine.
 
         Set up the broadcaster component for publishing chain_changed events.
         """
-        super().set_up()
         dispatcher = engine.event_dispatcher
         self.broadcaster = Broadcaster(dispatcher)
         self.add_component(self.broadcaster)

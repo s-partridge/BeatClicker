@@ -186,22 +186,11 @@ class AudioSystem(System):
         self.audio_initialized = False
         self.master_volume = 1.0
 
-    def get_hooks(self) -> list[str]:
-        """
-        Return the hooks this system implements.
-
-        :returns: List of hook names
-        :rtype: list[str]
-        """
-        if self._soundfont_path is not None:
-            return ["set_up", "update", "tear_down"]
-        return ["update", "tear_down"]
-
-    def set_up(self) -> None:
+    def _on_set_up(self) -> None:
         """
         Initialize FluidSynth and load the soundfont.
 
-        Only called if soundfont_path was provided to __init__.
+        Only initializes if soundfont_path was provided to __init__.
         """
         if self._soundfont_path is not None:
             self.initialize(self._soundfont_path, self._audio_driver)
@@ -391,11 +380,9 @@ class AudioSystem(System):
         if was_initialized:
             print("[AudioSystem] Shut down.")
 
-    def tear_down(self) -> None:
+    def _on_tear_down(self) -> None:
         """
         Release resources before Engine shutdown.
-
-        Called by the Engine during shutdown.
         """
         self.shutdown()
 

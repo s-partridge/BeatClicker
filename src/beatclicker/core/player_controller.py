@@ -83,15 +83,13 @@ class PlayerController(GameElement):
         self.broadcaster: Broadcaster | None = None
         self.listener: Listener | None = None
 
-    def set_up(self) -> None:
+    def _on_set_up(self) -> None:
         """
         Initialize after registration with the Engine.
 
-        Looks up MusicController and ChainTracker actors, creates Broadcaster
-        and Listener components, and subscribes to beat_resolved events.
+        Creates Broadcaster and Listener components and subscribes to
+        beat_resolved events.
         """
-        super().set_up()
-
         dispatcher = engine.event_dispatcher
         self.broadcaster = Broadcaster(dispatcher)
         self.add_component(self.broadcaster)
