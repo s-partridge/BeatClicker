@@ -2,8 +2,9 @@
 Widget infrastructure for UI elements.
 
 This package provides the base classes for building UI widget hierarchies.
-Widgets handle events, update state, and render to surfaces. The hierarchy
-supports composition via components and automatic lifecycle management.
+Widgets are a standalone hierarchy, separate from GameElements. They handle
+input events, update state, and render to surfaces via draw(). Lifecycle
+(set_up, tear_down) is managed by WidgetContext, not by Widgets themselves.
 
 Classes
 -------

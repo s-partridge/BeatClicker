@@ -13,6 +13,7 @@ Classes:
     Scaffold: ABC for bootstrapping the engine with game-specific configuration
     Component: Base for composable functionality
     Widget: ABC for UI elements
+    WidgetContext: GameElement that owns and renders a Widget subtree
 
 Entry Point:
     engine: Module-level Engine singleton
@@ -30,6 +31,7 @@ from beatclicker.engine.game_mode import GameMode
 from beatclicker.engine.scaffold import Scaffold
 from beatclicker.engine.component import Component
 from beatclicker.engine.widgets import Widget
+from beatclicker.engine.widgets.widget_context import WidgetContext
 
 __all__ = [
     "Engine",
@@ -40,4 +42,5 @@ __all__ = [
     "Scaffold",
     "Component",
     "Widget",
+    "WidgetContext",
 ]
