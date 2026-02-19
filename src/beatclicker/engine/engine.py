@@ -2,8 +2,8 @@
 Core engine class that runs the main game loop.
 
 The Engine maintains a systems registry and an active GameMode. It
-orchestrates the main loop: handle_events → active_mode.render(surface) →
-active_mode.update(dt) → system render hooks. Fully agnostic — makes no
+orchestrates the main loop: handle_events → active_mode.update(dt) →
+active_mode.render(surface) → system render hooks. Fully agnostic — makes no
 assumptions about what systems or mode are registered.
 
 Classes:
@@ -27,8 +27,8 @@ class Engine:
 
     The Engine maintains a systems registry keyed by system ID, and holds
     the active GameMode which owns all game elements. It runs the main loop,
-    calling lifecycle hooks on registered systems and delegating update/render
-    to the active mode.
+    calling all lifecycle hooks on all registered systems unconditionally and
+    delegating update/render to the active mode.
 
     Any game should only ever have one Engine. Use the module-level `engine`
     singleton rather than instantiating this class directly.
@@ -46,7 +46,7 @@ class Engine:
 
     :ivar running: Whether the main loop is currently running
     :vartype running: bool
-    :ivar _systems: Registry of systems by ID
+    :ivar _systems: Registry of systems by ID, in registration order
     :vartype _systems: dict[int, System]
     :ivar _active_mode: The currently active game mode
     :vartype _active_mode: GameMode or None
@@ -66,13 +66,6 @@ class Engine:
         self.running: bool = False
         self._systems: dict[int, System] = {}
         self._active_mode: GameMode | None = None
-        self._hook_subscribers: dict[str, list[int]] = {
-            "set_up": [],
-            "update": [],
-            "render": [],
-            "handle_event": [],
-            "tear_down": [],
-        }
 
         # Create and register Chrono timing system
         self.chrono = Chrono()
@@ -86,8 +79,7 @@ class Engine:
         """
         Register a system with the engine.
 
-        Subscribes the system to hooks declared by get_hooks(). Does not
-        call set_up() — that happens when Engine.set_up() is called.
+        Does not call set_up() — that happens when Engine.set_up() is called.
 
         :param system: The system to register
         :type system: System
@@ -96,10 +88,6 @@ class Engine:
         if system.system_id in self._systems:
             raise ValueError(f"System with ID {system.system_id} already registered")
         self._systems[system.system_id] = system
-
-        for hook in system.get_hooks():
-            if hook in self._hook_subscribers:
-                self._hook_subscribers[hook].append(system.system_id)
 
     def set_mode(self, mode: GameMode) -> None:
         """
@@ -120,11 +108,11 @@ class Engine:
         """
         Initialize all registered systems.
 
-        Calls set_up() on all systems that subscribed to the set_up hook,
-        in registration order. Called internally by run() before the loop.
+        Calls set_up() on every system in registration order.
+        Called internally by run() before the loop.
         """
-        for system_id in self._hook_subscribers["set_up"]:
-            self._systems[system_id].set_up()
+        for system in self._systems.values():
+            system.set_up()
 
     def get_system_by_id(self, system_id: int) -> System:
         """
@@ -196,15 +184,15 @@ class Engine:
         """
         Release all resources for the active mode and all systems.
 
-        Exits the active game mode first, then tears down subscribed systems
+        Exits the active game mode first, then tears down all systems
         in reverse registration order.
         """
         if self._active_mode is not None:
             self._active_mode.exit()
             self._active_mode = None
 
-        for system_id in reversed(self._hook_subscribers["tear_down"]):
-            self._systems[system_id].tear_down()
+        for system in reversed(list(self._systems.values())):
+            system.tear_down()
 
     def shutdown(self) -> None:
         """Signal the engine to stop the main loop."""
@@ -214,19 +202,19 @@ class Engine:
         """
         Poll and distribute pygame events.
 
-        QUIT events stop the main loop. Other events are passed to subscribed
-        systems first, then the active mode. The first handler returning True
-        consumes the event.
+        QUIT events stop the main loop. Other events are passed to all
+        systems first, then the active mode. The first handler returning
+        True consumes the event.
         """
         for event in pygame.event.get():
             if event.type == pygame.QUIT:
                 self.running = False
                 continue
 
-            # Distribute to subscribed systems first
+            # Distribute to systems first
             consumed = False
-            for system_id in self._hook_subscribers["handle_event"]:
-                if self._systems[system_id].handle_event(event):
+            for system in self._systems.values():
+                if system.handle_event(event):
                     consumed = True
                     break
 
@@ -236,13 +224,13 @@ class Engine:
 
     def _update(self, dt: float) -> None:
         """
-        Run the update phase for subscribed systems and the active mode.
+        Run the update phase for all systems and the active mode.
 
         :param dt: Time elapsed since last frame in seconds
         :type dt: float
         """
-        for system_id in self._hook_subscribers["update"]:
-            self._systems[system_id].update(dt)
+        for system in self._systems.values():
+            system.update(dt)
 
         if self._active_mode is not None:
             self._active_mode.update(dt)
@@ -268,8 +256,8 @@ class Engine:
         if self._active_mode is not None and surface is not None:
             self._active_mode.render(surface)
 
-        for system_id in self._hook_subscribers["render"]:
-            self._systems[system_id].render()
+        for system in self._systems.values():
+            system.render()
 
 
 # Module-level singleton

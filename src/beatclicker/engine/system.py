@@ -10,7 +10,7 @@ Classes:
 """
 
 from abc import ABC
-from typing import Any
+from typing import Any, final
 
 # Module-level counter for unique system IDs
 _next_system_id = 0
@@ -35,8 +35,17 @@ class System(ABC):
 
     Systems are infrastructure components that provide services to the game.
     Each system has a unique ID assigned at creation and an editable name.
-    Systems implement only the lifecycle hooks they need and declare them
-    via get_hooks(). The Engine only calls hooks for subscribed systems.
+    The Engine calls all lifecycle hooks on all systems unconditionally.
+
+    Template Method Pattern
+    =======================
+
+    set_up() and tear_down() are sealed. Override _on_set_up() and
+    _on_tear_down() for system-specific initialization and cleanup.
+    No super() calls are needed in hook implementations.
+
+    update(), render(), and handle_event() are direct overrides — there
+    is no base-class behavior to protect.
 
     Lifecycle
     =========
@@ -46,17 +55,17 @@ class System(ABC):
         no external resources, no interaction with other systems. Other
         systems may not exist yet.
 
-    Initialization (set_up):
+    Initialization (set_up → _on_set_up):
         Acquire resources, connect to hardware, look up other systems.
         All systems are registered by this point. Matches tear_down()
         symmetrically.
 
     Per-Frame (update, render, handle_event):
-        Called each frame for subscribed systems. update() for logic,
+        Called each frame for all systems. update() for logic,
         render() for display, handle_event() for input.
 
-    Shutdown (tear_down):
-        Release resources acquired in set_up(). Called in reverse
+    Shutdown (tear_down → _on_tear_down):
+        Release resources acquired in _on_set_up(). Called in reverse
         registration order.
 
     Instance Variables
@@ -91,26 +100,21 @@ class System(ABC):
         """
         return self._system_id
 
-    def get_hooks(self) -> list[str]:
-        """
-        Return the list of hooks this system implements.
-
-        Override to declare which hooks Engine should call. Valid hooks:
-        "update", "render", "handle_event"
-
-        :returns: List of hook names this system subscribes to
-        :rtype: list[str]
-        """
-        return []
-
+    @final
     def set_up(self) -> None:
         """
         Acquire resources and connect to external services.
 
-        Called once after registration. All systems are registered by this
-        point, so other systems can be looked up via the engine. Use this
-        to initialize hardware, load assets, and establish connections.
-        Matches tear_down() symmetrically.
+        Sealed. Override _on_set_up() for system-specific initialization.
+        """
+        self._on_set_up()
+
+    def _on_set_up(self) -> None:
+        """
+        System-specific initialization hook.
+
+        Override to acquire resources, connect to hardware, or look up
+        other systems. All systems are registered by the time this runs.
         """
         pass
 
@@ -118,9 +122,9 @@ class System(ABC):
         """
         Perform per-frame update logic.
 
-        Override and include "update" in get_hooks() to receive calls.
+        Override to receive per-frame updates.
 
-        :param dt: Time elapsed since last frame in milliseconds
+        :param dt: Time elapsed since last frame in seconds
         :type dt: float
         """
         pass
@@ -129,7 +133,7 @@ class System(ABC):
         """
         Perform per-frame rendering operations.
 
-        Override and include "render" in get_hooks() to receive calls.
+        Override to participate in the render phase.
         """
         pass
 
@@ -137,23 +141,31 @@ class System(ABC):
         """
         Process an input event.
 
-        Override and include "handle_event" in get_hooks() to receive calls.
+        Override to receive input events. Return True to consume the event
+        and stop propagation.
 
         :param event: The event to handle (typically a pygame event)
         :type event: Any
-        :returns: True if this system consumed the event, False otherwise.
-            When True is returned, no further systems or actors receive
-            the event.
+        :returns: True if this system consumed the event, False otherwise
         :rtype: bool
         """
         return False
 
+    @final
     def tear_down(self) -> None:
         """
         Release resources acquired in set_up().
 
-        Called once before Engine shutdown, in reverse registration order.
-        Use this to close connections, release hardware, and free assets.
+        Sealed. Override _on_tear_down() for system-specific cleanup.
+        """
+        self._on_tear_down()
+
+    def _on_tear_down(self) -> None:
+        """
+        System-specific teardown hook.
+
+        Override to release resources acquired in _on_set_up(). Called
+        in reverse registration order.
         """
         pass
 
