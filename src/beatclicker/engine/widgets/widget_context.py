@@ -18,9 +18,12 @@ Classes:
 
 from __future__ import annotations
 
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
 import pygame
+
+if TYPE_CHECKING:
+    from beatclicker.engine.systems.event_dispatcher import EventDispatcher
 
 from beatclicker.engine.components.broadcaster import Broadcaster
 from beatclicker.engine.game_element import GameElement
@@ -61,6 +64,8 @@ class WidgetContext(GameElement):
     :vartype _handlers: dict[tuple[Widget, str], Callable]
     :ivar _broadcaster: Component for publishing paint events.
     :vartype _broadcaster: Broadcaster or None
+    :ivar _dispatcher: The EventDispatcher, available after set_up().
+    :vartype _dispatcher: EventDispatcher or None
     """
 
     def __init__(
@@ -86,6 +91,7 @@ class WidgetContext(GameElement):
         self._root._parent = self
         self._handlers: dict[tuple[Widget, str], Callable] = {}
         self._broadcaster: Broadcaster | None = None
+        self._dispatcher: EventDispatcher | None = None
 
     def register_handler(
         self,
@@ -125,30 +131,51 @@ class WidgetContext(GameElement):
 
     def _on_set_up(self) -> None:
         """
-        Set up the context: create broadcaster and register with WindowSystem.
+        Set up the context: create broadcaster, register with WindowSystem,
+        and call _on_context_enter() for subclass initialization.
 
         Acquires the EventDispatcher from the engine, creates a Broadcaster
         component, and publishes paint_register so WindowSystem adds this
-        context to its paint list.
+        context to its paint list. After registration, _on_context_enter()
+        is called so subclasses can subscribe to events using _dispatcher.
         """
         from beatclicker.engine import engine
 
-        dispatcher = engine.get_system_by_name("EventDispatcher")
-        self._broadcaster = Broadcaster(dispatcher)
+        self._dispatcher = engine.get_system_by_name("EventDispatcher")
+        self._broadcaster = Broadcaster(self._dispatcher)
         self.add_component(self._broadcaster)
         self._broadcaster.publish(
             "paint_register",
             widget_context=self,
             z_index=self.z_index
         )
+        self._on_context_enter()
+
+    def _on_context_enter(self) -> None:
+        """
+        Subclass initialization hook, called after paint_register is published.
+
+        Override to subscribe to events using _dispatcher, or perform any
+        other setup that requires engine systems to be available.
+        No super() call needed.
+        """
+
+    def _on_context_exit(self) -> None:
+        """
+        Subclass cleanup hook, called before paint_unregister is published.
+
+        Override for any cleanup needed before the context is removed from
+        the WindowSystem paint list. No super() call needed.
+        """
 
     def _on_tear_down(self) -> None:
         """
         Tear down the context: notify WindowSystem to remove from paint list.
 
-        Publishes paint_unregister before components are torn down, so the
-        Broadcaster is still active during this call.
+        Calls _on_context_exit() for subclass cleanup, then publishes
+        paint_unregister. The Broadcaster is still active during both calls.
         """
+        self._on_context_exit()
         if self._broadcaster is not None:
             self._broadcaster.publish("paint_unregister", widget_context=self)
 
