@@ -147,7 +147,7 @@ class GameElement(ABC):
     @final
     def set_up(self) -> None:
         """
-        Perform initialization after registration with a GameMode.
+        Acquire resources and initialize this element and its subtree.
 
         Sealed. Override _on_set_up() to perform element-specific initialization.
         Calls _on_set_up(), then set_up() on all children.
