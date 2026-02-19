@@ -145,15 +145,14 @@ class WindowSystem(System):
 
     def render(self) -> None:
         """
-        Draw all visible WidgetContexts in z-order and flip the display.
+        Paint all visible WidgetContexts in z-order and flip the display.
 
         Iterates the paint list from lowest to highest z_index, calling
-        _on_render() on each visible context. Flips the display when done.
+        paint_context() on each visible context. Flips the display when done.
         """
         surface = self.surface
         for ctx in self._paint_list:
-            if ctx.visible:
-                ctx._on_render(surface)
+            ctx.paint_context(surface)
         pygame.display.flip()
 
     def handle_event(self, event: Any) -> bool:

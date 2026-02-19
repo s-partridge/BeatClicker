@@ -3,8 +3,8 @@ Base class for game scenes that own and drive GameElements.
 
 A GameMode represents a distinct phase of the game — gameplay, main menu,
 pause screen, etc. It owns a collection of GameElements and drives their
-update/render/event lifecycle. Switching modes tears down one set of
-elements and sets up the next.
+update/event lifecycle. Switching modes tears down one set of elements
+and sets up the next.
 
 Classes:
     GameMode: ABC for game scenes with element management and lifecycle
@@ -20,8 +20,8 @@ class GameMode(ABC):
     """
     Abstract base class for game scenes.
 
-    GameMode owns a list of top-level GameElements and drives their
-    lifecycle. enter() sets up all elements and calls _on_enter().
+    GameMode owns a list of top-level GameElements and drives their update
+    and event lifecycle. enter() sets up all elements and calls _on_enter().
     exit() calls _on_exit() and tears down all elements.
 
     Template Method Pattern
@@ -111,19 +111,6 @@ class GameMode(ABC):
         """
         for element in self._elements:
             element.update(dt)
-
-    def render(self, surface: object) -> None:
-        """
-        Render all registered elements.
-
-        Traverses the element list and calls render(surface) on each.
-        The active/renderable flags on each element control traversal.
-
-        :param surface: The surface to render to (typically pygame.Surface)
-        :type surface: object
-        """
-        for element in self._elements:
-            element.render(surface)
 
     def handle_event(self, event: object) -> bool:
         """

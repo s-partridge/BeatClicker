@@ -35,8 +35,7 @@ class WidgetContext(GameElement):
     A GameElement that owns a root Widget subtree and bridges the two hierarchies.
 
     WidgetContext participates in the GameElement lifecycle (set_up, update,
-    tear_down) but is not renderable via the GameMode traversal (renderable=False).
-    Instead, it registers with WindowSystem via paint events and is rendered
+    tear_down). It registers with WindowSystem via paint events and is painted
     directly by WindowSystem in global z-order.
 
     UI Events
@@ -49,14 +48,14 @@ class WidgetContext(GameElement):
     ------------------
     On set_up, publishes paint_register to notify WindowSystem. On tear_down,
     publishes paint_unregister. WindowSystem maintains a z-sorted list of
-    WidgetContext references and calls _on_render() on each visible context.
+    WidgetContext references and calls paint_context() on each visible context.
 
     Instance Variables
     ==================
 
     :ivar z_index: Global render order in the WindowSystem paint list.
     :vartype z_index: int
-    :ivar visible: When False, _on_render() is skipped by WindowSystem.
+    :ivar visible: When False, paint_context() is skipped by WindowSystem.
     :vartype visible: bool
     :ivar _root: The root widget of this context's widget subtree.
     :vartype _root: Widget
@@ -84,7 +83,7 @@ class WidgetContext(GameElement):
         :param name: Human-readable name for debugging. Defaults to class name.
         :type name: str or None
         """
-        super().__init__(name=name, active=True, updatable=True, renderable=False)
+        super().__init__(name=name, active=True, updatable=True)
         self.z_index: int = z_index
         self.visible: bool = True
         self._root: Widget = root
@@ -188,13 +187,14 @@ class WidgetContext(GameElement):
         """
         self._root.update(dt)
 
-    def _on_render(self, surface: pygame.Surface) -> None:
+    def paint_context(self, surface: pygame.Surface) -> None:
         """
-        Render the widget subtree if visible.
+        Paint the widget subtree to the surface.
 
-        Called directly by WindowSystem (not via the GameMode traversal).
+        Called by WindowSystem each frame for each visible registered context.
+        Skipped entirely if visible is False.
 
-        :param surface: The PyGame surface to render to.
+        :param surface: The PyGame surface to paint to.
         :type surface: pygame.Surface
         """
         if self.visible:

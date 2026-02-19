@@ -3,8 +3,8 @@ Core engine class that runs the main game loop.
 
 The Engine maintains a systems registry and an active GameMode. It
 orchestrates the main loop: handle_events → active_mode.update(dt) →
-active_mode.render(surface) → system render hooks. Fully agnostic — makes no
-assumptions about what systems or mode are registered.
+system render hooks. Fully agnostic — makes no assumptions about what
+systems or mode are registered.
 
 Classes:
     Engine: Main loop runner with system registry and active GameMode
@@ -38,8 +38,7 @@ class Engine:
 
     1. handle_events: Poll pygame events; distribute to systems then active mode
     2. active_mode.update(dt): Update game elements via mode traversal
-    3. active_mode.render(surface): Render game elements via mode traversal
-    4. System render hooks: WindowSystem flips the display
+    3. System render hooks: WindowSystem paints registered contexts and flips
 
     Instance Variables
     ==================
@@ -239,23 +238,9 @@ class Engine:
         """
         Run the render phase.
 
-        Retrieves the surface from the first system that provides one,
-        then calls active_mode.render(surface) for game element rendering.
-        System render hooks are called after (e.g. WindowSystem flips).
+        Calls render() on all registered systems. WindowSystem paints all
+        registered WidgetContexts in z-order and flips the display.
         """
-        # Get the render surface from any system that provides one
-        surface = None
-        for system in self._systems.values():
-            if hasattr(system, "surface"):
-                try:
-                    surface = system.surface
-                    break
-                except RuntimeError:
-                    pass
-
-        if self._active_mode is not None and surface is not None:
-            self._active_mode.render(surface)
-
         for system in self._systems.values():
             system.render()
 

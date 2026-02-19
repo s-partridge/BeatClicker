@@ -2,13 +2,12 @@
 Base class for game entities within a GameMode.
 
 GameElements are the tree-structured entities that live inside a GameMode —
-managers, controllers, widgets, and any other objects with lifecycle and
-behavior. Each element can own child elements; lifecycle cascades down the
-tree. Capability flags (active, updatable, renderable) prune traversal.
+managers, controllers, widget contexts, and any other objects with lifecycle
+and behavior. Each element can own child elements; lifecycle cascades down
+the tree. Capability flags (active, updatable) prune update traversal.
 
 Classes:
-    GameElement: ABC for game entities with lifecycle, tree structure, and
-                 capability flags
+    GameElement: ABC for game entities with lifecycle and tree structure
 """
 
 import logging
@@ -45,8 +44,8 @@ class GameElement(ABC):
 
     GameElements form a tree: each element owns child elements. Lifecycle
     cascades down the tree — set_up() and tear_down() are called on all
-    children automatically. Capability flags (active, updatable, renderable)
-    control whether update() and render() traverse a subtree.
+    children automatically. Capability flags (active, updatable) control
+    whether update() traverses a subtree.
 
     Template Method Pattern
     =======================
@@ -57,15 +56,12 @@ class GameElement(ABC):
     Capability Flags
     ================
 
-    :ivar active: When False, update() and render() skip this element and
-                  its entire subtree.
+    :ivar active: When False, update() skips this element and its entire
+                  subtree.
     :vartype active: bool
     :ivar updatable: When False, _on_update() is not called on this element.
                      Children may still be updated if active is True.
     :vartype updatable: bool
-    :ivar renderable: When False, _on_render() is not called on this element.
-                      Children may still be rendered if active is True.
-    :vartype renderable: bool
 
     Instance Variables
     ==================
@@ -85,28 +81,23 @@ class GameElement(ABC):
         name: str | None = None,
         active: bool = True,
         updatable: bool = True,
-        renderable: bool = False
     ) -> None:
         """
         Initialize the game element.
 
         :param name: Human-readable name. Defaults to class name.
         :type name: str or None
-        :param active: Whether this element participates in update/render.
+        :param active: Whether this element participates in update traversal.
                        Defaults to True.
         :type active: bool
         :param updatable: Whether _on_update() is called on this element.
                           Defaults to True.
         :type updatable: bool
-        :param renderable: Whether _on_render() is called on this element.
-                           Defaults to False.
-        :type renderable: bool
         """
         self._element_id: int = _allocate_element_id()
         self.element_name: str = name if name is not None else self.__class__.__name__
         self.active: bool = active
         self.updatable: bool = updatable
-        self.renderable: bool = renderable
         self._children: list["GameElement"] = []
         self._components: list[Component] = []
 
@@ -192,36 +183,6 @@ class GameElement(ABC):
 
         :param dt: Time elapsed since last frame in seconds
         :type dt: float
-        """
-        pass
-
-    def render(self, surface: object) -> None:
-        """
-        Render this element and its subtree.
-
-        Skips this element and its subtree if active is False.
-        Calls _on_render() if renderable, then recurses into children.
-
-        :param surface: The surface to render to (typically pygame.Surface)
-        :type surface: object
-        """
-        if not self.active:
-            return
-
-        if self.renderable:
-            self._on_render(surface)
-
-        for child in self._children:
-            child.render(surface)
-
-    def _on_render(self, surface: object) -> None:
-        """
-        Element-specific render hook.
-
-        Override to draw this element to the surface.
-
-        :param surface: The surface to render to
-        :type surface: object
         """
         pass
 
