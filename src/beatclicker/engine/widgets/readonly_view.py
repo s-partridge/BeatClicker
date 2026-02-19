@@ -28,7 +28,7 @@ class ReadOnlyView(Widget, ABC):
     Instance Variables
     ==================
 
-    Inherits all instance variables from Widget and GameElement.
+    Inherits all instance variables from Widget.
     """
 
     def handle_event(self, event: pygame.event.Event) -> bool:
