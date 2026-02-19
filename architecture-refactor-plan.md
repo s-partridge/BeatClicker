@@ -778,32 +778,19 @@ Convert Game to pure setup:
 
 ### Phase 9: WidgetContext Architecture
 
-1. Rewrite `engine/widgets/widget.py` — Widget is a standalone ABC (no GameElement
-   inheritance). Keeps `z_index`, `visible`, `enabled`, `update(dt)`, `draw(surface)`,
-   `handle_event(event)`. Adds `_widget_context` reference and `fire_event(event_name,
-   **params)` which calls `_widget_context.receive_event(self, event_name, **params)`
-2. Rewrite `engine/widgets/container.py` — `_children: list[Widget]` (z-sorted).
-   `add_child()` propagates `_widget_context` to the new child. `draw()` draws self then
-   children in z-order. No GameElement ancestry.
-3. Create `engine/widgets/widget_context.py` — `WidgetContext(GameElement)` with
-   `visible`, `_root: Widget`, dispatch table `dict[tuple[Widget, str], Callable]`,
-   `register_handler()`, `receive_event()`. `_on_set_up()` publishes `paint_register`.
-   `_on_tear_down()` publishes `paint_unregister`. Delegates `_on_update`, `_on_render`,
-   `_on_handle_event` to `_root`.
-4. Update `engine/systems/window_system.py` — subscribe to `paint_register`,
-   `paint_unregister`, `paint_reorder` in `_on_set_up()`. Maintain z-sorted paint list
-   of WidgetContexts. `render()` iterates list: checks `ctx.visible`, calls
-   `ctx.render(surface)`, then flips.
-5. Update all concrete widget classes (`Label`, `Button`, `Panel`, `ReadOnlyView`,
-   and all `ui/` subclasses) — remove GameElement ancestry; ensure `update()`, `draw()`,
-   `handle_event()` signatures match new Widget base.
-6. Create concrete WidgetContext subclasses in `core/`:
-   - `GameHUDContext` — owns CurrencyDisplay, BeatIcon, ChainDisplay, TempoBar
-   - `StoreContext` — owns StorePanel
-   - `MenuContext` — owns MenuTab, CalibrationPanel
-7. Update `core/bc_game_mode.py` — `_on_enter()` creates and registers the concrete
-   WidgetContexts as GameElements instead of building root_panel directly.
-8. Update `engine/__init__.py` to export `WidgetContext`.
+1. Rewrite `engine/widgets/widget.py` — remove GameElement inheritance; add
+   `_widget_context` and `fire_event()`
+2. Rewrite `engine/widgets/container.py` — Widget-only children; `add_child()`
+   propagates `_widget_context`; no GameElement ancestry
+3. Create `engine/widgets/widget_context.py` — `WidgetContext(GameElement)` per
+   architecture spec
+4. Update `engine/systems/window_system.py` — subscribe to paint events; maintain
+   z-sorted WidgetContext paint list; `render()` iterates list and flips
+5. Update all concrete widget classes in `engine/widgets/widgets.py` and `ui/` —
+   remove GameElement ancestry
+6. Create `core/game_hud_context.py`, `core/store_context.py`, `core/menu_context.py`
+7. Update `core/bc_game_mode.py` — register WidgetContexts instead of root_panel
+8. Update `engine/__init__.py` to export `WidgetContext`
 
 ### Phase 10: Lifecycle Template Method Pattern
 
