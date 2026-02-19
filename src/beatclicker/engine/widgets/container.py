@@ -1,15 +1,14 @@
 """
-Base class for widgets that contain child widgets.
+Concrete widget for holding and managing child widgets.
 
-Containers manage a z-sorted list of child widgets. Rendering cascades through
+Container manages a z-sorted list of child widgets. Rendering cascades through
 draw() calls; update() and event routing cascade through direct child iteration.
-Containers are responsible for propagating _parent references when children are added.
+add_child() sets the child's _parent reference for upward event bubbling.
 
 Classes:
-    Container: ABC for widgets that own child widgets
+    Container: Concrete widget that owns child widgets
 """
 
-from abc import ABC
 from typing import Any
 
 import pygame
@@ -17,13 +16,13 @@ import pygame
 from beatclicker.engine.widgets.widget import Widget
 
 
-class Container(Widget, ABC):
+class Container(Widget):
     """
-    Abstract base class for widgets that contain children.
+    Concrete widget that holds and manages child widgets.
 
-    Containers maintain their children in z-sorted order. Rendering, update,
-    and event routing all cascade to children from this class. Subclasses
-    draw their own visuals first, then call super().draw() to render children.
+    Maintains children in z-sorted order. Rendering, update, and event
+    routing all cascade to children. Subclasses that add their own visuals
+    (backgrounds, borders) should draw them first, then call super().draw().
 
     Event Routing
     -------------
