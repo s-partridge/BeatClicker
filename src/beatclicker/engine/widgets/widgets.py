@@ -76,7 +76,7 @@ class Label(ReadOnlyView):
         """
         self.text = text
 
-    def draw(self, surface: pygame.Surface) -> None:
+    def paint(self, surface: pygame.Surface) -> None:
         """
         Render the label text to the surface.
 
@@ -142,7 +142,7 @@ class Panel(Container):
         self.border_width = border_width
         self.rect = pygame.Rect(position[0], position[1], width, height)
 
-    def draw(self, surface: pygame.Surface) -> None:
+    def paint(self, surface: pygame.Surface) -> None:
         """
         Render the panel background and border, then draw children.
 
@@ -153,7 +153,7 @@ class Panel(Container):
         if self.border_color is not None:
             pygame.draw.rect(surface, self.border_color, self.rect,
                              self.border_width)
-        super().draw(surface)
+        super().paint(surface)
 
 
 class Button(Widget):
@@ -244,7 +244,7 @@ class Button(Widget):
                 return True
         return False
 
-    def draw(self, surface: pygame.Surface) -> None:
+    def paint(self, surface: pygame.Surface) -> None:
         """
         Render the button to the surface.
 

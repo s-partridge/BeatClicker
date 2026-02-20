@@ -205,7 +205,7 @@ class MenuTab(Container):
         # Update children
         super().update(dt)
 
-    def draw(self, surface: pygame.Surface) -> None:
+    def paint(self, surface: pygame.Surface) -> None:
         """
         Render the menu tab and dropdown overlay if open.
 
@@ -234,6 +234,6 @@ class MenuTab(Container):
 
         # Draw dropdown overlay if open (NOTE: This is not a true child widget)
         if self.menu_open:
-            self.panel.draw(surface)
-            self.save_button.draw(surface)
-            self.load_button.draw(surface)
+            self.panel.paint(surface)
+            self.save_button.paint(surface)
+            self.load_button.paint(surface)

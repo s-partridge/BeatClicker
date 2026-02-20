@@ -2,7 +2,7 @@
 Concrete widget for holding and managing child widgets.
 
 Container manages a z-sorted list of child widgets. Rendering cascades through
-draw() calls; update() and event routing cascade through direct child iteration.
+paint() calls; update() and event routing cascade through direct child iteration.
 add_child() sets the child's _parent reference for upward event bubbling.
 
 Classes:
@@ -21,8 +21,8 @@ class Container(Widget):
     Concrete widget that holds and manages child widgets.
 
     Maintains children in z-sorted order. Rendering, update, and event
-    routing all cascade to children. Subclasses that add their own visuals
-    (backgrounds, borders) should draw them first, then call super().draw().
+    routing all cascade to children.     Subclasses that add their own visuals
+    (backgrounds, borders) should draw them first, then call super().paint().
 
     Event Routing
     -------------
@@ -80,19 +80,19 @@ class Container(Widget):
         for child in self._children:
             child.update(dt)
 
-    def draw(self, surface: pygame.Surface) -> None:
+    def paint(self, surface: pygame.Surface) -> None:
         """
         Draw all visible children in z-order.
 
         Subclasses that need their own visual (background, border, etc.)
-        should draw it first, then call super().draw(surface).
+        should draw it first, then call super().paint(surface).
 
         :param surface: The PyGame surface to render to.
         :type surface: pygame.Surface
         """
         for child in self._children:
             if child.visible:
-                child.draw(surface)
+                child.paint(surface)
 
     def handle_event(self, event: Any) -> bool:
         """

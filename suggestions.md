@@ -4,15 +4,7 @@ Known improvements identified during architecture review. None are blockers.
 
 ---
 
-## 1. Rename `Widget.draw()` → `Widget.paint()`
-
-`Widget.draw(surface)` uses a different verb from the rest of the paint pipeline.
-`WidgetContext.paint_context()` and the `paint_register`/`paint_unregister`/`paint_reorder`
-event names all use "paint." Widget and its subclasses (Container, ReadOnlyView, Label,
-Panel, Button, and all `ui/` subclasses) should follow the same convention.
-
-`System.render()` and `WindowSystem.render()` stay unchanged — "render" is correct at
-the rasterization level.
+## 1. Rename `Widget.draw()` → `Widget.paint()` ✅
 
 ---
 

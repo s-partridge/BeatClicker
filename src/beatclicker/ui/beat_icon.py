@@ -107,7 +107,7 @@ class BeatIcon(Widget):
         if self.pulse_timer > 0:
             self.pulse_timer = max(0.0, self.pulse_timer - dt)
 
-    def draw(self, surface: pygame.Surface) -> None:
+    def paint(self, surface: pygame.Surface) -> None:
         """
         Render the beat icon with pulse animation.
 

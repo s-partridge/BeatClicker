@@ -198,7 +198,7 @@ class WidgetContext(GameElement):
         :type surface: pygame.Surface
         """
         if self.visible:
-            self._root.draw(surface)
+            self._root.paint(surface)
 
     def _on_handle_event(self, event: Any) -> bool:
         """

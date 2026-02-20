@@ -21,7 +21,7 @@ class ReadOnlyView(Widget, ABC):
     Abstract base class for display-only widgets.
 
     ReadOnlyViews never consume events and have no per-frame update logic
-    by default. Subclasses only need to implement draw().
+    by default. Subclasses only need to implement paint().
 
     Override _on_update() if the widget needs animations or time-based behavior.
 

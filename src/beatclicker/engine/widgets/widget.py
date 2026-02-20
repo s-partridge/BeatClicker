@@ -43,15 +43,15 @@ class Widget(ABC):
     widget knows its parent (another Widget or the owning WidgetContext) and can
     propagate UI events upward via fire_event().
 
-    Rendering is driven by draw(), which subclasses implement. Container subclasses
-    are responsible for cascading draw() calls to their children.
+    Rendering is driven by paint(), which subclasses implement. Container subclasses
+    are responsible for cascading paint() calls to their children.
 
     Instance Variables
     ==================
 
     :ivar z_index: Render order within parent container (higher = on top).
     :vartype z_index: int
-    :ivar visible: When False, draw() is skipped.
+    :ivar visible: When False, paint() is skipped.
     :vartype visible: bool
     :ivar enabled: When False, event handling is skipped.
     :vartype enabled: bool
@@ -90,12 +90,12 @@ class Widget(ABC):
         """
 
     @abstractmethod
-    def draw(self, surface: pygame.Surface) -> None:
+    def paint(self, surface: pygame.Surface) -> None:
         """
         Render this widget to the surface.
 
         Implement to draw this widget's visual content. Container subclasses must
-        also call draw() on their children to propagate rendering down the tree.
+        also call paint() on their children to propagate rendering down the tree.
 
         :param surface: The PyGame surface to render to.
         :type surface: pygame.Surface

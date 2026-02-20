@@ -135,7 +135,7 @@ class TempoBar(ReadOnlyView):
         """
         return self.beats_visible
 
-    def draw(self, surface: pygame.Surface) -> None:
+    def paint(self, surface: pygame.Surface) -> None:
         """
         Render the tempo bar.
 
