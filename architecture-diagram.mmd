@@ -1,27 +1,30 @@
 %%{init: {'theme': 'base', 'themeVariables': { 'primaryColor': '#2d3748', 'primaryTextColor': '#fff', 'primaryBorderColor': '#4a5568', 'lineColor': '#718096', 'secondaryColor': '#4a5568', 'tertiaryColor': '#1a202c'}}}%%
 
 flowchart TB
-    subgraph GameSetup["Game (Setup Only)"]
-        G1[Creates systems and actors]
-        G2[Registers with Engine]
-        G3[Starts engine.run]
+    subgraph Scaffold["Game Scaffold"]
+        G1[Creates systems]
+        G2[Creates starting game mode]
     end
 
-    subgraph EngineCore["Engine (Singleton)"]
+    subgraph Engine["Engine (Singleton)"]
         E1[System Registry]
         E2[Actor Registry]
         E3[Runs main loop]
         E4[Calls set_up / tear_down]
-        Chrono["Chrono\n(Timing - owned by Engine)"]
+    end
+
+    subgraph GameMode["GameMode"]
+        GM1[GameEntities]
     end
 
     subgraph Systems["Systems (engine/systems/)"]
         EventDispatcher["EventDispatcher\n(Pub/sub channels)"]
         WindowSystem["WindowSystem\n(PyGame, widget tree)"]
         AudioSystem["AudioSystem\n(FluidSynth)"]
+        Chrono["Chrono"]
     end
 
-    subgraph Components["Components (engine/components/)"]
+    subgraph Components["Components"]
         ComponentABC["Component ABC"]
         Broadcaster["Broadcaster"]
         Listener["Listener"]
@@ -29,7 +32,7 @@ flowchart TB
         ComponentABC --> Listener
     end
 
-    subgraph Actors["Actors (core/)"]
+    subgraph GameEntities["GameEntity"]
         PlayerController["PlayerController\n(User input)"]
         Store["Store\n(Pricing, transactions)"]
         MusicController["MusicController\n(Beat/Pattern)"]
@@ -39,6 +42,10 @@ flowchart TB
     subgraph State["State (Pure Data)"]
         PlayerState["PlayerState\n- notes\n- inventory\n- calibration"]
         SessionState["SessionState\n- runtime data"]
+    end
+
+    subgraph WidgetContext["WidgetContext"]
+        Widget["Root Widget"]
     end
 
     subgraph WidgetHierarchy["Widgets"]
@@ -74,14 +81,17 @@ flowchart TB
         Catalog["Catalog\n(Instruments)"]
     end
 
-    GameSetup -->|"registers"| EngineCore
-    EngineCore -->|"manages"| Systems
-    EngineCore -->|"manages"| Actors
-    EngineCore -->|"owns"| Chrono
-    Actors -->|"read/write"| State
-    Actors -->|"use"| StaticData
-    Actors -->|"own"| Components
-    WindowSystem -->|"manages"| WidgetHierarchy
-    GameWidgets -->|"own"| Components
+    Scaffold -->|"initializes"| Systems
+    Scaffold -->|"initializes"| GameMode
+    Scaffold -->|"initializes"| Engine
+    Engine -->|"manages"| Systems
+    Engine -->|"manages"| GameMode
+    GameMode -->|"manages"| GameEntities
+    GameEntities -->|"read/write"| State
+    GameEntities -->|"use"| StaticData
+    GameEntities -->|"own"| Components
+    WidgetContext -->|"is a"| GameEntities
+    WidgetContext -->|"manages"| WidgetHierarchy
+    WindowSystem -->|"displays"| WidgetHierarchy
     Broadcaster -->|"publish"| EventDispatcher
     Listener -->|"subscribe"| EventDispatcher
