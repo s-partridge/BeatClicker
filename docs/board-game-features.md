@@ -66,13 +66,15 @@ If more than one kind of owner needs those rules, owners can hold a shared compo
 
 ## 2. Scene Elements and Transforms
 
-### Affine2D
+### Vec2 and Affine2D
 
-A small immutable 2D affine transform value type in a new `engine/math/` package, with composition, inversion, and point application. It mirrors Constitution's `Mat4f::compose` and `rigidInverse` in two dimensions and keeps transform math testable without pygame.
+Small immutable value types in a new `engine/math/` package: `Vec2` for 2D points and directions, and `Affine2D` for 2D affine transforms, with composition, inversion, and point application. `Affine2D` mirrors Constitution's `Mat4f::compose` and `rigidInverse` in two dimensions.
+
+The engine uses its own math types rather than pygame's. The engine is moving away from pygame, and new code should not add dependencies on it.
 
 ### TransformComponent
 
-Holds a 2D position (world units), rotation, and scale, and produces an `Affine2D` from local space to world space. The transform is rebuilt only when a value changes.
+Holds a 2D position (world units), rotation (radians, matching Python's `math` module), and scale, and produces an `Affine2D` from local space to world space. The transform is rebuilt only when a value changes.
 
 ### SceneElement
 
@@ -202,9 +204,7 @@ Each step includes tests.
 
 ## Open Questions
 
-1. Should the engine use its own `Vec2` and `Affine2D` types, or `pygame.math.Vector2`? Own types keep the math independent of pygame, consistent with `suggestions.md` item 3.
-2. Should rotation be stored in radians or degrees?
-3. Should the drawable registry live in WindowSystem, or in a separate scene rendering System?
-4. Should the engine provide a base `Command` type for controller actions? Commands would support AI players, undo, and replays.
-5. The map format specification currently lives in Space Game's `docs/map-format.md`. Since the engine implements it, should it move to BeatClicker's `docs/`?
-6. Where should a dice-rolling helper live: the engine, or the game?
+1. Should the drawable registry live in WindowSystem, or in a separate scene rendering System?
+2. Should the engine provide a base `Command` type for controller actions? Commands would support AI players, undo, and replays.
+3. The map format specification currently lives in Space Game's `docs/map-format.md`. Since the engine implements it, should it move to BeatClicker's `docs/`?
+4. Where should a dice-rolling helper live: the engine, or the game?
