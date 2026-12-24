@@ -68,13 +68,17 @@ If more than one kind of owner needs those rules, owners can hold a shared compo
 
 ### Vec2 and Affine2D
 
-Small immutable value types in a new `engine/math/` package: `Vec2` for 2D points and directions, and `Affine2D` for 2D affine transforms, with composition, inversion, and point application. `Affine2D` mirrors Constitution's `Mat4f::compose` and `rigidInverse` in two dimensions.
+Small immutable value types in a new `engine/math/` package: `Vec2` for 2D points and directions, and `Affine2D` for 2D affine transforms, with composition, inversion, and point application. `Affine2D.compose` mirrors Constitution's `Mat4f::compose` (translation, rotation, and scale combined as T·R·S), and `@` plays the role of C++'s matrix `operator*`.
+
+Constitution's `rigidInverse` is not mirrored. It is faster than a general inverse but silently wrong for any transform with scale, and in Python the speed difference does not matter. `Affine2D` provides only the general inverse.
 
 The engine uses its own math types rather than pygame's. The engine is moving away from pygame, and new code should not add dependencies on it.
 
 ### TransformComponent
 
-Holds a 2D position (world units), rotation (radians, matching Python's `math` module), and scale, and produces an `Affine2D` from local space to world space. The transform is rebuilt only when a value changes.
+Holds a 2D position (world units), rotation (radians, matching Python's `math` module), and scale, and produces an `Affine2D` from local space to world space.
+
+The matrix is rebuilt only when a value changes, and the rebuild happens when the matrix is read rather than during `update()`. Constitution rebuilds during `update()`, which leaves the matrix stale between a change and the next frame. Rebuilding on read is always current, and turn-based code and tests can read it without running a frame.
 
 ### SceneElement
 
@@ -90,11 +94,13 @@ There is no transform tree yet. Following Constitution, it waits until something
 
 `CameraElement` is a `SceneElement` whose root transform is a `CameraComponent`.
 
-WindowSystem owns a default `CameraElement`, which is Constitution's next planned step.
+The rendering System (see [Drawables](#drawables)) owns a default `CameraElement`. Constitution currently plans to give the default camera to WindowSystem; with drawing separated from the window, the camera belongs with drawing.
 
 ### Drawables
 
-`DrawComponent` is an abstract component attached to a `SceneElement`. It draws in world units through a transform supplied at draw time. On set up, it registers with WindowSystem through the EventDispatcher (`draw_register`); on tear down, it unregisters (`draw_unregister`). This is the same pattern WidgetContexts use for the paint list. WindowSystem owns the registry, so the system owns its data.
+`DrawComponent` is an abstract component attached to a `SceneElement`. It draws in world units through a transform supplied at draw time. On set up, it registers with a rendering System through the EventDispatcher (`draw_register`); on tear down, it unregisters (`draw_unregister`). This is the same pattern WidgetContexts use for the paint list. The rendering System owns the registry, so the system owns its data.
+
+Drawables do not belong to WindowSystem. Even though rendering happens within a window, they are different concerns: WindowSystem owns the display and presents each frame, and the rendering System owns drawables and cameras and draws the scene onto the window's surface.
 
 Each drawable has a `layer` for ordering.
 
@@ -107,6 +113,8 @@ Concrete drawables provided by the engine:
 
 1. Scene pass: drawables in layer order, through the active camera.
 2. UI pass: WidgetContexts in z-order, in screen space, as today.
+
+The Engine calls each System's `render()` in registration order, and registration order is also set-up order. The rendering System needs the window's surface, so it must be set up after WindowSystem, but it must draw before WindowSystem paints the UI and presents the frame. Step 3 needs to resolve this, for example by splitting WindowSystem's paint and present into separate phases.
 
 ### Picking
 
@@ -204,7 +212,6 @@ Each step includes tests.
 
 ## Open Questions
 
-1. Should the drawable registry live in WindowSystem, or in a separate scene rendering System?
-2. Should the engine provide a base `Command` type for controller actions? Commands would support AI players, undo, and replays.
-3. The map format specification currently lives in Space Game's `docs/map-format.md`. Since the engine implements it, should it move to BeatClicker's `docs/`?
-4. Where should a dice-rolling helper live: the engine, or the game?
+1. Should the engine provide a base `Command` type for controller actions? Commands would support AI players, undo, and replays.
+2. The map format specification currently lives in Space Game's `docs/map-format.md`. Since the engine implements it, should it move to BeatClicker's `docs/`?
+3. Where should a dice-rolling helper live: the engine, or the game?
