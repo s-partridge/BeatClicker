@@ -1,0 +1,149 @@
+"""
+Mapping between axial hex coordinates and 2D points.
+
+HexLayout positions hexes in a continuous 2D space: it gives the center point
+and corner points of any hex, and finds the hex containing any point. The
+space is a layout space with y increasing downward. It is not tied to the
+screen; converting layout points to screen pixels is the job of whatever
+presents the grid.
+
+Classes:
+    HexLayout: Converts between hex coordinates and 2D layout points
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+
+from beatclicker.engine.hex.hex_coord import HexCoord
+from beatclicker.engine.hex.orientation import HexOrientation
+
+
+@dataclass(frozen=True, slots=True)
+class _OrientationMatrix:
+    """
+    Coefficients for converting between axial coordinates and points.
+
+    forward_* convert axial to point; inverse_* convert point to axial.
+    start_angle is the angle of the first corner, in sixths of a turn.
+    """
+
+    forward_qx: float
+    forward_rx: float
+    forward_qy: float
+    forward_ry: float
+    inverse_xq: float
+    inverse_yq: float
+    inverse_xr: float
+    inverse_yr: float
+    start_angle: float
+
+
+# Conversion coefficients for each orientation, for a hex with unit size
+_SQRT3 = math.sqrt(3.0)
+_ORIENTATION_MATRICES: dict[HexOrientation, _OrientationMatrix] = {
+    HexOrientation.POINTY: _OrientationMatrix(
+        forward_qx=_SQRT3, forward_rx=_SQRT3 / 2.0,
+        forward_qy=0.0, forward_ry=1.5,
+        inverse_xq=_SQRT3 / 3.0, inverse_yq=-1.0 / 3.0,
+        inverse_xr=0.0, inverse_yr=2.0 / 3.0,
+        start_angle=0.5,
+    ),
+    HexOrientation.FLAT: _OrientationMatrix(
+        forward_qx=1.5, forward_rx=0.0,
+        forward_qy=_SQRT3 / 2.0, forward_ry=_SQRT3,
+        inverse_xq=2.0 / 3.0, inverse_yq=0.0,
+        inverse_xr=-1.0 / 3.0, inverse_yr=_SQRT3 / 3.0,
+        start_angle=0.0,
+    ),
+}
+
+
+@dataclass(frozen=True, slots=True)
+class HexLayout:
+    """
+    Converts between axial hex coordinates and 2D layout points.
+
+    Size is the distance from a hex's center to its corners. Separate x and y
+    sizes allow hexes that are stretched or squashed along one axis; equal
+    sizes produce regular hexes. A regular pointy-top hex is sqrt(3) * size
+    wide and 2 * size tall; a regular flat-top hex is 2 * size wide and
+    sqrt(3) * size tall.
+
+    :ivar orientation: Orientation of the hexes
+    :vartype orientation: HexOrientation
+    :ivar size: Center-to-corner distance along x and y
+    :vartype size: tuple[float, float]
+    :ivar origin: Point at the center of hex (0, 0)
+    :vartype origin: tuple[float, float]
+    """
+
+    orientation: HexOrientation
+    size: tuple[float, float]
+    origin: tuple[float, float] = (0.0, 0.0)
+
+    def hex_to_point(self, coord: HexCoord) -> tuple[float, float]:
+        """
+        Get the center point of a hex.
+
+        :param coord: The hex
+        :type coord: HexCoord
+        :returns: (x, y) center point
+        :rtype: tuple[float, float]
+        """
+        matrix = _ORIENTATION_MATRICES[self.orientation]
+        x = (matrix.forward_qx * coord.q + matrix.forward_rx * coord.r) * self.size[0]
+        y = (matrix.forward_qy * coord.q + matrix.forward_ry * coord.r) * self.size[1]
+        return x + self.origin[0], y + self.origin[1]
+
+    def point_to_hex(self, x: float, y: float) -> HexCoord:
+        """
+        Get the hex containing a point.
+
+        :param x: Point x coordinate
+        :type x: float
+        :param y: Point y coordinate
+        :type y: float
+        :returns: The hex containing the point
+        :rtype: HexCoord
+        """
+        q, r = self.point_to_fractional(x, y)
+        return HexCoord.from_fractional(q, r)
+
+    def point_to_fractional(self, x: float, y: float) -> tuple[float, float]:
+        """
+        Get the fractional axial coordinates of a point.
+
+        :param x: Point x coordinate
+        :type x: float
+        :param y: Point y coordinate
+        :type y: float
+        :returns: Fractional (q, r)
+        :rtype: tuple[float, float]
+        """
+        matrix = _ORIENTATION_MATRICES[self.orientation]
+        unit_x = (x - self.origin[0]) / self.size[0]
+        unit_y = (y - self.origin[1]) / self.size[1]
+        q = matrix.inverse_xq * unit_x + matrix.inverse_yq * unit_y
+        r = matrix.inverse_xr * unit_x + matrix.inverse_yr * unit_y
+        return q, r
+
+    def get_corners(self, coord: HexCoord) -> list[tuple[float, float]]:
+        """
+        Get the six corner points of a hex.
+
+        :param coord: The hex
+        :type coord: HexCoord
+        :returns: Corner points in clockwise order as displayed with y
+                  increasing downward
+        :rtype: list[tuple[float, float]]
+        """
+        matrix = _ORIENTATION_MATRICES[self.orientation]
+        center_x, center_y = self.hex_to_point(coord)
+        corners = []
+        for corner in range(6):
+            angle = 2.0 * math.pi * (matrix.start_angle + corner) / 6.0
+            corners.append((center_x + self.size[0] * math.cos(angle),
+                            center_y + self.size[1] * math.sin(angle)))
+        return corners
