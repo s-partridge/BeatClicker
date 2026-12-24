@@ -123,7 +123,7 @@ class Entity(ABC):
         self.entity_name: str = name if name is not None else self.__class__.__name__
         self.active: bool = active
         self.updatable: bool = updatable
-        self._children: list["GameElement"] = []
+        self._children: list["Entity"] = []
         self._components: list[Component] = []
         self._state: ObjectState = ObjectState.CREATED
         self._setting_up: bool = False
@@ -148,7 +148,7 @@ class Entity(ABC):
         """
         return self._state
 
-    def add_child(self, entity: "GameElement") -> None:
+    def add_child(self, entity: "Entity") -> None:
         """
         Add a child element to this element.
 
