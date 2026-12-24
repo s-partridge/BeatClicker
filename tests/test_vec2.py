@@ -36,7 +36,7 @@ def test_dot_product() -> None:
 
 
 def test_cross_product_sign() -> None:
-    """+y is clockwise from +x when y increases downward."""
+    """+y is counterclockwise from +x when y increases upward."""
     assert Vec2(1.0, 0.0).cross(Vec2(0.0, 1.0)) == 1.0
     assert Vec2(0.0, 1.0).cross(Vec2(1.0, 0.0)) == -1.0
     assert Vec2(2.0, 1.0).cross(Vec2(4.0, 2.0)) == 0.0

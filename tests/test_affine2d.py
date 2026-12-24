@@ -44,7 +44,7 @@ def test_translation_does_not_affect_vectors() -> None:
 
 
 def test_positive_rotation_turns_x_toward_y() -> None:
-    """With y increasing downward, this is clockwise on screen."""
+    """In the engine's y-up world, this is counterclockwise."""
     rotation = Affine2D.from_rotation(QUARTER_TURN)
     assert_points_close(rotation.transform_point(Vec2(1.0, 0.0)), Vec2(0.0, 1.0))
     assert_points_close(rotation.transform_point(Vec2(0.0, 1.0)), Vec2(-1.0, 0.0))

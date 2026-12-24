@@ -40,8 +40,8 @@ class Affine2D:
     Rotation
     ========
 
-    Positive angles rotate from +x toward +y. With y increasing downward, as
-    on screen, positive angles appear clockwise.
+    Positive angles rotate from +x toward +y. In the engine's world
+    convention (x right, y up), positive angles are counterclockwise.
 
     :ivar a: Linear part, row 1 column 1
     :vartype a: float

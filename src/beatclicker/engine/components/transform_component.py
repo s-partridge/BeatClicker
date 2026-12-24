@@ -76,8 +76,8 @@ class TransformComponent(Component):
         """
         Get or set the rotation in radians.
 
-        Positive angles rotate from +x toward +y, which appears clockwise with
-        y increasing downward.
+        Positive angles rotate from +x toward +y, which is counterclockwise
+        with y increasing upward.
 
         :returns: The rotation
         :rtype: float

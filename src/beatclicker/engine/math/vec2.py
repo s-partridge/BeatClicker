@@ -45,8 +45,8 @@ class Vec2:
         Get the 2D cross product with another vector.
 
         The result is the z component of the 3D cross product. It is positive
-        when other is clockwise from this vector as displayed with y
-        increasing downward.
+        when other is counterclockwise from this vector, with y increasing
+        upward.
 
         :param other: The other vector
         :type other: Vec2
