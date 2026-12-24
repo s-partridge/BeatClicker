@@ -39,6 +39,11 @@ class BCAudioSystem(AudioSystem):
     def set_up(self) -> None:
         """
         Initialize FluidSynth and register all catalog instruments.
+
+        TODO: System.set_up() is sealed, and overriding it bypasses the
+        template method. AudioSystem initializes in _on_set_up(), so this
+        should either override _on_set_up() and call super()._on_set_up(),
+        or AudioSystem should provide a further hook for subclasses.
         """
         super().set_up()
         for instrument in self._catalog.values():
