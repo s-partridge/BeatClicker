@@ -44,7 +44,7 @@ One more principle applies to everything drawn: **positions are in world units, 
 
 ### BeatClicker Game Code
 
-BeatClicker's game code (`core/` and `ui/`) was written against the thin engine and does not use the architecture described here. It is left as is. It must keep working, but it is not updated to use new engine features. Any future refactor of BeatClicker should adopt the new architecture: scene elements, drawables, input actions, and controllers.
+BeatClicker's game code (`core/` and `ui/`) was written against the thin engine and does not use the architecture described here. Refactoring it is out of scope; this work is for the board game. When an engine change would break BeatClicker, it gets the smallest compatibility change that keeps it working, such as registering a new System in `BCScaffold`, and nothing more. Any future refactor of BeatClicker should adopt the new architecture: scene elements, drawables, input actions, and controllers.
 
 ## 1. Components
 
@@ -110,7 +110,7 @@ The rendering System (see [Drawables](#drawables)) owns a default `CameraElement
 
 `DrawComponent` is an abstract component attached to a `SceneElement`. It draws in world units through a transform supplied at draw time. On set up, it registers with a rendering System through the EventDispatcher (`draw_register`); on tear down, it unregisters (`draw_unregister`). This is the same pattern WidgetContexts use for the paint list. The rendering System owns the registry, so the system owns its data.
 
-Drawables do not belong to WindowSystem. Even though rendering happens within a window, they are different concerns: WindowSystem owns the display and presents each frame, and the rendering System owns drawables and cameras and draws the scene onto the window's surface.
+Drawables do not belong to WindowSystem. Even though rendering happens within a window, they are different concerns: WindowSystem owns the window, its surface, and presenting a finished frame, and the rendering System owns everything that is drawn.
 
 Each drawable has a `layer` for ordering.
 
@@ -119,12 +119,20 @@ Concrete drawables provided by the engine:
 - `HexGridDrawComponent`: draws every non-null tile of a hex grid in its palette color, using a `HexLayout`.
 - Shape and sprite drawables as needed. A sprite drawable rasterizes at the camera's current scale and caches the result per zoom level.
 
-### Render Order
+### The Frame
 
-1. Scene pass: drawables in layer order, through the active camera.
-2. UI pass: WidgetContexts in z-order, in screen space, as today.
+The engine follows the standard game loop: input, update (with the fixed-timestep update), then render. Constitution's notes also plan a late update before render, for things that depend on other objects' final state, such as a camera following an object.
 
-The Engine calls each System's `render()` in registration order, and registration order is also set-up order. The rendering System needs the window's surface, so it must be set up after WindowSystem, but it must draw before WindowSystem paints the UI and presents the frame. Step 3 needs to resolve this, for example by splitting WindowSystem's paint and present into separate phases.
+Render is owned by one System, the rendering System, which draws the whole frame in an order written in its own code:
+
+1. Clear.
+2. Scene passes: drawables in layer order, through each camera. One camera for now; Constitution plans a list of camera passes held by the renderer.
+3. UI pass: WidgetContexts in z-order, in screen space.
+4. Present: ask WindowSystem to show the finished frame.
+
+Pass order does not depend on System registration order. The rendering System is registered after WindowSystem because it needs the window's surface, which is a real dependency.
+
+The UI paint list moves from WindowSystem to the rendering System. WidgetContexts are unchanged: they still announce themselves with `paint_register` and `paint_unregister`, and the rendering System listens for those events instead of WindowSystem. BeatClicker's only change is that `BCScaffold` registers the rendering System.
 
 ### Picking
 
