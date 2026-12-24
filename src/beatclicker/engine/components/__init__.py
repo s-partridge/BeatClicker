@@ -1,8 +1,8 @@
 """
-Reusable components for actors and widgets.
+Reusable components.
 
-Components are composable pieces of functionality that attach to owners
-(actors, widgets) via the add_component() pattern.
+Components are composable pieces of functionality owned by elements, systems,
+or other components.
 
 Classes:
     Broadcaster: Publishes events to channels

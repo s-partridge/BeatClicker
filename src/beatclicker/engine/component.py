@@ -1,51 +1,114 @@
 """
 Base class for composable functionality components.
 
-Components are reusable pieces of functionality that attach to other objects
-(actors, widgets, etc.). They follow composition over inheritance - an actor
-"has a" Broadcaster, not "is a" Broadcaster.
+Components are reusable pieces of functionality owned by other objects. They
+follow composition over inheritance: an element "has a" Broadcaster, not "is a"
+Broadcaster.
 
 This is NOT Entity-Component-System (ECS). In ECS, components are pure data
 and systems provide all behavior. Here, components are self-contained objects
 with both data and behavior, owned by other objects.
 
+A component does not know its owner. Elements, systems, and other components
+can all own components, so there is no single owner type. A component receives
+whatever it needs (a sibling component, a system) when it is created, and its
+owner drives its lifecycle.
+
 Classes:
     Component: Base class for composable functionality
 """
+
+from typing import final
+
+from beatclicker.engine.object_state import ObjectState
 
 
 class Component:
     """
     Base class for composable functionality components.
 
-    Components attach to owners (actors, widgets) and provide reusable
-    functionality. The owner manages component lifecycle by calling set_up()
-    after adding and tear_down() before destruction.
+    The owner calls set_up() once the component is added and the owner is set
+    up, update() each frame, and tear_down() before the owner is destroyed.
 
-    Lifecycle Hooks
-    ===============
+    Template Method Pattern
+    =======================
 
-    :ivar set_up: Called once after component is added to owner
-    :ivar tear_down: Called once before owner is destroyed
+    set_up() and tear_down() are sealed and track the component's state.
+    Override _on_set_up() and _on_tear_down() for component-specific
+    initialization and cleanup. No super() calls are needed in hook
+    implementations.
+
+    update() is a direct override; there is no base-class behavior to protect.
+
+    Subclasses that define __init__ must call super().__init__().
+
+    Instance Variables
+    ==================
+
+    :ivar _state: Lifecycle state (read-only via property)
+    :vartype _state: ObjectState
     """
 
+    def __init__(self) -> None:
+        """
+        Initialize the component in the CREATED state.
+        """
+        self._state: ObjectState = ObjectState.CREATED
+
+    @property
+    def state(self) -> ObjectState:
+        """
+        Get the component's lifecycle state.
+
+        :returns: The current state
+        :rtype: ObjectState
+        """
+        return self._state
+
+    @final
     def set_up(self) -> None:
         """
-        Perform initialization after being added to an owner.
+        Initialize the component and mark it READY.
 
-        Override to perform initialization that requires access to the
-        owner or other components. Called once after add_component().
+        Sealed. Override _on_set_up() for component-specific initialization.
+        """
+        self._on_set_up()
+        self._state = ObjectState.READY
+
+    def _on_set_up(self) -> None:
+        """
+        Component-specific initialization hook.
+
+        Override to acquire resources or subscribe to events.
         """
         pass
 
+    def update(self, dt: float) -> None:
+        """
+        Perform per-frame logic.
+
+        :param dt: Time elapsed since last frame in seconds
+        :type dt: float
+        """
+        pass
+
+    @final
     def tear_down(self) -> None:
         """
-        Release resources before owner destruction.
+        Release resources and mark the component DESTROYED.
 
-        Override to release resources, unsubscribe from events, etc.
-        Called once before the owner is destroyed.
+        Sealed. Override _on_tear_down() for component-specific cleanup.
+        """
+        self._on_tear_down()
+        self._state = ObjectState.DESTROYED
+
+    def _on_tear_down(self) -> None:
+        """
+        Component-specific cleanup hook.
+
+        Override to release resources or unsubscribe from events.
         """
         pass
 
     def __repr__(self) -> str:
-        return f"{self.__class__.__name__}()"
+        return f"{self.__class__.__name__}(state={self._state.name})"

@@ -35,6 +35,7 @@ class Broadcaster(Component):
         :param dispatcher: The event dispatcher to publish through
         :type dispatcher: EventDispatcher
         """
+        super().__init__()
         self._dispatcher: EventDispatcher = dispatcher
 
     def publish(self, channel: str, **kwargs: Any) -> None:

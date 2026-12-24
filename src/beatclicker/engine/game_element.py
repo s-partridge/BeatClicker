@@ -15,6 +15,7 @@ from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, final
 
 from beatclicker.engine.component import Component
+from beatclicker.engine.object_state import ObjectState
 
 if TYPE_CHECKING:
     pass
@@ -53,14 +54,30 @@ class GameElement(ABC):
     set_up() and tear_down() are sealed. Override the _on_* hooks instead.
     No super() calls are needed in hook implementations.
 
+    Components
+    ==========
+
+    An element owns its components and drives their lifecycle:
+
+    - set_up() sets up components in the order they were added, then calls
+      _on_set_up(), then sets up children.
+    - update() updates components before calling _on_update().
+    - tear_down() calls _on_tear_down(), tears down children in reverse,
+      then tears down components in reverse.
+
+    A component added before set_up() is set up with the element. A component
+    added during set_up() (for example, from _on_set_up()) or afterward is set
+    up immediately.
+
     Capability Flags
     ================
 
     :ivar active: When False, update() skips this element and its entire
                   subtree.
     :vartype active: bool
-    :ivar updatable: When False, _on_update() is not called on this element.
-                     Children may still be updated if active is True.
+    :ivar updatable: When False, this element's components and _on_update()
+                     are not updated. Children may still be updated if active
+                     is True.
     :vartype updatable: bool
 
     Instance Variables
@@ -74,6 +91,10 @@ class GameElement(ABC):
     :vartype _children: list[GameElement]
     :ivar _components: Components owned by this element
     :vartype _components: list[Component]
+    :ivar _state: Lifecycle state (read-only via property)
+    :vartype _state: ObjectState
+    :ivar _setting_up: True while set_up() is running
+    :vartype _setting_up: bool
     """
 
     def __init__(
@@ -100,6 +121,8 @@ class GameElement(ABC):
         self.updatable: bool = updatable
         self._children: list["GameElement"] = []
         self._components: list[Component] = []
+        self._state: ObjectState = ObjectState.CREATED
+        self._setting_up: bool = False
 
     @property
     def element_id(self) -> int:
@@ -110,6 +133,16 @@ class GameElement(ABC):
         :rtype: int
         """
         return self._element_id
+
+    @property
+    def state(self) -> ObjectState:
+        """
+        Get the element's lifecycle state.
+
+        :returns: The current state
+        :rtype: ObjectState
+        """
+        return self._state
 
     def add_child(self, element: "GameElement") -> None:
         """
@@ -125,15 +158,17 @@ class GameElement(ABC):
 
     def add_component(self, component: Component) -> None:
         """
-        Add a component to this element.
+        Add a component to this element, which takes ownership of it.
 
-        The component's set_up() hook is called after adding.
+        If this element is set up or is setting up, the component is set up
+        immediately. Otherwise it is set up when this element is.
 
         :param component: The component to add
         :type component: Component
         """
         self._components.append(component)
-        component.set_up()
+        if self._setting_up or self._state is ObjectState.READY:
+            component.set_up()
 
     @final
     def set_up(self) -> None:
@@ -141,11 +176,23 @@ class GameElement(ABC):
         Acquire resources and initialize this element and its subtree.
 
         Sealed. Override _on_set_up() to perform element-specific initialization.
-        Calls _on_set_up(), then set_up() on all children.
+        Sets up components, calls _on_set_up(), then sets up all children.
         """
+        self._setting_up = True
+
+        # Only components added before set_up() are set up here. Components
+        # added from _on_set_up() are set up by add_component() as they are
+        # added, because _setting_up is already True.
+        for component in list(self._components):
+            component.set_up()
+
         self._on_set_up()
+
         for child in self._children:
             child.set_up()
+
+        self._setting_up = False
+        self._state = ObjectState.READY
 
     def _on_set_up(self) -> None:
         """
@@ -160,8 +207,9 @@ class GameElement(ABC):
         """
         Perform per-frame update logic.
 
-        Skips this element and its subtree if active is False.
-        Calls _on_update() if updatable, then recurses into children.
+        Skips this element and its subtree if active is False. If updatable,
+        updates components and calls _on_update(). Then recurses into
+        children.
 
         :param dt: Time elapsed since last frame in seconds
         :type dt: float
@@ -170,6 +218,8 @@ class GameElement(ABC):
             return
 
         if self.updatable:
+            for component in self._components:
+                component.update(dt)
             self._on_update(dt)
 
         for child in self._children:
@@ -266,7 +316,7 @@ class GameElement(ABC):
 
         Sealed. Override _on_tear_down() for element-specific cleanup.
         Calls _on_tear_down(), tears down all children in reverse order,
-        then tears down all components.
+        then tears down all components in reverse order.
         """
         self._on_tear_down()
 
@@ -274,9 +324,12 @@ class GameElement(ABC):
             child.tear_down()
         self._children.clear()
 
-        for component in self._components:
+        # Reverse order lets a component depend on components added before it
+        for component in reversed(self._components):
             component.tear_down()
         self._components.clear()
+
+        self._state = ObjectState.DESTROYED
 
     def _on_tear_down(self) -> None:
         """

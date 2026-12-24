@@ -39,6 +39,7 @@ class Listener(Component):
         :param dispatcher: The event dispatcher to subscribe through
         :type dispatcher: EventDispatcher
         """
+        super().__init__()
         self._dispatcher: EventDispatcher = dispatcher
         self._subscriptions: list[tuple[str, int]] = []
 
@@ -57,11 +58,11 @@ class Listener(Component):
         subscription_id = self._dispatcher.subscribe(channel, callback)
         self._subscriptions.append((channel, subscription_id))
 
-    def tear_down(self) -> None:
+    def _on_tear_down(self) -> None:
         """
         Unsubscribe from all channels.
 
-        Automatically called when the owner is destroyed.
+        Called by tear_down() when the owner is destroyed.
         """
         for channel, subscription_id in self._subscriptions:
             self._dispatcher.unsubscribe(channel, subscription_id)

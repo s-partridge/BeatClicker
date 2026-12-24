@@ -12,6 +12,7 @@ Classes:
     GameMode: ABC for game scenes that own GameElements
     Scaffold: ABC for bootstrapping the engine with game-specific configuration
     Component: Base for composable functionality
+    ObjectState: Lifecycle state of components and elements
     Widget: ABC for UI elements
     WidgetContext: GameElement that owns and renders a Widget subtree
 
@@ -22,6 +23,7 @@ Subpackages:
     widgets: Widget hierarchy (Widget, Container, ReadOnlyView, Label, Panel, Button)
     systems: Engine systems (EventDispatcher, WindowSystem, AudioSystem)
     components: Composable functionality (Broadcaster, Listener)
+    hex: Hex grid math (HexCoord, OffsetConvention, HexLayout)
 """
 
 from beatclicker.engine.engine import Engine, engine
@@ -30,6 +32,7 @@ from beatclicker.engine.game_element import GameElement
 from beatclicker.engine.game_mode import GameMode
 from beatclicker.engine.scaffold import Scaffold
 from beatclicker.engine.component import Component
+from beatclicker.engine.object_state import ObjectState
 from beatclicker.engine.widgets import Widget
 from beatclicker.engine.widgets.widget_context import WidgetContext
 
@@ -41,6 +44,7 @@ __all__ = [
     "GameMode",
     "Scaffold",
     "Component",
+    "ObjectState",
     "Widget",
     "WidgetContext",
 ]
