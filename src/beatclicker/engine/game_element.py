@@ -52,7 +52,11 @@ class GameElement(ABC):
     =======================
 
     set_up() and tear_down() are sealed. Override the _on_* hooks instead.
-    No super() calls are needed in hook implementations.
+
+    Lifecycle hook implementations should call super() so every ancestor's
+    hook runs: first in _on_set_up(), and last in _on_tear_down(), so
+    ancestors set up before and tear down after their subclasses. The base
+    hooks are empty, so the call is always safe.
 
     Components
     ==========

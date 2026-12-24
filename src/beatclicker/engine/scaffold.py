@@ -33,7 +33,9 @@ class Scaffold(ABC):
 
     Systems must exist before the game mode is created, so
     _initialize_systems always runs first. Subclasses override only
-    the hooks they need. No super() calls required.
+    the hooks they need, and should call super() at the start of each
+    override so ancestor scaffolds' hooks run. The base hooks are empty,
+    so the call is always safe.
 
     Hook Responsibilities
     =====================

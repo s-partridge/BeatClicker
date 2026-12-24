@@ -42,7 +42,11 @@ class System(ABC):
 
     set_up() and tear_down() are sealed. Override _on_set_up() and
     _on_tear_down() for system-specific initialization and cleanup.
-    No super() calls are needed in hook implementations.
+
+    Hook implementations should call super() so every ancestor's hook runs:
+    first in _on_set_up(), and last in _on_tear_down(), so ancestors set up
+    before and tear down after their subclasses. The base hooks are empty,
+    so the call is always safe.
 
     update(), render(), and handle_event() are direct overrides — there
     is no base-class behavior to protect.

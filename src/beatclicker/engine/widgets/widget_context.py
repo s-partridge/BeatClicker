@@ -156,7 +156,7 @@ class WidgetContext(GameElement):
 
         Override to subscribe to events using _dispatcher, or perform any
         other setup that requires engine systems to be available.
-        No super() call needed.
+        Call super()._on_context_enter() first.
         """
 
     def _on_context_exit(self) -> None:
@@ -164,7 +164,7 @@ class WidgetContext(GameElement):
         Subclass cleanup hook, called before paint_unregister is published.
 
         Override for any cleanup needed before the context is removed from
-        the WindowSystem paint list. No super() call needed.
+        the WindowSystem paint list. Call super()._on_context_exit() last.
         """
 
     def _on_tear_down(self) -> None:

@@ -33,7 +33,7 @@ class Scaffold(ABC):
 
 `build()` is sealed and calls hooks in a guaranteed order. Systems must exist before
 the game mode is created, so `_initialize_systems` always runs first. Subclasses
-override only the hooks they need. No `super()` calls required.
+override only the hooks they need, calling `super()` at the start of each override.
 
 **BCScaffold** (`core/bc_scaffold.py`) is the BeatClicker concrete implementation.
 It registers BCAudioSystem and WindowSystem, creates and sets the initial BCGameMode,
@@ -102,7 +102,7 @@ class GameMode(ABC):
     def _on_exit(self) -> None: ...        # Override for cleanup before teardown
 ```
 
-`enter()` and `exit()` are sealed. Subclasses never call `super()`.
+`enter()` and `exit()` are sealed. Hook overrides call `super()`: first in `_on_enter()`, last in `_on_exit()`.
 
 GameMode owns its elements — managers, controllers, and widget contexts all live here.
 The engine never touches elements directly. Switching modes tears down the old mode's
@@ -200,7 +200,7 @@ class GameElement(ABC):
 ```
 
 **Template Method pattern**: `set_up()` and `tear_down()` are sealed on the base class.
-All lifecycle hooks are prefixed with `_on_` and are safe to override without `super()`.
+All lifecycle hooks are prefixed with `_on_`. Overrides call `super()` so every ancestor's hook runs: first in set-up hooks, last in tear-down hooks. The sealed entry points guarantee the base class's own work (state, cascades, component ownership) always runs; the `super()` calls extend that guarantee to intermediate classes. Base hooks are empty, so the call is always safe.
 
 **Tree traversal**: `update()` traverses the child tree with early-exit pruning. If
 `active` is False, the entire subtree is skipped.

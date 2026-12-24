@@ -35,8 +35,12 @@ class Component:
 
     set_up() and tear_down() are sealed and track the component's state.
     Override _on_set_up() and _on_tear_down() for component-specific
-    initialization and cleanup. No super() calls are needed in hook
-    implementations.
+    initialization and cleanup.
+
+    Hook implementations should call super() so every ancestor's hook runs:
+    first in _on_set_up(), and last in _on_tear_down(), so ancestors set up
+    before and tear down after their subclasses. The base hooks are empty,
+    so the call is always safe.
 
     update() is a direct override; there is no base-class behavior to protect.
 

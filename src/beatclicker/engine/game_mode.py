@@ -29,7 +29,10 @@ class GameMode(ABC):
 
     enter() and exit() are sealed. Override _on_enter() to create and
     register elements, and _on_exit() for any pre-teardown cleanup.
-    No super() calls are needed in hook implementations.
+
+    Hook implementations should call super() so every ancestor's hook runs:
+    first in _on_enter(), and last in _on_exit(). The base hooks are empty,
+    so the call is always safe.
 
     Instance Variables
     ==================

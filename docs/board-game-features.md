@@ -8,8 +8,9 @@ Status: draft.
 
 A feature belongs in the engine if a different game could use it unchanged. Hex math, cameras, controllers, turn sequencing, random streams, and the hex map format meet that test. Game rules and content (planets, resources, combat) stay in the game.
 
-Constitution (the partial C++ port) shows where the engine design is heading. This design follows its direction so that ideas carry over between the two:
+Constitution (the partial C++ port) shows where the engine design is heading. Where the two disagree, Constitution is newer and more refined, and its approach is the one to follow. This design follows its direction so that ideas carry over between the two:
 
+- Lifecycle hooks call their parent's hook (`super()` in Python), so every ancestor's hook runs. Sealed entry points protect only the root's own work.
 - Components should not depend on their owner's concrete type.
 - Gameplay should read input actions, not keys.
 - A controller and what it controls should be separate objects linked by a reference.
