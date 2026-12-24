@@ -9,6 +9,7 @@ Classes:
     Engine: Main loop runner with system registry and active GameMode
     System: ABC for infrastructure components
     GameElement: ABC for game entities with lifecycle and tree structure
+    SceneElement: GameElement with a root TransformComponent
     GameMode: ABC for game scenes that own GameElements
     Scaffold: ABC for bootstrapping the engine with game-specific configuration
     Component: Base for composable functionality
@@ -22,13 +23,15 @@ Entry Point:
 Subpackages:
     widgets: Widget hierarchy (Widget, Container, ReadOnlyView, Label, Panel, Button)
     systems: Engine systems (EventDispatcher, WindowSystem, AudioSystem)
-    components: Composable functionality (Broadcaster, Listener)
+    components: Composable functionality (Broadcaster, Listener, TransformComponent)
     hex: Hex grid math (HexCoord, OffsetConvention, HexLayout)
+    math: Math value types (Vec2, Affine2D)
 """
 
 from beatclicker.engine.engine import Engine, engine
 from beatclicker.engine.system import System
 from beatclicker.engine.game_element import GameElement
+from beatclicker.engine.scene_element import SceneElement
 from beatclicker.engine.game_mode import GameMode
 from beatclicker.engine.scaffold import Scaffold
 from beatclicker.engine.component import Component
@@ -41,6 +44,7 @@ __all__ = [
     "engine",
     "System",
     "GameElement",
+    "SceneElement",
     "GameMode",
     "Scaffold",
     "Component",
