@@ -18,6 +18,7 @@ from dataclasses import dataclass
 
 from beatclicker.engine.hex.hex_coord import HexCoord
 from beatclicker.engine.hex.orientation import HexOrientation
+from beatclicker.engine.math.vec2 import Vec2
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,66 +95,62 @@ class HexLayout:
     :ivar orientation: Orientation of the hexes
     :vartype orientation: HexOrientation
     :ivar size: Center-to-corner distance along x and y
-    :vartype size: tuple[float, float]
+    :vartype size: Vec2
     :ivar origin: Point at the center of hex (0, 0)
-    :vartype origin: tuple[float, float]
+    :vartype origin: Vec2
     """
 
     orientation: HexOrientation
-    size: tuple[float, float]
-    origin: tuple[float, float] = (0.0, 0.0)
+    size: Vec2
+    origin: Vec2 = Vec2()
 
-    def hex_to_point(self, coord: HexCoord) -> tuple[float, float]:
+    def hex_to_point(self, coord: HexCoord) -> Vec2:
         """
         Get the center point of a hex.
 
         :param coord: The hex
         :type coord: HexCoord
-        :returns: (x, y) center point
-        :rtype: tuple[float, float]
+        :returns: The center point
+        :rtype: Vec2
         """
         # Find the center for a unit-size hex, then scale it by the layout's
         # size and move it to the layout's origin
         matrix = _ORIENTATION_MATRICES[self.orientation]
-        x = (matrix.forward_qx * coord.q + matrix.forward_rx * coord.r) * self.size[0]
-        y = (matrix.forward_qy * coord.q + matrix.forward_ry * coord.r) * self.size[1]
-        return x + self.origin[0], y + self.origin[1]
+        x = (matrix.forward_qx * coord.q + matrix.forward_rx * coord.r) * self.size.x
+        y = (matrix.forward_qy * coord.q + matrix.forward_ry * coord.r) * self.size.y
+        return Vec2(x + self.origin.x, y + self.origin.y)
 
-    def point_to_hex(self, x: float, y: float) -> HexCoord:
+    def point_to_hex(self, point: Vec2) -> HexCoord:
         """
         Get the hex containing a point.
 
-        :param x: Point x coordinate
-        :type x: float
-        :param y: Point y coordinate
-        :type y: float
+        :param point: The point
+        :type point: Vec2
         :returns: The hex containing the point
         :rtype: HexCoord
         """
-        q, r = self.point_to_fractional(x, y)
+        q, r = self.point_to_fractional(point)
         return HexCoord.from_fractional(q, r)
 
-    def point_to_fractional(self, x: float, y: float) -> tuple[float, float]:
+    def point_to_fractional(self, point: Vec2) -> tuple[float, float]:
         """
         Get the fractional axial coordinates of a point.
 
-        :param x: Point x coordinate
-        :type x: float
-        :param y: Point y coordinate
-        :type y: float
+        :param point: The point
+        :type point: Vec2
         :returns: Fractional (q, r)
         :rtype: tuple[float, float]
         """
         # Undo the origin and size, reducing the point to unit-size layout
         # space, then apply the inverse coefficients
         matrix = _ORIENTATION_MATRICES[self.orientation]
-        unit_x = (x - self.origin[0]) / self.size[0]
-        unit_y = (y - self.origin[1]) / self.size[1]
+        unit_x = (point.x - self.origin.x) / self.size.x
+        unit_y = (point.y - self.origin.y) / self.size.y
         q = matrix.inverse_xq * unit_x + matrix.inverse_yq * unit_y
         r = matrix.inverse_xr * unit_x + matrix.inverse_yr * unit_y
         return q, r
 
-    def get_corners(self, coord: HexCoord) -> list[tuple[float, float]]:
+    def get_corners(self, coord: HexCoord) -> list[Vec2]:
         """
         Get the six corner points of a hex.
 
@@ -161,16 +158,16 @@ class HexLayout:
         :type coord: HexCoord
         :returns: Corner points in clockwise order as displayed with y
                   increasing downward
-        :rtype: list[tuple[float, float]]
+        :rtype: list[Vec2]
         """
         matrix = _ORIENTATION_MATRICES[self.orientation]
         # Corners lie one size from the center, 60 degrees apart, starting at
         # the orientation's start angle. Angles increase clockwise on screen
         # because y increases downward.
-        center_x, center_y = self.hex_to_point(coord)
+        center = self.hex_to_point(coord)
         corners = []
         for corner in range(6):
             angle = 2.0 * math.pi * (matrix.start_angle + corner) / 6.0
-            corners.append((center_x + self.size[0] * math.cos(angle),
-                            center_y + self.size[1] * math.sin(angle)))
+            corners.append(Vec2(center.x + self.size.x * math.cos(angle),
+                                center.y + self.size.y * math.sin(angle)))
         return corners
