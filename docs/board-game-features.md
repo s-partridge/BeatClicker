@@ -1,0 +1,198 @@
+# Board Game Engine Features
+
+Design for the engine features needed to build turn-based board games on the BeatClicker engine. Space Game is the first consumer. Work happens on the `board-game-features` branch.
+
+Status: draft.
+
+## Scope
+
+A feature belongs in the engine if a different game could use it unchanged. Hex math, cameras, controllers, turn sequencing, random streams, and the hex map format meet that test. Game rules and content (planets, resources, combat) stay in the game.
+
+Constitution (the partial C++ port) shows where the engine design is heading. This design follows its direction so that ideas carry over between the two:
+
+- Components should not depend on their owner's concrete type.
+- Gameplay should read input actions, not keys.
+- A controller and what it controls should be separate objects linked by a reference.
+- Systems should own their data.
+- Function names show ownership: `add...` takes ownership, `remove...` gives it back, `destroy...` ends the object, and `make...` returns a new object to the caller.
+
+One more principle applies to everything drawn: **positions are in world units, not pixels.** Only the camera converts world units to screen pixels. This lets anything on screen scale, including shapes, sprites, and vector images.
+
+## Current State
+
+| Feature | State |
+|---|---|
+| Hex math (`engine/hex/`) | Done: axial coordinates, offset conversion, layout, radius and ring queries |
+| Components | Minimal: `set_up` and `tear_down` only; no update hook, no owner, no lifecycle state |
+| Drawing | Screen-space widgets only, through WidgetContext and WindowSystem's paint list |
+| Transforms, cameras | None |
+| Input | Raw pygame events routed to systems, then to the active GameMode |
+| Controllers | None in the engine; `PlayerController` is BeatClicker-specific |
+| Turn sequencing | None |
+| Random numbers | None |
+
+## 1. Components
+
+### Current Behavior
+
+`Component` has only `set_up` and `tear_down`. `GameElement.add_component` sets the component up immediately, whether or not the element is set up. Components are torn down in the order they were added.
+
+### Proposed Behavior
+
+Match Constitution's `ComponentBase` and `EntityBase`:
+
+- Add an `ObjectState` enum (`CREATED`, `READY`, `DESTROYED`) shared by components and elements.
+- Add an `update(dt)` hook to `Component`. `GameElement.update` forwards to its components before calling `_on_update`.
+- `GameElement.set_up` sets up components in order, then calls `_on_set_up`, then sets up children.
+- `GameElement.tear_down` calls `_on_tear_down`, tears down children in reverse, then tears down components in reverse.
+- `add_component` takes ownership and sets the component up immediately only if the element is already set up or is setting up.
+
+The "or is setting up" clause preserves current usage: BeatClicker elements add Broadcaster and Listener components inside `_on_set_up`, because the EventDispatcher is only reachable at that point.
+
+Removing components at run time is deferred, as in Constitution.
+
+## 2. Scene Elements and Transforms
+
+### Affine2D
+
+A small immutable 2D affine transform value type in a new `engine/math/` package, with composition, inversion, and point application. It mirrors Constitution's `Mat4f::compose` and `rigidInverse` in two dimensions and keeps transform math testable without pygame.
+
+### TransformComponent
+
+Holds a 2D position (world units), rotation, and scale, and produces an `Affine2D` from local space to world space. The transform is rebuilt only when a value changes.
+
+### SceneElement
+
+A `GameElement` that owns a root `TransformComponent`. As in Constitution's `SceneEntity`, the default constructor creates a plain transform, and a second form takes ownership of a transform passed in. Subclasses such as the camera use the second form to supply a derived transform.
+
+There is no transform tree yet. Following Constitution, it waits until something needs a second transform.
+
+## 3. Drawing and Cameras
+
+### CameraComponent and CameraElement
+
+`CameraComponent` is a `TransformComponent` subclass. Its position is the world point at the center of the viewport, its scale is the zoom level (pixels per world unit), and its rotation rotates the view. It provides `world_to_screen` and `screen_to_world` transforms for a given viewport size.
+
+`CameraElement` is a `SceneElement` whose root transform is a `CameraComponent`.
+
+WindowSystem owns a default `CameraElement`, which is Constitution's next planned step.
+
+### Drawables
+
+`DrawComponent` is an abstract component attached to a `SceneElement`. It draws in world units through a transform supplied at draw time. On set up, it registers with WindowSystem through the EventDispatcher (`draw_register`); on tear down, it unregisters (`draw_unregister`). This is the same pattern WidgetContexts use for the paint list. WindowSystem owns the registry, so the system owns its data.
+
+Each drawable has a `layer` for ordering.
+
+Concrete drawables provided by the engine:
+
+- `HexGridDrawComponent`: draws every non-null tile of a hex grid in its palette color, using a `HexLayout`.
+- Shape and sprite drawables as needed. A sprite drawable rasterizes at the camera's current scale and caches the result per zoom level.
+
+### Render Order
+
+1. Scene pass: drawables in layer order, through the active camera.
+2. UI pass: WidgetContexts in z-order, in screen space, as today.
+
+### Picking
+
+A click converts from screen to world through `camera.screen_to_world`, then from world to the board's local space through the inverse of the board's transform, then to a hex through `HexLayout.point_to_hex`.
+
+## 4. Input Actions and Controllers
+
+### InputSystem
+
+A System that maps raw input to named actions using a binding table (keys and mouse buttons to action names). Gameplay reads actions instead of keys. Pointer actions carry a screen position.
+
+Typical board game actions: `select`, `cancel`, `pan`, `zoom`, `end_turn`.
+
+This is also the natural home for pygame event polling, which `suggestions.md` item 3 proposes moving out of `engine.py`. That move can happen with this work or separately.
+
+### Controller
+
+A `GameElement` base class that receives actions and acts on a target it possesses. The controller holds a reference to its target and does not own it.
+
+- `possess(target)` and `release()` link and unlink the target.
+- A disabled controller ignores actions.
+
+Games subclass `Controller` for human players and, later, AI players.
+
+For a hot-seat game, each player has a controller, and the turn sequencer enables only the current player's controller. Camera panning and zooming use a separate controller that possesses the camera element and stays enabled for everyone.
+
+## 5. Turn and Phase Sequencing
+
+`TurnSequencer` is a `GameElement` that tracks turn order. It is an element rather than a System because it is session state and should be torn down with its GameMode.
+
+- It holds an ordered list of participants and an ordered list of phase names per turn, both defined by the game.
+- It tracks the current participant, current phase, and round number.
+- `start()`, `advance_phase()`, and `end_turn()` move it forward.
+- It publishes `round_started`, `turn_started`, `phase_started`, `phase_ended`, `turn_ended`, and `round_ended` through a Broadcaster.
+
+The sequencer contains no rules. The game decides when a phase is complete and calls `advance_phase()`. Round limits are implemented by listening for `round_ended`.
+
+## 6. Random Number Streams
+
+Games often need several independent random sequences. For example, Granblue Fantasy: Re-Link repeats the same sigil rolls when a save is reloaded, but resets them when a quest is completed. That roll sequence is separate from cosmetic randomness such as particle effects, and from other kinds of rolls.
+
+`RandomSystem` provides named streams rather than wrapping the `random` module:
+
+- `get_stream(name)` returns a plain `random.Random`, creating it on first use.
+- Each stream's seed is derived from a master seed and the stream name. Seeding `random.Random` with a string is deterministic across runs; the built-in `hash()` is not, and must not be used for this.
+- `reseed_stream(name, seed=None)` restarts a stream.
+- `get_stream_state(name)` and `set_stream_state(name, state)` save and restore a stream's position.
+
+Gameplay streams and cosmetic streams are kept separate, so drawing an effect never changes the next dice roll. This keeps replays and tests deterministic.
+
+## 7. Hex Boards
+
+These build on `engine/hex/`.
+
+### Footprint
+
+A set of axial offsets relative to an anchor hex. Created from a footprint grid as defined in the map format (strings of `#` and `-`, an anchor cell, and a shift flag). `get_placed_hexes(anchor)` returns the board hexes covered. Rotation can be added later using `HexCoord.rotate`.
+
+### HexGrid
+
+Pure data: the grid's dimensions, its `OffsetConvention`, and a tile key for each hex, with null hexes excluded. Supports containment checks, tile lookup, and iteration.
+
+### Map Loader
+
+Reads a map file as defined in the map format specification and produces the grid, palette, object types, and object placements. The format has nothing game-specific in it, so the loader belongs in the engine.
+
+### HexBoard
+
+A `SceneElement` that owns a `HexGrid` and a `HexLayout`, draws itself through a `HexGridDrawComponent`, and keeps an occupancy index from hexes to the elements on them. It publishes `piece_placed`, `piece_moved`, and `piece_removed`.
+
+### HexPlacementComponent
+
+Attached to a piece's `SceneElement`. Holds the piece's anchor hex, its footprint, and a reference to the board. Moving the piece updates the board's occupancy index and sets the piece's transform position from the board's layout.
+
+### Pathfinding
+
+Breadth-first search for hexes reachable within a movement budget, with per-tile movement costs and blocked tiles. Dice-based movement needs this early. A* for point-to-point paths can follow.
+
+## Implementation Order
+
+Each step includes tests.
+
+1. Component lifecycle changes.
+2. `Affine2D`, `TransformComponent`, and `SceneElement`.
+3. Camera, drawables, and the scene pass in WindowSystem.
+   Milestone: Space Game draws a hex grid.
+4. `Footprint`, `HexGrid`, and the map loader.
+   Milestone: Space Game draws its board from a converted map file.
+5. `InputSystem`, `Controller`, and a camera controller.
+   Milestone: pan and zoom the board; clicking selects a hex.
+6. `HexBoard` occupancy, `HexPlacementComponent`, and reachability search.
+   Milestone: pieces on the board, with legal moves highlighted.
+7. `TurnSequencer` and `RandomSystem`.
+   Milestone: hot-seat turns with dice-based movement.
+
+## Open Questions
+
+1. Should components get an owner reference, set by `add_component`, or should an element pass sibling references to its components explicitly? `HexPlacementComponent` needs its element's transform either way. Constitution's `ownership.md` lists a related open item.
+2. Should the engine use its own `Vec2` and `Affine2D` types, or `pygame.math.Vector2`? Own types keep the math independent of pygame, consistent with `suggestions.md` item 3.
+3. Should rotation be stored in radians or degrees?
+4. Should the drawable registry live in WindowSystem, or in a separate scene rendering System?
+5. Should the engine provide a base `Command` type for controller actions? Commands would support AI players, undo, and replays.
+6. The map format specification currently lives in Space Game's `docs/map-format.md`. Since the engine implements it, should it move to BeatClicker's `docs/`?
+7. Where should a dice-rolling helper live: the engine, or the game?
