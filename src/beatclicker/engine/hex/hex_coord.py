@@ -34,8 +34,10 @@ class HexCoord:
     Supports addition and subtraction with other HexCoords, and
     multiplication by an integer. All operations return new HexCoords.
 
-    Directions are indexed 0 through 5, starting at +q and proceeding
-    clockwise as displayed with y increasing downward. See HEX_DIRECTIONS.
+    Directions are indexed 0 through 5 and proceed clockwise as displayed
+    with y increasing downward. Direction 0 is +q: HexCoord(1, 0), the
+    neighbor to the right on a pointy-top grid, or to the lower right on a
+    flat-top grid. See HEX_DIRECTIONS.
 
     :ivar q: Axial q component
     :vartype q: int
@@ -156,8 +158,10 @@ class HexCoord:
         return self.__mul__(factor)
 
 
-# Unit offsets to the six adjacent hexes, starting at +q and proceeding
-# clockwise as displayed with y increasing downward
+# Unit offsets to the six adjacent hexes, clockwise as displayed with y
+# increasing downward. On a pointy-top grid the order is right, lower right,
+# lower left, left, upper left, upper right. On a flat-top grid it is lower
+# right, down, lower left, upper left, up, upper right.
 HEX_DIRECTIONS: tuple[HexCoord, ...] = (
     HexCoord(1, 0),
     HexCoord(0, 1),
