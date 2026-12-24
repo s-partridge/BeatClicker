@@ -8,14 +8,14 @@ entities) through a central Engine singleton that runs the main loop.
 Classes:
     Engine: Main loop runner with system registry and active GameMode
     System: ABC for infrastructure components
-    GameElement: ABC for game entities with lifecycle and tree structure
-    SceneElement: GameElement with a root TransformComponent
-    GameMode: ABC for game scenes that own GameElements
+    Entity: ABC for game entities with lifecycle and tree structure
+    SceneEntity: Entity with a root TransformComponent
+    GameMode: ABC for game scenes that own Entities
     Scaffold: ABC for bootstrapping the engine with game-specific configuration
     Component: Base for composable functionality
-    ObjectState: Lifecycle state of components and elements
+    ObjectState: Lifecycle state of components and entities
     Widget: ABC for UI elements
-    WidgetContext: GameElement that owns and renders a Widget subtree
+    WidgetContext: Entity that owns and renders a Widget subtree
 
 Entry Point:
     engine: Module-level Engine singleton

@@ -10,7 +10,7 @@ FIXED_DT = 1.0 / 60.0
 
 
 class RecordingEntity(Entity):
-    """Element that records every hook invocation it receives."""
+    """Entity that records every hook invocation it receives."""
 
     def __init__(self, **kwargs) -> None:
         super().__init__(**kwargs)
@@ -70,7 +70,7 @@ def test_fixed_and_frame_updates_are_independent():
 
 
 def test_default_fixed_hook_is_a_no_op():
-    """Elements that never override _on_fixed_update are unaffected."""
+    """Entities that never override _on_fixed_update are unaffected."""
 
     class PlainEntity(Entity):
         pass

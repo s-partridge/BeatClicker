@@ -2,7 +2,7 @@
 Hex grid math.
 
 Pure value types and functions for hex grids, with no engine lifecycle.
-Systems, GameElements, Components, and Widgets use these to place, measure,
+Systems, Entities, Components, and Widgets use these to place, measure,
 and draw hexes.
 
 Geometry is done in axial coordinates (HexCoord). Offset coordinates are for

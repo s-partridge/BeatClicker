@@ -2,7 +2,7 @@
 BeatClicker game mode.
 
 This module contains BCGameMode, the concrete GameMode implementation for
-BeatClicker. It owns all game elements — managers, controllers, and the
+BeatClicker. It owns all entities — managers, controllers, and the
 root UI context — and manages their lifecycle within the game session.
 
 Classes:
@@ -37,7 +37,7 @@ class BCGameMode(GameMode):
     """
     Concrete GameMode for the BeatClicker gameplay session.
 
-    Owns and manages all game elements: managers (MusicController, Store,
+    Owns and manages all entities: managers (MusicController, Store,
     ChainTracker), controllers (PlayerController), and the root UI context
     (RootUIContext). All game logic and rendering are encapsulated here.
 
@@ -88,7 +88,7 @@ class BCGameMode(GameMode):
 
     def _on_enter(self) -> None:
         """
-        Create and register all game elements for the gameplay session.
+        Create and register all entities for the gameplay session.
 
         Initializes player state, loads save data, creates all managers,
         controllers, and WidgetContexts, and registers them with the mode.

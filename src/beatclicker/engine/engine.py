@@ -26,7 +26,7 @@ class Engine:
     Main game engine that manages systems and the active GameMode.
 
     The Engine maintains a systems registry keyed by system ID, and holds
-    the active GameMode which owns all game elements. It runs the main loop,
+    the active GameMode which owns all entities. It runs the main loop,
     calling all lifecycle hooks on all registered systems unconditionally and
     delegating update/render to the active mode.
 
@@ -39,7 +39,7 @@ class Engine:
     1. handle_events: Poll pygame events; distribute to systems then active mode
     2. Fixed-update phase: run Chrono's scheduled sub-steps (zero unless
        fixed stepping is enabled) via active_mode.fixed_update(fixed_dt)
-    3. active_mode.update(dt): Update game elements via mode traversal
+    3. active_mode.update(dt): Update entities via mode traversal
     4. System render hooks: WindowSystem paints registered contexts and flips
 
     Instance Variables
@@ -231,7 +231,7 @@ class Engine:
 
         Chrono schedules how many fixed sub-steps this frame runs and
         the simulated duration of each; the active mode cascades every
-        sub-step through its element tree. A no-op unless fixed
+        sub-step through its entity tree. A no-op unless fixed
         stepping has been enabled on Chrono.
         """
         if self._active_mode is None:

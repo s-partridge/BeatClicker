@@ -2,14 +2,14 @@
 Base class for composable functionality components.
 
 Components are reusable pieces of functionality owned by other objects. They
-follow composition over inheritance: an element "has a" Broadcaster, not "is a"
+follow composition over inheritance: an entity "has a" Broadcaster, not "is a"
 Broadcaster.
 
 This is NOT Entity-Component-System (ECS). In ECS, components are pure data
 and systems provide all behavior. Here, components are self-contained objects
 with both data and behavior, owned by other objects.
 
-A component does not know its owner. Elements, systems, and other components
+A component does not know its owner. Entities, systems, and other components
 can all own components, so there is no single owner type. A component receives
 whatever it needs (a sibling component, a system) when it is created, and its
 owner drives its lifecycle.

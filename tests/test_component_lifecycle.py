@@ -1,4 +1,4 @@
-"""Tests for Component lifecycle and how GameElement drives it."""
+"""Tests for Component lifecycle and how Entity drives it."""
 
 from beatclicker.engine.component import Component
 from beatclicker.engine.components.broadcaster import Broadcaster
@@ -33,7 +33,7 @@ class RecordingComponent(Component):
 
 
 class RecordingEntity(Entity):
-    """Element that appends each lifecycle hook it receives to a shared log."""
+    """Entity that appends each lifecycle hook it receives to a shared log."""
 
     def __init__(self, label: str, log: list[str], **kwargs) -> None:
         super().__init__(**kwargs)
@@ -52,8 +52,8 @@ class RecordingEntity(Entity):
 
 class SelfComposingEntity(RecordingEntity):
     """
-    Element that adds a component from _on_set_up(), as BeatClicker's
-    elements do with Broadcaster and Listener.
+    Entity that adds a component from _on_set_up(), as BeatClicker's
+    entities do with Broadcaster and Listener.
     """
 
     def __init__(self, label: str, log: list[str]) -> None:
@@ -78,7 +78,7 @@ class PingRecorder:
 
 
 class ListeningEntity(Entity):
-    """Element that subscribes through a Listener created in _on_set_up()."""
+    """Entity that subscribes through a Listener created in _on_set_up()."""
 
     def __init__(self, dispatcher: EventDispatcher) -> None:
         super().__init__()
@@ -156,7 +156,7 @@ class TestEngineComponents:
         assert entity.received == [1]
 
 
-# --- Element lifecycle state ---
+# --- Entity lifecycle state ---
 
 class TestEntityState:
     def test_state_progression(self) -> None:

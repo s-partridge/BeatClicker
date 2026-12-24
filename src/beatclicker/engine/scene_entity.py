@@ -1,8 +1,8 @@
 """
-GameElement with a position in 2D world space.
+Entity with a position in 2D world space.
 
 Classes:
-    SceneElement: GameElement that owns a root TransformComponent
+    SceneEntity: Entity that owns a root TransformComponent
 """
 
 from beatclicker.engine.components.transform_component import TransformComponent
@@ -11,16 +11,16 @@ from beatclicker.engine.entity import Entity
 
 class SceneEntity(Entity):
     """
-    GameElement that owns a root TransformComponent.
+    Entity that owns a root TransformComponent.
 
-    A SceneElement has a place in the world. By default it creates a plain
+    A SceneEntity has a place in the world. By default it creates a plain
     TransformComponent. Subclasses that need a derived transform, such as a
-    camera, pass one to the constructor, and the element takes ownership of it.
+    camera, pass one to the constructor, and the entity takes ownership of it.
 
     Instance Variables
     ==================
 
-    :ivar _root_transform: The element's transform (read-only via property)
+    :ivar _root_transform: The entity's transform (read-only via property)
     :vartype _root_transform: TransformComponent
     """
 
@@ -32,17 +32,17 @@ class SceneEntity(Entity):
         transform: TransformComponent | None = None,
     ) -> None:
         """
-        Initialize the scene element.
+        Initialize the scene entity.
 
         :param name: Human-readable name. Defaults to class name.
         :type name: str or None
-        :param active: Whether this element participates in update traversal.
+        :param active: Whether this entity participates in update traversal.
                        Defaults to True.
         :type active: bool
-        :param updatable: Whether this element's components and _on_update()
+        :param updatable: Whether this entity's components and _on_update()
                           are updated. Defaults to True.
         :type updatable: bool
-        :param transform: Transform for this element to take ownership of. If
+        :param transform: Transform for this entity to take ownership of. If
                           None, a default TransformComponent is created.
                           Defaults to None.
         :type transform: TransformComponent or None
@@ -56,7 +56,7 @@ class SceneEntity(Entity):
     @property
     def root_transform(self) -> TransformComponent:
         """
-        Get the element's transform.
+        Get the entity's transform.
 
         :returns: The root transform
         :rtype: TransformComponent

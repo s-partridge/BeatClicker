@@ -3,10 +3,10 @@ Root UI widget context for the BeatClicker gameplay session.
 
 RootUIContext is the single WidgetContext registered directly with BCGameMode.
 It renders the full-screen background and owns GameHUDContext, StoreContext,
-and MenuContext as GameElement children, keeping BCGameMode's element list clean.
+and MenuContext as Entity children, keeping BCGameMode's entity list clean.
 
 Child contexts are added by BCGameMode in reverse z-order so that the
-GameElement event traversal reaches the highest-z contexts first.
+Entity event traversal reaches the highest-z contexts first.
 
 Classes:
     RootUIContext: Full-screen background context, parent of all UI contexts
@@ -26,7 +26,7 @@ class RootUIContext(WidgetContext):
     Full-screen background WidgetContext, parent of all UI sub-contexts.
 
     Renders a solid background color and owns GameHUDContext, StoreContext,
-    and MenuContext as GameElement children. The GameElement lifecycle
+    and MenuContext as Entity children. The Entity lifecycle
     (set_up, update, tear_down) cascades automatically into all child contexts.
 
     Instance Variables

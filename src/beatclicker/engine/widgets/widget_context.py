@@ -1,8 +1,8 @@
 """
-Bridge between the GameElement tree and the Widget hierarchy.
+Bridge between the Entity tree and the Widget hierarchy.
 
-WidgetContext is a GameElement that owns a root Widget subtree. It handles the
-lifecycle boundary: set_up/tear_down cascade from the GameElement tree, while
+WidgetContext is an Entity that owns a root Widget subtree. It handles the
+lifecycle boundary: set_up/tear_down cascade from the Entity tree, while
 rendering and input cascade through the Widget subtree via draw() and handle_event().
 
 WidgetContext registers with WindowSystem via paint events so WindowSystem can
@@ -13,7 +13,7 @@ UI events fire from a Widget, bubble upward through _parent references, and
 terminate at WidgetContext.receive_event(), which dispatches via a handler table.
 
 Classes:
-    WidgetContext: GameElement that owns and renders a Widget subtree
+    WidgetContext: Entity that owns and renders a Widget subtree
 """
 
 from __future__ import annotations
@@ -32,9 +32,9 @@ from beatclicker.engine.widgets.widget import Widget
 
 class WidgetContext(Entity):
     """
-    A GameElement that owns a root Widget subtree and bridges the two hierarchies.
+    An Entity that owns a root Widget subtree and bridges the two hierarchies.
 
-    WidgetContext participates in the GameElement lifecycle (set_up, update,
+    WidgetContext participates in the Entity lifecycle (set_up, update,
     tear_down). It registers with WindowSystem via paint events and is painted
     directly by WindowSystem in global z-order.
 

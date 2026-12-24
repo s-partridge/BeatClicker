@@ -1,4 +1,4 @@
-"""Tests for TransformComponent and SceneElement."""
+"""Tests for TransformComponent and SceneEntity."""
 
 import math
 
@@ -85,7 +85,7 @@ class TestTransformComponent:
         assert transform.rebuild_count == 2
 
 
-# --- SceneElement ---
+# --- SceneEntity ---
 
 class TestSceneEntity:
     def test_creates_default_transform(self) -> None:

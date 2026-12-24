@@ -44,37 +44,37 @@ One more principle applies to everything drawn: **positions are in world units, 
 
 ### BeatClicker Game Code
 
-BeatClicker's game code (`core/` and `ui/`) was written against the thin engine and does not use the architecture described here. Refactoring it is out of scope; this work is for the board game. When an engine change would break BeatClicker, it gets the smallest compatibility change that keeps it working, such as registering a new System in `BCScaffold`, and nothing more. Any future refactor of BeatClicker should adopt the new architecture: scene elements, drawables, input actions, and controllers.
+BeatClicker's game code (`core/` and `ui/`) was written against the thin engine and does not use the architecture described here. Refactoring it is out of scope; this work is for the board game. When an engine change would break BeatClicker, it gets the smallest compatibility change that keeps it working, such as registering a new System in `BCScaffold`, and nothing more. Any future refactor of BeatClicker should adopt the new architecture: scene entities, drawables, input actions, and controllers.
 
 ## 1. Components
 
-### Current Behavior
+### Previous Behavior
 
-`Component` has only `set_up` and `tear_down`. `GameElement.add_component` sets the component up immediately, whether or not the element is set up. Components are torn down in the order they were added.
+Before this work, `Component` had only `set_up` and `tear_down`. `GameElement.add_component` (now `Entity.add_component`) set the component up immediately, whether or not the element was set up. Components were torn down in the order they were added.
 
 ### Proposed Behavior
 
 Match Constitution's `ComponentBase` and `EntityBase`:
 
-- Add an `ObjectState` enum (`CREATED`, `READY`, `DESTROYED`) shared by components and elements.
-- Add an `update(dt)` hook to `Component`. `GameElement.update` forwards to its components before calling `_on_update`.
-- `GameElement.set_up` sets up components in order, then calls `_on_set_up`, then sets up children.
-- `GameElement.tear_down` calls `_on_tear_down`, tears down children in reverse, then tears down components in reverse.
-- `add_component` takes ownership and sets the component up immediately only if the element is already set up or is setting up.
+- Add an `ObjectState` enum (`CREATED`, `READY`, `DESTROYED`) shared by components and entities.
+- Add an `update(dt)` hook to `Component`. `Entity.update` forwards to its components before calling `_on_update`.
+- `Entity.set_up` sets up components in order, then calls `_on_set_up`, then sets up children.
+- `Entity.tear_down` calls `_on_tear_down`, tears down children in reverse, then tears down components in reverse.
+- `add_component` takes ownership and sets the component up immediately only if the entity is already set up or is setting up.
 
-The "or is setting up" clause preserves current usage: BeatClicker elements add Broadcaster and Listener components inside `_on_set_up`, because the EventDispatcher is only reachable at that point.
+The "or is setting up" clause preserves current usage: BeatClicker's entities add Broadcaster and Listener components inside `_on_set_up`, because the EventDispatcher is only reachable at that point.
 
 Removing components at run time is deferred, as in Constitution.
 
 ### Ownership
 
-Components do not hold a reference to their owner. A component's owner is not a single type: elements, systems, and other components (such as a transform owning child transforms) can all own components, and there is no common owner interface. A component that used its owner would have to depend on what kind of owner it has.
+Components do not hold a reference to their owner. A component's owner is not a single type: entities, systems, and other components (such as a transform owning child transforms) can all own components, and there is no common owner interface. A component that used its owner would have to depend on what kind of owner it has.
 
 Instead, a component receives what it needs when it is created, usually a sibling component or a System. Its lifecycle is driven by its owner, whatever that owner is. The ownership rules (take ownership on add, set up immediately if the owner is already set up, tear down in reverse) belong to the owner.
 
 If more than one kind of owner needs those rules, owners can hold a shared component-collection object that implements them, rather than duplicating the logic or introducing an owner interface. This waits until a second kind of owner exists.
 
-## 2. Scene Elements and Transforms
+## 2. Scene Entities and Transforms
 
 ### Vec2 and Affine2D
 
@@ -90,25 +90,25 @@ Holds a 2D position (world units), rotation (radians, matching Python's `math` m
 
 The matrix is rebuilt only when a value changes, and the rebuild happens when the matrix is read rather than during `update()`. Constitution rebuilds during `update()`, which leaves the matrix stale between a change and the next frame. Rebuilding on read is always current, and turn-based code and tests can read it without running a frame.
 
-### SceneElement
+### SceneEntity
 
-A `GameElement` that owns a root `TransformComponent`. As in Constitution's `SceneEntity`, the default constructor creates a plain transform, and a second form takes ownership of a transform passed in. Subclasses such as the camera use the second form to supply a derived transform.
+An `Entity` that owns a root `TransformComponent`. As in Constitution's `SceneEntity`, the default constructor creates a plain transform, and a second form takes ownership of a transform passed in. Subclasses such as the camera use the second form to supply a derived transform.
 
 There is no transform tree yet. Following Constitution, it waits until something needs a second transform.
 
 ## 3. Drawing and Cameras
 
-### CameraComponent and CameraElement
+### CameraComponent and CameraEntity
 
 `CameraComponent` is a `TransformComponent` subclass. Its position is the world point at the center of the viewport, its scale is the zoom level (pixels per world unit), and its rotation rotates the view. It provides `world_to_screen` and `screen_to_world` transforms for a given viewport size. `world_to_screen` negates y, playing the role of Constitution's negative viewport height.
 
-`CameraElement` is a `SceneElement` whose root transform is a `CameraComponent`.
+`CameraEntity` is a `SceneEntity` whose root transform is a `CameraComponent`, as in Constitution.
 
-The rendering System (see [Drawables](#drawables)) owns a default `CameraElement`. Constitution currently plans to give the default camera to WindowSystem; with drawing separated from the window, the camera belongs with drawing.
+The rendering System (see [Drawables](#drawables)) owns a default `CameraEntity`. Constitution currently plans to give the default camera to WindowSystem; with drawing separated from the window, the camera belongs with drawing.
 
 ### Drawables
 
-`DrawComponent` is an abstract component attached to a `SceneElement`. It draws in world units through a transform supplied at draw time. On set up, it registers with a rendering System through the EventDispatcher (`draw_register`); on tear down, it unregisters (`draw_unregister`). This is the same pattern WidgetContexts use for the paint list. The rendering System owns the registry, so the system owns its data.
+`DrawComponent` is an abstract component attached to a `SceneEntity`. It draws in world units through a transform supplied at draw time. On set up, it registers with a rendering System through the EventDispatcher (`draw_register`); on tear down, it unregisters (`draw_unregister`). This is the same pattern WidgetContexts use for the paint list. The rendering System owns the registry, so the system owns its data.
 
 Drawables do not belong to WindowSystem. Even though rendering happens within a window, they are different concerns: WindowSystem owns the window, its surface, and presenting a finished frame, and the rendering System owns everything that is drawn.
 
@@ -150,18 +150,18 @@ This is also the natural home for pygame event polling, which `suggestions.md` i
 
 ### Controller
 
-A `GameElement` base class that receives actions and acts on a target it possesses. The controller holds a reference to its target and does not own it.
+An `Entity` base class that receives actions and acts on a target it possesses. The controller holds a reference to its target and does not own it.
 
 - `possess(target)` and `release()` link and unlink the target.
 - A disabled controller ignores actions.
 
 Games subclass `Controller` for human players and, later, AI players.
 
-For a hot-seat game, each player has a controller, and the turn sequencer enables only the current player's controller. Camera panning and zooming use a separate controller that possesses the camera element and stays enabled for everyone.
+For a hot-seat game, each player has a controller, and the turn sequencer enables only the current player's controller. Camera panning and zooming use a separate controller that possesses the camera entity and stays enabled for everyone.
 
 ## 5. Turn and Phase Sequencing
 
-`TurnSequencer` is a `GameElement` that tracks turn order. It is an element rather than a System because it is session state and should be torn down with its GameMode.
+`TurnSequencer` is an `Entity` that tracks turn order. It is an entity rather than a System because it is session state and should be torn down with its GameMode.
 
 - It holds an ordered list of participants and an ordered list of phase names per turn, both defined by the game.
 - It tracks the current participant, current phase, and round number.
@@ -201,11 +201,11 @@ Reads a map file as defined in the map format specification and produces the gri
 
 ### HexBoard
 
-A `SceneElement` that owns a `HexGrid` and a `HexLayout`, draws itself through a `HexGridDrawComponent`, and keeps an occupancy index from hexes to the elements on them. It publishes `piece_placed`, `piece_moved`, and `piece_removed`.
+A `SceneEntity` that owns a `HexGrid` and a `HexLayout`, draws itself through a `HexGridDrawComponent`, and keeps an occupancy index from hexes to the entities on them. It publishes `piece_placed`, `piece_moved`, and `piece_removed`.
 
 ### HexPlacementComponent
 
-Attached to a piece's `SceneElement`. Holds the piece's anchor hex, its footprint, and a reference to the board. Moving the piece updates the board's occupancy index and sets the piece's transform position from the board's layout.
+Attached to a piece's `SceneEntity`. Holds the piece's anchor hex, its footprint, and a reference to the board. Moving the piece updates the board's occupancy index and sets the piece's transform position from the board's layout.
 
 ### Pathfinding
 
@@ -216,7 +216,7 @@ Breadth-first search for hexes reachable within a movement budget, with per-tile
 Each step includes tests.
 
 1. Component lifecycle changes.
-2. `Affine2D`, `TransformComponent`, and `SceneElement`.
+2. `Affine2D`, `TransformComponent`, and `SceneEntity`.
 3. Camera, drawables, and the scene pass in WindowSystem.
    Milestone: Space Game draws a hex grid.
 4. `Footprint`, `HexGrid`, and the map loader.

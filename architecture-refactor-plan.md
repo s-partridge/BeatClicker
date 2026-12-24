@@ -3,7 +3,7 @@
 ## Overview
 
 BeatClicker is built on a custom game engine that separates concerns into distinct
-layers: Engine, Systems, GameMode, GameElements, and a parallel Widget hierarchy.
+layers: Engine, Systems, GameMode, Entities, and a parallel Widget hierarchy.
 The Engine is fully agnostic — it could run any game depending on what Systems and
 GameMode are registered. All game-specific code lives in `core/` and `ui/`.
 
@@ -42,7 +42,7 @@ and loads save data.
 **Scaffold does NOT**:
 - Persist after `build()` completes
 - Know what a click "means" (that's PlayerController)
-- Own game state after setup (that belongs to GameMode and its elements)
+- Own game state after setup (that belongs to GameMode and its entities)
 - Get called by the engine (the engine never sees it)
 
 ---
@@ -51,7 +51,7 @@ and loads save data.
 
 The Engine is reusable infrastructure that runs any game:
 - Maintains a Systems registry (infrastructure), keyed by ID
-- Owns the active GameMode, which drives all game-element logic
+- Owns the active GameMode, which drives all entity logic
 - Owns the Chrono timing system for delta time measurement
 - Runs the main loop: `handle_events() → active_mode.update(dt) → system render hooks`
 - Calls lifecycle hooks on systems
@@ -86,27 +86,28 @@ instantiated the first time the module is loaded.
 ### 3. GameMode
 
 GameMode defines a distinct phase of the game (gameplay, main menu, pause screen, etc.).
-The Engine owns the active GameMode. When a mode is activated, it sets up its elements.
+The Engine owns the active GameMode. When a mode is activated, it sets up its entities.
 When deactivated, it tears them down.
 
 ```python
 class GameMode(ABC):
-    _elements: list[GameElement]           # Top-level elements owned by this mode
+    _entities: list[Entity]                # Top-level entities owned by this mode
 
-    def enter(self) -> None:               # Sealed. Calls _on_enter(), then sets up elements
-    def exit(self) -> None:                # Sealed. Calls _on_exit(), tears down elements
-    def update(self, dt: float) -> None:   # Traverses element tree, respects active/updatable
-    def handle_event(self, event) -> bool: # Distributes events to elements in reverse order
+    def register_entity(self, entity: Entity) -> None
+    def enter(self) -> None:               # Sealed. Calls _on_enter(), then sets up entities
+    def exit(self) -> None:                # Sealed. Calls _on_exit(), tears down entities
+    def update(self, dt: float) -> None:   # Traverses entity tree, respects active/updatable
+    def handle_event(self, event) -> bool: # Distributes events to entities in reverse order
 
-    def _on_enter(self) -> None: ...       # Override to create and register elements
+    def _on_enter(self) -> None: ...       # Override to create and register entities
     def _on_exit(self) -> None: ...        # Override for cleanup before teardown
 ```
 
 `enter()` and `exit()` are sealed. Hook overrides call `super()`: first in `_on_enter()`, last in `_on_exit()`.
 
-GameMode owns its elements — managers, controllers, and widget contexts all live here.
-The engine never touches elements directly. Switching modes tears down the old mode's
-elements and sets up the new mode's elements automatically.
+GameMode owns its entities — managers, controllers, and widget contexts all live here.
+The engine never touches entities directly. Switching modes tears down the old mode's
+entities and sets up the new mode's entities automatically.
 
 GameMode has no rendering responsibility. Painting is handled entirely by the Systems
 layer — specifically WindowSystem's paint list, which WidgetContexts populate
@@ -155,7 +156,7 @@ WidgetContexts. On `_on_set_up()`, it subscribes to `paint_register`,
 
 Each frame, `render()` calls `paint_context(surface)` on each registered context in
 z-order, then flips the display. WindowSystem has no direct coupling to GameMode or
-the element tree.
+the entity tree.
 
 ```python
 class WindowSystem(System):
@@ -168,22 +169,23 @@ class WindowSystem(System):
 
 ---
 
-### 5. GameElements
+### 5. Entities
 
-GameElements are the entities that live inside a GameMode — managers, controllers,
+Entities are the objects that live inside a GameMode — managers, controllers,
 widget contexts, and any other game objects with lifecycle and behavior. They form
-a tree: each element can own child elements. Lifecycle cascades down the tree.
+a tree: each entity can own child entities. Lifecycle cascades down the tree.
 
 ```python
-class GameElement(ABC):
-    _element_id: int               # Unique identifier, set on creation
-    element_name: str              # Name, not unique, editable
+class Entity(ABC):
+    _entity_id: int                # Unique identifier, set on creation
+    entity_name: str               # Name, not unique, editable
     active: bool                   # When False, skips update for entire subtree
-    updatable: bool                # Whether this element participates in update traversal
-    _children: list[GameElement]   # Child elements owned by this element
-    _components: list[Component]   # Components owned by this element
+    updatable: bool                # Whether this entity's components and _on_update() run
+    _children: list[Entity]        # Child entities owned by this entity
+    _components: list[Component]   # Components owned by this entity
+    _state: ObjectState            # CREATED, READY, or DESTROYED
 
-    def add_child(self, element: GameElement) -> None
+    def add_child(self, entity: Entity) -> None
     def add_component(self, component: Component) -> None
 
     def set_up(self) -> None:               # Sealed. Sets up components and children, calls _on_set_up()
@@ -206,10 +208,10 @@ All lifecycle hooks are prefixed with `_on_`. Overrides call `super()` so every 
 `active` is False, the entire subtree is skipped.
 
 **Parent-child communication**: A parent directly accesses and updates its children
-since it owns them. Cross-element communication goes through the EventDispatcher.
+since it owns them. Cross-entity communication goes through the EventDispatcher.
 
-**GameElements have no painting responsibility.** Anything visual is a WidgetContext,
-which self-registers with WindowSystem independently of the element tree traversal.
+**Entities have no painting responsibility.** Anything visual is a WidgetContext,
+which self-registers with WindowSystem independently of the entity tree traversal.
 
 **Subtypes**:
 
@@ -239,8 +241,8 @@ Immutable reference data for instrument definitions (costs, MIDI config, etc.).
 
 ## Widget Hierarchy
 
-Widgets are **not** GameElement subtypes. They exist in a parallel hierarchy, owned
-and managed by WidgetContexts. The GameElement tree handles lifecycle and update;
+Widgets are **not** Entity subtypes. They exist in a parallel hierarchy, owned
+and managed by WidgetContexts. The Entity tree handles lifecycle and update;
 the Widget tree handles painting and interaction.
 
 ### Widget Base Class
@@ -284,13 +286,13 @@ Widget (ABC)
 - `handle_event(event)`: Routes to children in reverse z-order (top-first), stops on first consumer
 - `update(dt)`: Cascades to all children
 
-### WidgetContext (GameElement subtype)
+### WidgetContext (Entity subtype)
 
-WidgetContext bridges the two hierarchies. It is a GameElement that owns a root Widget,
+WidgetContext bridges the two hierarchies. It is an Entity that owns a root Widget,
 manages UI event dispatch, and self-registers with WindowSystem via paint events.
 
 ```python
-class WidgetContext(GameElement):
+class WidgetContext(Entity):
     visible: bool                              # Whether the entire context is painted
     z_index: int                               # Global paint order in WindowSystem
     _root: Widget                              # Root widget (typically a Container)
@@ -307,7 +309,7 @@ class WidgetContext(GameElement):
 ```
 
 `paint_context(surface)` is the public contract between WindowSystem and WidgetContext.
-WindowSystem calls it directly — it is not part of the GameElement lifecycle traversal.
+WindowSystem calls it directly — it is not part of the Entity lifecycle traversal.
 `visible` is checked inside `paint_context()`; a non-visible context is a no-op.
 
 ### UI Event Flow
@@ -382,10 +384,10 @@ engine.run()
     │       ├── For each system: system.handle_event(event)
     │       │       └── WindowSystem handles ESC → posts QUIT
     │       └── active_mode.handle_event(event)
-    │               └── Distributes to elements in reverse order (last registered = highest priority)
+    │               └── Distributes to entities in reverse order (last registered = highest priority)
     │
     ├── active_mode.update(dt)
-    │       └── Traverses element tree (active=True, updatable=True elements only):
+    │       └── Traverses entity tree (active=True, updatable=True entities only):
     │               ├── MusicController._on_update(dt) → Advances timing, manages patterns
     │               ├── ChainTracker._on_update(dt) → Updates combo state
     │               └── WidgetContext._on_update(dt) → Delegates to root widget
@@ -404,18 +406,27 @@ engine.run()
 
 ## Components
 
-Components are reusable pieces of functionality that attach to GameElements.
-They follow composition over inheritance — an element "has a" Broadcaster,
-not "is a" Broadcaster.
+Components are reusable pieces of functionality owned by entities, systems, or other
+components. They follow composition over inheritance — an entity "has a" Broadcaster,
+not "is a" Broadcaster. A component does not know its owner; it receives what it
+needs when created, and its owner drives its lifecycle.
 
 ```python
 class Component:
-    def set_up(self) -> None: pass
-    def tear_down(self) -> None: pass
+    _state: ObjectState                    # CREATED, READY, or DESTROYED
+
+    def set_up(self) -> None:              # Sealed. Calls _on_set_up(), marks READY
+    def _on_set_up(self) -> None: ...
+    def update(self, dt: float) -> None:   # Direct override
+    def tear_down(self) -> None:           # Sealed. Calls _on_tear_down(), marks DESTROYED
+    def _on_tear_down(self) -> None: ...
 ```
 
-`GameElement.add_component()` calls `set_up()` immediately. `GameElement.tear_down()`
-tears down all components automatically after children are torn down.
+`Entity.add_component()` takes ownership. A component added before the entity is set up
+is set up with it; one added during or after set-up is set up immediately. `Entity.set_up()`
+sets up components before calling `_on_set_up()`, `Entity.update()` updates them before
+`_on_update()`, and `Entity.tear_down()` tears them down in reverse order after children
+are torn down.
 
 | Component | Location | Purpose |
 |-----------|----------|---------|
@@ -460,7 +471,7 @@ Tracks subscription IDs internally. `tear_down()` unsubscribes all automatically
 
 ### Service Access
 
-Game elements look up systems via engine getter functions in `_on_set_up()`:
+Entities look up systems via engine getter functions in `_on_set_up()`:
 
 ```python
 class MusicController(Manager):
@@ -482,13 +493,18 @@ src/beatclicker/
 │   ├── __init__.py
 │   ├── engine.py                     # Engine class - systems registry + active mode, runs loop
 │   ├── system.py                     # System ABC - infrastructure lifecycle
-│   ├── game_element.py               # GameElement ABC - tree node, lifecycle, capability flags
-│   ├── game_mode.py                  # GameMode ABC - owns elements, drives update/event cycle
+│   ├── entity.py                     # Entity ABC - tree node, lifecycle, capability flags
+│   ├── scene_entity.py               # SceneEntity - Entity with a root TransformComponent
+│   ├── game_mode.py                  # GameMode ABC - owns entities, drives update/event cycle
 │   ├── scaffold.py                   # Scaffold ABC - bootstrapping contract
-│   ├── component.py                  # Component ABC - composable functionality
+│   ├── component.py                  # Component - composable functionality
+│   ├── object_state.py               # ObjectState - lifecycle state enum
 │   ├── components/
 │   │   ├── broadcaster.py            # Publishes events
-│   │   └── listener.py               # Subscribes to events
+│   │   ├── listener.py               # Subscribes to events
+│   │   └── transform_component.py    # Position, rotation, and scale in 2D world space
+│   ├── hex/                          # Hex grid math (HexCoord, OffsetConvention, HexLayout)
+│   ├── math/                         # Math value types (Vec2, Affine2D)
 │   └── systems/
 │       ├── chrono.py                 # Timing system
 │       ├── event_dispatcher.py       # Pub/sub event system
@@ -498,14 +514,14 @@ src/beatclicker/
 │       ├── widget.py                 # Widget ABC
 │       ├── container.py              # Widget subtype - owns children
 │       ├── readonly_view.py          # Widget subtype - display only
-│       ├── widget_context.py         # WidgetContext - GameElement that owns a Widget subtree
+│       ├── widget_context.py         # WidgetContext - Entity that owns a Widget subtree
 │       └── widgets.py                # Concrete widgets: Label, Panel, Button
 │
-├── core/                             # GAME-SPECIFIC: SCAFFOLD + MODE + ELEMENTS + STATE + DATA
+├── core/                             # GAME-SPECIFIC: SCAFFOLD + MODE + ENTITIES + STATE + DATA
 │   ├── config.py                     # Path constants
 │   ├── bc_scaffold.py                # Scaffold: registers systems, sets starting mode
 │   ├── bc_audio_system.py            # AudioSystem: loads soundfont + catalog instruments
-│   ├── bc_game_mode.py               # GameMode: owns all BeatClicker game elements
+│   ├── bc_game_mode.py               # GameMode: owns all BeatClicker entities
 │   ├── game_hud_context.py           # WidgetContext: CurrencyDisplay, BeatIcon, ChainDisplay, TempoBar
 │   ├── store_context.py              # WidgetContext: StorePanel
 │   ├── menu_context.py               # WidgetContext: MenuTab, CalibrationPanel
@@ -550,31 +566,31 @@ The Engine pattern separates concerns:
 
 ### Why GameMode?
 
-Without GameMode, the engine directly owns game elements — but game elements are
-scene-dependent. A main menu and a gameplay session need entirely different elements.
-GameMode provides a clean boundary: switching modes tears down one set of elements
+Without GameMode, the engine directly owns entities — but entities are
+scene-dependent. A main menu and a gameplay session need entirely different entities.
+GameMode provides a clean boundary: switching modes tears down one set of entities
 and sets up another, with no special casing anywhere.
 
 ### Why does GameMode have no painting responsibility?
 
-Painting is decoupled from the element tree entirely. WidgetContexts self-register
+Painting is decoupled from the entity tree entirely. WidgetContexts self-register
 with WindowSystem via the EventDispatcher on `set_up` and self-unregister on
 `tear_down`. WindowSystem maintains a z-sorted paint list and calls
 `paint_context(surface)` on each registered context every frame.
 
 GameMode and Engine never touch the surface. This decoupling means:
 - GameMode can be switched without WindowSystem knowing
-- Z-ordering is globally correct regardless of element registration order
+- Z-ordering is globally correct regardless of entity registration order
 - Future rendering systems (sprites, particles) follow the same registration pattern
 
-### Why WidgetContext, not Widget-as-GameElement?
+### Why WidgetContext, not Widget-as-Entity?
 
-Widgets and GameElements represent two hierarchies with different concerns. GameElements
+Widgets and Entities represent two hierarchies with different concerns. Entities
 form a lifecycle tree: set_up, update, tear_down cascade top-down. Widgets form a visual
 tree: draw calls cascade through Containers, z-ordering is local, and event routing is
 input-driven.
 
-WidgetContext bridges them cleanly. It is a GameElement (lifecycle, update) that owns
+WidgetContext bridges them cleanly. It is an Entity (lifecycle, update) that owns
 a Widget subtree (visual, draw). Each WidgetContext is a stacking context: WindowSystem
 manages their global z-order; each context manages its own internal z-order through
 Container.

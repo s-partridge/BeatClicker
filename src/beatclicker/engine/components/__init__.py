@@ -1,7 +1,7 @@
 """
 Reusable components.
 
-Components are composable pieces of functionality owned by elements, systems,
+Components are composable pieces of functionality owned by entities, systems,
 or other components.
 
 Classes:

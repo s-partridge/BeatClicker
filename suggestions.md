@@ -46,10 +46,10 @@ as a TODO in `chrono.py`.
 
 ## 5. WidgetContext as a Component
 
-Currently WidgetContext is a GameElement subtype. Architecturally it could be a
-Component attached to a GameElement instead — a Store Manager could carry a StorePanel
-component rather than being a sibling to StoreContext in the element tree. This would
-unify an element with its visual representation.
+Currently WidgetContext is an Entity subtype. Architecturally it could be a
+Component attached to an Entity instead — a Store Manager could carry a StorePanel
+component rather than being a sibling to StoreContext in the entity tree. This would
+unify an entity with its visual representation.
 
 Requires expanding the Component interface to support `update()` and `handle_event()`
 delegation, since Components currently only have `set_up()` and `tear_down()`.

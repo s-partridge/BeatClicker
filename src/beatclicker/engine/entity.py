@@ -1,13 +1,13 @@
 """
 Base class for game entities within a GameMode.
 
-GameElements are the tree-structured entities that live inside a GameMode —
+Entities are the tree-structured objects that live inside a GameMode —
 managers, controllers, widget contexts, and any other objects with lifecycle
-and behavior. Each element can own child elements; lifecycle cascades down
+and behavior. Each entity can own child entities; lifecycle cascades down
 the tree. Capability flags (active, updatable) prune update traversal.
 
 Classes:
-    GameElement: ABC for game entities with lifecycle and tree structure
+    Entity: ABC for game entities with lifecycle and tree structure
 """
 
 import logging
@@ -22,15 +22,15 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-# Module-level counter for unique element IDs
+# Module-level counter for unique entity IDs
 _next_entity_id = 0
 
 
 def _allocate_entity_id() -> int:
     """
-    Allocate a unique element ID.
+    Allocate a unique entity ID.
 
-    :returns: The next available element ID
+    :returns: The next available entity ID
     :rtype: int
     """
     global _next_entity_id
@@ -43,7 +43,7 @@ class Entity(ABC):
     """
     Abstract base class for game entities within a GameMode.
 
-    GameElements form a tree: each element owns child elements. Lifecycle
+    Entities form a tree: each entity owns child entities. Lifecycle
     cascades down the tree — set_up() and tear_down() are called on all
     children automatically. Capability flags (active, updatable) control
     whether update() traverses a subtree.
@@ -61,7 +61,7 @@ class Entity(ABC):
     Components
     ==========
 
-    An element owns its components and drives their lifecycle:
+    An entity owns its components and drives their lifecycle:
 
     - set_up() sets up components in the order they were added, then calls
       _on_set_up(), then sets up children.
@@ -69,17 +69,17 @@ class Entity(ABC):
     - tear_down() calls _on_tear_down(), tears down children in reverse,
       then tears down components in reverse.
 
-    A component added before set_up() is set up with the element. A component
+    A component added before set_up() is set up with the entity. A component
     added during set_up() (for example, from _on_set_up()) or afterward is set
     up immediately.
 
     Capability Flags
     ================
 
-    :ivar active: When False, update() skips this element and its entire
+    :ivar active: When False, update() skips this entity and its entire
                   subtree.
     :vartype active: bool
-    :ivar updatable: When False, this element's components and _on_update()
+    :ivar updatable: When False, this entity's components and _on_update()
                      are not updated. Children may still be updated if active
                      is True.
     :vartype updatable: bool
@@ -87,13 +87,13 @@ class Entity(ABC):
     Instance Variables
     ==================
 
-    :ivar element_name: Human-readable name for this element (editable)
-    :vartype element_name: str
-    :ivar _element_id: Unique identifier assigned at creation
-    :vartype _element_id: int
-    :ivar _children: Child elements owned by this element
-    :vartype _children: list[GameElement]
-    :ivar _components: Components owned by this element
+    :ivar entity_name: Human-readable name for this entity (editable)
+    :vartype entity_name: str
+    :ivar _entity_id: Unique identifier assigned at creation
+    :vartype _entity_id: int
+    :ivar _children: Child entities owned by this entity
+    :vartype _children: list[Entity]
+    :ivar _components: Components owned by this entity
     :vartype _components: list[Component]
     :ivar _state: Lifecycle state (read-only via property)
     :vartype _state: ObjectState
@@ -108,15 +108,15 @@ class Entity(ABC):
         updatable: bool = True,
     ) -> None:
         """
-        Initialize the game element.
+        Initialize the entity.
 
         :param name: Human-readable name. Defaults to class name.
         :type name: str or None
-        :param active: Whether this element participates in update traversal.
+        :param active: Whether this entity participates in update traversal.
                        Defaults to True.
         :type active: bool
-        :param updatable: Whether _on_update() is called on this element.
-                          Defaults to True.
+        :param updatable: Whether this entity's components and _on_update()
+                          are updated. Defaults to True.
         :type updatable: bool
         """
         self._entity_id: int = _allocate_entity_id()
@@ -131,9 +131,9 @@ class Entity(ABC):
     @property
     def entity_id(self) -> int:
         """
-        Unique identifier for this element (read-only).
+        Unique identifier for this entity (read-only).
 
-        :returns: The element's unique ID
+        :returns: The entity's unique ID
         :rtype: int
         """
         return self._entity_id
@@ -141,7 +141,7 @@ class Entity(ABC):
     @property
     def state(self) -> ObjectState:
         """
-        Get the element's lifecycle state.
+        Get the entity's lifecycle state.
 
         :returns: The current state
         :rtype: ObjectState
@@ -150,22 +150,22 @@ class Entity(ABC):
 
     def add_child(self, entity: "Entity") -> None:
         """
-        Add a child element to this element.
+        Add a child entity to this entity.
 
-        The child is owned by this element. Its lifecycle will be managed
-        by this element's set_up() and tear_down() calls.
+        The child is owned by this entity. Its lifecycle will be managed
+        by this entity's set_up() and tear_down() calls.
 
-        :param element: The child element to add
-        :type element: GameElement
+        :param entity: The child entity to add
+        :type entity: Entity
         """
         self._children.append(entity)
 
     def add_component(self, component: Component) -> None:
         """
-        Add a component to this element, which takes ownership of it.
+        Add a component to this entity, which takes ownership of it.
 
-        If this element is set up or is setting up, the component is set up
-        immediately. Otherwise it is set up when this element is.
+        If this entity is set up or is setting up, the component is set up
+        immediately. Otherwise it is set up when this entity is.
 
         :param component: The component to add
         :type component: Component
@@ -177,9 +177,9 @@ class Entity(ABC):
     @final
     def set_up(self) -> None:
         """
-        Acquire resources and initialize this element and its subtree.
+        Acquire resources and initialize this entity and its subtree.
 
-        Sealed. Override _on_set_up() to perform element-specific initialization.
+        Sealed. Override _on_set_up() to perform entity-specific initialization.
         Sets up components, calls _on_set_up(), then sets up all children.
         """
         self._setting_up = True
@@ -200,10 +200,10 @@ class Entity(ABC):
 
     def _on_set_up(self) -> None:
         """
-        Element-specific initialization hook.
+        Entity-specific initialization hook.
 
         Override to acquire resources, subscribe to events, or initialize
-        state that requires access to other elements or systems.
+        state that requires access to other entities or systems.
         """
         pass
 
@@ -211,7 +211,7 @@ class Entity(ABC):
         """
         Perform per-frame update logic.
 
-        Skips this element and its subtree if active is False. If updatable,
+        Skips this entity and its subtree if active is False. If updatable,
         updates components and calls _on_update(). Then recurses into
         children.
 
@@ -231,7 +231,7 @@ class Entity(ABC):
 
     def _on_update(self, dt: float) -> None:
         """
-        Element-specific update hook.
+        Entity-specific update hook.
 
         Override to perform per-frame logic.
 
@@ -244,7 +244,7 @@ class Entity(ABC):
         """
         Perform fixed-timestep simulation logic.
 
-        Mirrors update(): skips this element and its subtree if active
+        Mirrors update(): skips this entity and its subtree if active
         is False, calls _on_fixed_update() if updatable, then recurses
         into children. Runs zero or more times per frame, always with
         the same dt, as scheduled by Chrono — use it for logic that
@@ -265,7 +265,7 @@ class Entity(ABC):
 
     def _on_fixed_update(self, dt: float) -> None:
         """
-        Element-specific fixed-timestep hook.
+        Entity-specific fixed-timestep hook.
 
         Override to perform simulation logic that must advance in fixed
         increments regardless of frame rate.
@@ -279,7 +279,7 @@ class Entity(ABC):
         """
         Process an input event.
 
-        Skips this element and its subtree if active is False.
+        Skips this entity and its subtree if active is False.
         Calls _on_handle_event(), then propagates to children until consumed.
 
         :param event: The event to handle
@@ -301,7 +301,7 @@ class Entity(ABC):
 
     def _on_handle_event(self, event: object) -> bool:
         """
-        Element-specific event handling hook.
+        Entity-specific event handling hook.
 
         Override to process input events. Return True to consume the event
         and stop propagation to children.
@@ -318,7 +318,7 @@ class Entity(ABC):
         """
         Release resources before destruction.
 
-        Sealed. Override _on_tear_down() for element-specific cleanup.
+        Sealed. Override _on_tear_down() for entity-specific cleanup.
         Calls _on_tear_down(), tears down all children in reverse order,
         then tears down all components in reverse order.
         """
@@ -337,7 +337,7 @@ class Entity(ABC):
 
     def _on_tear_down(self) -> None:
         """
-        Element-specific teardown hook.
+        Entity-specific teardown hook.
 
         Override to release resources, unsubscribe from events, or save
         state before destruction. Children and components are torn down
