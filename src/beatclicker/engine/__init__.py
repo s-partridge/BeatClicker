@@ -23,7 +23,7 @@ Entry Point:
 
 Subpackages:
     widgets: Widget hierarchy (Widget, Container, ReadOnlyView, Label, Panel, Button)
-    systems: Engine systems (EventDispatcher, WindowSystem, AudioSystem)
+    systems: Engine systems (EventDispatcher, WindowSystem, RenderSystem, AudioSystem)
     components: Composable functionality (Broadcaster, Listener, TransformComponent,
         CameraComponent)
     hex: Hex grid math (HexCoord, OffsetConvention, HexLayout)

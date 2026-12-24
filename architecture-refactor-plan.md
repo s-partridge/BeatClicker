@@ -36,7 +36,7 @@ the game mode is created, so `_initialize_systems` always runs first. Subclasses
 override only the hooks they need, calling `super()` at the start of each override.
 
 **BCScaffold** (`core/bc_scaffold.py`) is the BeatClicker concrete implementation.
-It registers BCAudioSystem and WindowSystem, creates and sets the initial BCGameMode,
+It registers WindowSystem, RenderSystem, and BCAudioSystem, creates and sets the initial BCGameMode,
 and loads save data.
 
 **Scaffold does NOT**:
@@ -110,7 +110,7 @@ The engine never touches entities directly. Switching modes tears down the old m
 entities and sets up the new mode's entities automatically.
 
 GameMode has no rendering responsibility. Painting is handled entirely by the Systems
-layer — specifically WindowSystem's paint list, which WidgetContexts populate
+layer — specifically RenderSystem's paint list, which WidgetContexts populate
 autonomously via the EventDispatcher.
 
 ---
@@ -145,26 +145,45 @@ mechanism — unused hooks are no-ops.
 |--------|----------|----------------|
 | **Chrono** | `engine/systems/` | Timing system (delta time, frame limiting) |
 | **EventDispatcher** | `engine/systems/` | Pub/sub event channels for decoupled communication |
-| **WindowSystem** | `engine/systems/` | PyGame window, z-sorted paint list, display flip |
+| **WindowSystem** | `engine/systems/` | PyGame window, display surface, presenting frames |
+| **RenderSystem** | `engine/systems/` | Draws each frame: scene through the camera, then UI, then present |
 | **AudioSystem** | `engine/systems/` | FluidSynth wrapper, note playback, soundfonts |
 
 #### WindowSystem
 
-WindowSystem owns the PyGame display surface and a z-sorted list of registered
-WidgetContexts. On `_on_set_up()`, it subscribes to `paint_register`,
-`paint_unregister`, and `paint_reorder` events via the EventDispatcher.
-
-Each frame, `render()` calls `paint_context(surface)` on each registered context in
-z-order, then flips the display. WindowSystem has no direct coupling to GameMode or
-the entity tree.
+WindowSystem owns the PyGame window and its display surface, and presents finished
+frames. It does no drawing.
 
 ```python
 class WindowSystem(System):
     @property
     def surface(self) -> pygame.Surface: ...    # Display surface (available after set_up)
 
+    def flip(self) -> None: ...                 # Present the finished frame
+```
+
+#### RenderSystem
+
+RenderSystem owns everything that is drawn. It is constructed with the WindowSystem it
+draws into and must be registered after it. On `_on_set_up()`, it creates the default
+camera and subscribes to `draw_register`, `draw_unregister`, `paint_register`,
+`paint_unregister`, and `paint_reorder`.
+
+Each frame, `render()` draws the whole frame in a fixed order that does not depend on
+system registration order:
+
+1. Clear the surface to the background color.
+2. Scene pass: registered DrawComponents in layer order, through the camera.
+3. UI pass: registered WidgetContexts in z-order, in screen space.
+4. Present: `window.flip()`.
+
+```python
+class RenderSystem(System):
+    @property
+    def camera(self) -> CameraEntity: ...       # Default camera (available after set_up)
+
     def render(self) -> None:
-        # Iterate z-sorted paint list, call paint_context() on each, flip display
+        # Clear, draw scene, paint UI, present
 ```
 
 ---
@@ -211,7 +230,7 @@ All lifecycle hooks are prefixed with `_on_`. Overrides call `super()` so every 
 since it owns them. Cross-entity communication goes through the EventDispatcher.
 
 **Entities have no painting responsibility.** Anything visual is a WidgetContext,
-which self-registers with WindowSystem independently of the entity tree traversal.
+which self-registers with RenderSystem independently of the entity tree traversal.
 
 **Subtypes**:
 
@@ -219,7 +238,7 @@ which self-registers with WindowSystem independently of the entity tree traversa
 |---------|---------------|----------------|
 | **Manager** | updatable=True | Domain logic (Store, MusicController, ChainTracker) |
 | **Controller** | updatable=True | User or AI input binding (PlayerController) |
-| **WidgetContext** | updatable=True | Owns and paints a Widget subtree; registers with WindowSystem |
+| **WidgetContext** | updatable=True | Owns and paints a Widget subtree; registers with RenderSystem |
 
 ---
 
@@ -289,18 +308,18 @@ Widget (ABC)
 ### WidgetContext (Entity subtype)
 
 WidgetContext bridges the two hierarchies. It is an Entity that owns a root Widget,
-manages UI event dispatch, and self-registers with WindowSystem via paint events.
+manages UI event dispatch, and self-registers with RenderSystem via paint events.
 
 ```python
 class WidgetContext(Entity):
     visible: bool                              # Whether the entire context is painted
-    z_index: int                               # Global paint order in WindowSystem
+    z_index: int                               # Global paint order in RenderSystem
     _root: Widget                              # Root widget (typically a Container)
     _handlers: dict[tuple[Widget, str], Callable]  # (widget, event_name) → handler
 
     def register_handler(self, widget: Widget, event_name: str, handler: Callable) -> None
     def receive_event(self, widget: Widget, event_name: str, **params) -> None
-    def paint_context(self, surface: Surface) -> None  # Called by WindowSystem each frame
+    def paint_context(self, surface: Surface) -> None  # Called by RenderSystem each frame
 
     def _on_set_up(self) -> None:    # Publishes paint_register
     def _on_tear_down(self) -> None: # Publishes paint_unregister
@@ -308,8 +327,8 @@ class WidgetContext(Entity):
     def _on_handle_event(self, event) -> bool: # Delegates to _root.handle_event(event)
 ```
 
-`paint_context(surface)` is the public contract between WindowSystem and WidgetContext.
-WindowSystem calls it directly — it is not part of the Entity lifecycle traversal.
+`paint_context(surface)` is the public contract between RenderSystem and WidgetContext.
+RenderSystem calls it directly — it is not part of the Entity lifecycle traversal.
 `visible` is checked inside `paint_context()`; a non-visible context is a no-op.
 
 ### UI Event Flow
@@ -352,8 +371,9 @@ main.py
     └── scaffold.build(engine)
             │
             ├── _initialize_systems(engine)
-            │       ├── engine.register_system(BCAudioSystem(...))
-            │       └── engine.register_system(WindowSystem(...))
+            │       ├── engine.register_system(WindowSystem(...))
+            │       ├── engine.register_system(RenderSystem(window_system))
+            │       └── engine.register_system(BCAudioSystem(...))
             │
             ├── _initialize_game(engine)
             │       └── engine.set_mode(BCGameMode(...))
@@ -365,15 +385,16 @@ engine.run()
     │
     ├── Engine.set_up()
     │       └── For each registered system (in registration order):
-    │               ├── BCAudioSystem._on_set_up() → Initialize FluidSynth
-    │               └── WindowSystem._on_set_up() → Initialize display, subscribe to paint events
+    │               ├── WindowSystem._on_set_up() → Initialize display
+    │               ├── RenderSystem._on_set_up() → Create default camera, subscribe to draw and paint events
+    │               └── BCAudioSystem._on_set_up() → Initialize FluidSynth
     │
     ├── active_mode.enter()
     │       └── BCGameMode._on_enter():
     │               ├── Create managers (MusicController, Store, ChainTracker)
     │               ├── Create controllers (PlayerController)
     │               └── Create and set up widget contexts (GameHUDContext, StoreContext, MenuContext)
-    │                       └── Each context publishes paint_register → WindowSystem adds to paint list
+    │                       └── Each context publishes paint_register → RenderSystem adds to paint list
     │
     ▼
     [MAIN LOOP]
@@ -395,11 +416,14 @@ engine.run()
     └── system render hooks
             ├── Chrono: no-op
             ├── EventDispatcher: no-op
-            ├── BCAudioSystem: no-op
-            └── WindowSystem.render():
-                    ├── For each WidgetContext in z-order: ctx.paint_context(surface)
-                    │       └── If visible: _root.draw(surface) → cascades through widget tree
-                    └── pygame.display.flip()
+            ├── WindowSystem: no-op
+            ├── RenderSystem.render():
+            │       ├── Clear the surface
+            │       ├── For each DrawComponent in layer order: draw through the camera
+            │       ├── For each WidgetContext in z-order: ctx.paint_context(surface)
+            │       │       └── If visible: _root.paint(surface) → cascades through widget tree
+            │       └── window.flip()
+            └── BCAudioSystem: no-op
 ```
 
 ---
@@ -465,9 +489,11 @@ Tracks subscription IDs internally. `tear_down()` unsubscribes all automatically
 | `chain_changed` | `chain, multiplier` | ChainTracker | ChainDisplay |
 | `notes_changed` | `notes` | PlayerState | CurrencyDisplay |
 | `inventory_changed` | `inventory` | Store | StorePanel |
-| `paint_register` | `widget_context, z_index` | WidgetContext (on set_up) | WindowSystem |
-| `paint_unregister` | `widget_context` | WidgetContext (on tear_down) | WindowSystem |
-| `paint_reorder` | `widget_context, z_index` | WidgetContext (on z-index change) | WindowSystem |
+| `paint_register` | `widget_context, z_index` | WidgetContext (on set_up) | RenderSystem |
+| `paint_unregister` | `widget_context` | WidgetContext (on tear_down) | RenderSystem |
+| `paint_reorder` | `widget_context, z_index` | WidgetContext (on z-index change) | RenderSystem |
+| `draw_register` | `drawable` | DrawComponent (on set_up) | RenderSystem |
+| `draw_unregister` | `drawable` | DrawComponent (on tear_down) | RenderSystem |
 
 ### Service Access
 
@@ -574,12 +600,12 @@ and sets up another, with no special casing anywhere.
 ### Why does GameMode have no painting responsibility?
 
 Painting is decoupled from the entity tree entirely. WidgetContexts self-register
-with WindowSystem via the EventDispatcher on `set_up` and self-unregister on
-`tear_down`. WindowSystem maintains a z-sorted paint list and calls
+with RenderSystem via the EventDispatcher on `set_up` and self-unregister on
+`tear_down`. RenderSystem maintains a z-sorted paint list and calls
 `paint_context(surface)` on each registered context every frame.
 
 GameMode and Engine never touch the surface. This decoupling means:
-- GameMode can be switched without WindowSystem knowing
+- GameMode can be switched without RenderSystem knowing
 - Z-ordering is globally correct regardless of entity registration order
 - Future rendering systems (sprites, particles) follow the same registration pattern
 
@@ -591,7 +617,7 @@ tree: draw calls cascade through Containers, z-ordering is local, and event rout
 input-driven.
 
 WidgetContext bridges them cleanly. It is an Entity (lifecycle, update) that owns
-a Widget subtree (visual, draw). Each WidgetContext is a stacking context: WindowSystem
+a Widget subtree (visual, draw). Each WidgetContext is a stacking context: RenderSystem
 manages their global z-order; each context manages its own internal z-order through
 Container.
 

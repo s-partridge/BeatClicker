@@ -40,7 +40,7 @@ class Engine:
     2. Fixed-update phase: run Chrono's scheduled sub-steps (zero unless
        fixed stepping is enabled) via active_mode.fixed_update(fixed_dt)
     3. active_mode.update(dt): Update entities via mode traversal
-    4. System render hooks: WindowSystem paints registered contexts and flips
+    4. System render hooks: RenderSystem draws and presents the frame
 
     Instance Variables
     ==================
@@ -257,8 +257,8 @@ class Engine:
         """
         Run the render phase.
 
-        Calls render() on all registered systems. WindowSystem paints all
-        registered WidgetContexts in z-order and flips the display.
+        Calls render() on all registered systems. RenderSystem draws the
+        scene and UI and presents the frame.
         """
         for system in self._systems.values():
             system.render()

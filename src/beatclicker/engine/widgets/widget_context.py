@@ -5,7 +5,7 @@ WidgetContext is an Entity that owns a root Widget subtree. It handles the
 lifecycle boundary: set_up/tear_down cascade from the Entity tree, while
 rendering and input cascade through the Widget subtree via draw() and handle_event().
 
-WidgetContext registers with WindowSystem via paint events so WindowSystem can
+WidgetContext registers with RenderSystem via paint events so RenderSystem can
 render all contexts in correct global z-order. The visible flag controls whether
 the entire context is drawn.
 
@@ -35,8 +35,8 @@ class WidgetContext(Entity):
     An Entity that owns a root Widget subtree and bridges the two hierarchies.
 
     WidgetContext participates in the Entity lifecycle (set_up, update,
-    tear_down). It registers with WindowSystem via paint events and is painted
-    directly by WindowSystem in global z-order.
+    tear_down). It registers with RenderSystem via paint events and is painted
+    directly by RenderSystem in global z-order.
 
     UI Events
     ---------
@@ -46,16 +46,16 @@ class WidgetContext(Entity):
 
     Paint Registration
     ------------------
-    On set_up, publishes paint_register to notify WindowSystem. On tear_down,
-    publishes paint_unregister. WindowSystem maintains a z-sorted list of
+    On set_up, publishes paint_register to notify RenderSystem. On tear_down,
+    publishes paint_unregister. RenderSystem maintains a z-sorted list of
     WidgetContext references and calls paint_context() on each visible context.
 
     Instance Variables
     ==================
 
-    :ivar z_index: Global render order in the WindowSystem paint list.
+    :ivar z_index: Global render order in the RenderSystem paint list.
     :vartype z_index: int
-    :ivar visible: When False, paint_context() is skipped by WindowSystem.
+    :ivar visible: When False, paint_context() is skipped by RenderSystem.
     :vartype visible: bool
     :ivar _root: The root widget of this context's widget subtree.
     :vartype _root: Widget
@@ -78,7 +78,7 @@ class WidgetContext(Entity):
 
         :param root: The root widget of this context's subtree.
         :type root: Widget
-        :param z_index: Global render position in the WindowSystem paint list.
+        :param z_index: Global render position in the RenderSystem paint list.
         :type z_index: int
         :param name: Human-readable name for debugging. Defaults to class name.
         :type name: str or None
@@ -130,11 +130,11 @@ class WidgetContext(Entity):
 
     def _on_set_up(self) -> None:
         """
-        Set up the context: create broadcaster, register with WindowSystem,
+        Set up the context: create broadcaster, register with RenderSystem,
         and call _on_context_enter() for subclass initialization.
 
         Acquires the EventDispatcher from the engine, creates a Broadcaster
-        component, and publishes paint_register so WindowSystem adds this
+        component, and publishes paint_register so RenderSystem adds this
         context to its paint list. After registration, _on_context_enter()
         is called so subclasses can subscribe to events using _dispatcher.
         """
@@ -164,12 +164,12 @@ class WidgetContext(Entity):
         Subclass cleanup hook, called before paint_unregister is published.
 
         Override for any cleanup needed before the context is removed from
-        the WindowSystem paint list. Call super()._on_context_exit() last.
+        the RenderSystem paint list. Call super()._on_context_exit() last.
         """
 
     def _on_tear_down(self) -> None:
         """
-        Tear down the context: notify WindowSystem to remove from paint list.
+        Tear down the context: notify RenderSystem to remove from paint list.
 
         Calls _on_context_exit() for subclass cleanup, then publishes
         paint_unregister. The Broadcaster is still active during both calls.
@@ -191,7 +191,7 @@ class WidgetContext(Entity):
         """
         Paint the widget subtree to the surface.
 
-        Called by WindowSystem each frame for each visible registered context.
+        Called by RenderSystem each frame for each visible registered context.
         Skipped entirely if visible is False.
 
         :param surface: The PyGame surface to paint to.
