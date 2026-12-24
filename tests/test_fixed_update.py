@@ -2,14 +2,14 @@
 
 import pytest
 
-from beatclicker.engine.game_element import GameElement
+from beatclicker.engine.entity import Entity
 from beatclicker.engine.game_mode import GameMode
 from beatclicker.engine.systems.chrono import Chrono
 
 FIXED_DT = 1.0 / 60.0
 
 
-class RecordingElement(GameElement):
+class RecordingEntity(Entity):
     """Element that records every hook invocation it receives."""
 
     def __init__(self, **kwargs) -> None:
@@ -25,8 +25,8 @@ class RecordingElement(GameElement):
 
 
 def test_fixed_update_cascades_to_children():
-    parent = RecordingElement()
-    child = RecordingElement()
+    parent = RecordingEntity()
+    child = RecordingEntity()
     parent.add_child(child)
 
     parent.fixed_update(FIXED_DT)
@@ -36,8 +36,8 @@ def test_fixed_update_cascades_to_children():
 
 
 def test_fixed_update_skips_inactive_subtree():
-    parent = RecordingElement(active=False)
-    child = RecordingElement()
+    parent = RecordingEntity(active=False)
+    child = RecordingEntity()
     parent.add_child(child)
 
     parent.fixed_update(FIXED_DT)
@@ -48,8 +48,8 @@ def test_fixed_update_skips_inactive_subtree():
 
 def test_fixed_update_respects_updatable_but_still_recurses():
     """Mirrors update() semantics: updatable=False skips the hook only."""
-    parent = RecordingElement(updatable=False)
-    child = RecordingElement()
+    parent = RecordingEntity(updatable=False)
+    child = RecordingEntity()
     parent.add_child(child)
 
     parent.fixed_update(FIXED_DT)
@@ -59,32 +59,32 @@ def test_fixed_update_respects_updatable_but_still_recurses():
 
 
 def test_fixed_and_frame_updates_are_independent():
-    element = RecordingElement()
+    entity = RecordingEntity()
 
-    element.fixed_update(FIXED_DT)
-    assert element.frame_calls == []
+    entity.fixed_update(FIXED_DT)
+    assert entity.frame_calls == []
 
-    element.update(0.02)
-    assert element.fixed_calls == [FIXED_DT]
-    assert element.frame_calls == [0.02]
+    entity.update(0.02)
+    assert entity.fixed_calls == [FIXED_DT]
+    assert entity.frame_calls == [0.02]
 
 
 def test_default_fixed_hook_is_a_no_op():
     """Elements that never override _on_fixed_update are unaffected."""
 
-    class PlainElement(GameElement):
+    class PlainEntity(Entity):
         pass
 
-    element = PlainElement()
-    element.fixed_update(FIXED_DT)  # must not raise
+    entity = PlainEntity()
+    entity.fixed_update(FIXED_DT)  # must not raise
 
 
-def test_game_mode_drives_all_elements():
+def test_game_mode_drives_all_entities():
     mode = GameMode()
-    first = RecordingElement()
-    second = RecordingElement()
-    mode.register_element(first)
-    mode.register_element(second)
+    first = RecordingEntity()
+    second = RecordingEntity()
+    mode.register_entity(first)
+    mode.register_entity(second)
 
     mode.fixed_update(FIXED_DT)
 

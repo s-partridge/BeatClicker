@@ -23,23 +23,23 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 # Module-level counter for unique element IDs
-_next_element_id = 0
+_next_entity_id = 0
 
 
-def _allocate_element_id() -> int:
+def _allocate_entity_id() -> int:
     """
     Allocate a unique element ID.
 
     :returns: The next available element ID
     :rtype: int
     """
-    global _next_element_id
-    element_id = _next_element_id
-    _next_element_id += 1
-    return element_id
+    global _next_entity_id
+    entity_id = _next_entity_id
+    _next_entity_id += 1
+    return entity_id
 
 
-class GameElement(ABC):
+class Entity(ABC):
     """
     Abstract base class for game entities within a GameMode.
 
@@ -119,8 +119,8 @@ class GameElement(ABC):
                           Defaults to True.
         :type updatable: bool
         """
-        self._element_id: int = _allocate_element_id()
-        self.element_name: str = name if name is not None else self.__class__.__name__
+        self._entity_id: int = _allocate_entity_id()
+        self.entity_name: str = name if name is not None else self.__class__.__name__
         self.active: bool = active
         self.updatable: bool = updatable
         self._children: list["GameElement"] = []
@@ -129,14 +129,14 @@ class GameElement(ABC):
         self._setting_up: bool = False
 
     @property
-    def element_id(self) -> int:
+    def entity_id(self) -> int:
         """
         Unique identifier for this element (read-only).
 
         :returns: The element's unique ID
         :rtype: int
         """
-        return self._element_id
+        return self._entity_id
 
     @property
     def state(self) -> ObjectState:
@@ -148,7 +148,7 @@ class GameElement(ABC):
         """
         return self._state
 
-    def add_child(self, element: "GameElement") -> None:
+    def add_child(self, entity: "GameElement") -> None:
         """
         Add a child element to this element.
 
@@ -158,7 +158,7 @@ class GameElement(ABC):
         :param element: The child element to add
         :type element: GameElement
         """
-        self._children.append(element)
+        self._children.append(entity)
 
     def add_component(self, component: Component) -> None:
         """
@@ -348,5 +348,5 @@ class GameElement(ABC):
     def __repr__(self) -> str:
         return (
             f"{self.__class__.__name__}"
-            f"(id={self._element_id}, name={self.element_name!r})"
+            f"(id={self._entity_id}, name={self.entity_name!r})"
         )

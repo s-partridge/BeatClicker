@@ -30,8 +30,8 @@ Subpackages:
 
 from beatclicker.engine.engine import Engine, engine
 from beatclicker.engine.system import System
-from beatclicker.engine.game_element import GameElement
-from beatclicker.engine.scene_element import SceneElement
+from beatclicker.engine.entity import Entity
+from beatclicker.engine.scene_entity import SceneEntity
 from beatclicker.engine.game_mode import GameMode
 from beatclicker.engine.scaffold import Scaffold
 from beatclicker.engine.component import Component

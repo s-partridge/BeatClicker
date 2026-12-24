@@ -6,10 +6,10 @@ Classes:
 """
 
 from beatclicker.engine.components.transform_component import TransformComponent
-from beatclicker.engine.game_element import GameElement
+from beatclicker.engine.entity import Entity
 
 
-class SceneElement(GameElement):
+class SceneEntity(Entity):
     """
     GameElement that owns a root TransformComponent.
 

@@ -3,7 +3,7 @@
 from beatclicker.engine.component import Component
 from beatclicker.engine.components.broadcaster import Broadcaster
 from beatclicker.engine.components.listener import Listener
-from beatclicker.engine.game_element import GameElement
+from beatclicker.engine.entity import Entity
 from beatclicker.engine.object_state import ObjectState
 from beatclicker.engine.systems.event_dispatcher import EventDispatcher
 
@@ -32,7 +32,7 @@ class RecordingComponent(Component):
         self.log.append(f"{self.label}.tear_down")
 
 
-class RecordingElement(GameElement):
+class RecordingEntity(Entity):
     """Element that appends each lifecycle hook it receives to a shared log."""
 
     def __init__(self, label: str, log: list[str], **kwargs) -> None:
@@ -50,7 +50,7 @@ class RecordingElement(GameElement):
         self.log.append(f"{self.label}.tear_down")
 
 
-class SelfComposingElement(RecordingElement):
+class SelfComposingEntity(RecordingEntity):
     """
     Element that adds a component from _on_set_up(), as BeatClicker's
     elements do with Broadcaster and Listener.
@@ -77,7 +77,7 @@ class PingRecorder:
         self.received.append(value)
 
 
-class ListeningElement(GameElement):
+class ListeningEntity(Entity):
     """Element that subscribes through a Listener created in _on_set_up()."""
 
     def __init__(self, dispatcher: EventDispatcher) -> None:
@@ -143,81 +143,81 @@ class TestEngineComponents:
         assert recorder.received == [1]
         assert listener.state is ObjectState.DESTROYED
 
-    def test_listener_in_element_stops_receiving_after_tear_down(self) -> None:
+    def test_listener_in_entity_stops_receiving_after_tear_down(self) -> None:
         dispatcher = EventDispatcher()
-        element = ListeningElement(dispatcher)
-        element.set_up()
+        entity = ListeningEntity(dispatcher)
+        entity.set_up()
 
         broadcaster = Broadcaster(dispatcher)
         broadcaster.publish("ping", value=1)
-        element.tear_down()
+        entity.tear_down()
         broadcaster.publish("ping", value=2)
 
-        assert element.received == [1]
+        assert entity.received == [1]
 
 
 # --- Element lifecycle state ---
 
-class TestElementState:
+class TestEntityState:
     def test_state_progression(self) -> None:
-        element = RecordingElement("e", [])
-        assert element.state is ObjectState.CREATED
-        element.set_up()
-        assert element.state is ObjectState.READY
-        element.tear_down()
-        assert element.state is ObjectState.DESTROYED
+        entity = RecordingEntity("e", [])
+        assert entity.state is ObjectState.CREATED
+        entity.set_up()
+        assert entity.state is ObjectState.READY
+        entity.tear_down()
+        assert entity.state is ObjectState.DESTROYED
 
 
 # --- Set up ---
 
-class TestElementSetUp:
-    def test_component_added_before_set_up_waits_for_element(self) -> None:
+class TestEntitySetUp:
+    def test_component_added_before_set_up_waits_for_entity(self) -> None:
         log: list[str] = []
-        element = RecordingElement("e", log)
+        entity = RecordingEntity("e", log)
         component = RecordingComponent("c", log)
-        element.add_component(component)
+        entity.add_component(component)
 
         assert component.state is ObjectState.CREATED
         assert log == []
 
-        element.set_up()
+        entity.set_up()
         assert component.state is ObjectState.READY
 
-    def test_components_set_up_in_order_before_element_hook(self) -> None:
+    def test_components_set_up_in_order_before_entity_hook(self) -> None:
         log: list[str] = []
-        element = RecordingElement("e", log)
-        element.add_component(RecordingComponent("first", log))
-        element.add_component(RecordingComponent("second", log))
+        entity = RecordingEntity("e", log)
+        entity.add_component(RecordingComponent("first", log))
+        entity.add_component(RecordingComponent("second", log))
 
-        element.set_up()
+        entity.set_up()
 
         assert log == ["first.set_up", "second.set_up", "e.set_up"]
 
     def test_component_added_during_set_up_is_set_up_immediately(self) -> None:
         log: list[str] = []
-        element = SelfComposingElement("e", log)
+        entity = SelfComposingEntity("e", log)
 
-        element.set_up()
+        entity.set_up()
 
-        assert element.state_when_added is ObjectState.READY
-        assert element.late_component.set_up_count == 1
+        assert entity.state_when_added is ObjectState.READY
+        assert entity.late_component.set_up_count == 1
         assert log == ["e.set_up", "late.set_up"]
 
     def test_component_added_after_set_up_is_set_up_immediately(self) -> None:
         log: list[str] = []
-        element = RecordingElement("e", log)
-        element.set_up()
+        entity = RecordingEntity("e", log)
+        entity.set_up()
 
         component = RecordingComponent("c", log)
-        element.add_component(component)
+        entity.add_component(component)
 
         assert component.state is ObjectState.READY
         assert component.set_up_count == 1
 
     def test_children_set_up_after_parent_components_and_hook(self) -> None:
         log: list[str] = []
-        parent = RecordingElement("parent", log)
-        child = RecordingElement("child", log)
+        parent = RecordingEntity("parent", log)
+        child = RecordingEntity("child", log)
         parent.add_component(RecordingComponent("parent_component", log))
         child.add_component(RecordingComponent("child_component", log))
         parent.add_child(child)
@@ -234,25 +234,25 @@ class TestElementSetUp:
 
 # --- Update ---
 
-class TestElementUpdate:
-    def test_components_update_before_element_hook(self) -> None:
+class TestEntityUpdate:
+    def test_components_update_before_entity_hook(self) -> None:
         log: list[str] = []
-        element = RecordingElement("e", log)
+        entity = RecordingEntity("e", log)
         component = RecordingComponent("c", log)
-        element.add_component(component)
-        element.set_up()
+        entity.add_component(component)
+        entity.set_up()
         log.clear()
 
-        element.update(DT)
+        entity.update(DT)
 
         assert log == ["c.update", "e.update"]
         assert component.updates == [DT]
 
     def test_not_updatable_skips_components_but_updates_children(self) -> None:
         log: list[str] = []
-        parent = RecordingElement("parent", log, updatable=False)
+        parent = RecordingEntity("parent", log, updatable=False)
         parent.add_component(RecordingComponent("parent_component", log))
-        child = RecordingElement("child", log)
+        child = RecordingEntity("child", log)
         child.add_component(RecordingComponent("child_component", log))
         parent.add_child(child)
         parent.set_up()
@@ -264,9 +264,9 @@ class TestElementUpdate:
 
     def test_inactive_skips_components_and_subtree(self) -> None:
         log: list[str] = []
-        parent = RecordingElement("parent", log, active=False)
+        parent = RecordingEntity("parent", log, active=False)
         parent.add_component(RecordingComponent("parent_component", log))
-        parent.add_child(RecordingElement("child", log))
+        parent.add_child(RecordingEntity("child", log))
         parent.set_up()
         log.clear()
 
@@ -277,14 +277,14 @@ class TestElementUpdate:
 
 # --- Tear down ---
 
-class TestElementTearDown:
+class TestEntityTearDown:
     def test_tear_down_order(self) -> None:
         log: list[str] = []
-        parent = RecordingElement("parent", log)
+        parent = RecordingEntity("parent", log)
         parent.add_component(RecordingComponent("first", log))
         parent.add_component(RecordingComponent("second", log))
-        parent.add_child(RecordingElement("child_a", log))
-        parent.add_child(RecordingElement("child_b", log))
+        parent.add_child(RecordingEntity("child_a", log))
+        parent.add_child(RecordingEntity("child_b", log))
         parent.set_up()
         log.clear()
 
@@ -299,11 +299,11 @@ class TestElementTearDown:
         ]
 
     def test_components_are_destroyed(self) -> None:
-        element = RecordingElement("e", [])
+        entity = RecordingEntity("e", [])
         component = RecordingComponent("c", [])
-        element.add_component(component)
-        element.set_up()
+        entity.add_component(component)
+        entity.set_up()
 
-        element.tear_down()
+        entity.tear_down()
 
         assert component.state is ObjectState.DESTROYED

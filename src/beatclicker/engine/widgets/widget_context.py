@@ -26,11 +26,11 @@ if TYPE_CHECKING:
     from beatclicker.engine.systems.event_dispatcher import EventDispatcher
 
 from beatclicker.engine.components.broadcaster import Broadcaster
-from beatclicker.engine.game_element import GameElement
+from beatclicker.engine.entity import Entity
 from beatclicker.engine.widgets.widget import Widget
 
 
-class WidgetContext(GameElement):
+class WidgetContext(Entity):
     """
     A GameElement that owns a root Widget subtree and bridges the two hierarchies.
 

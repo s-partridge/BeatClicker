@@ -7,7 +7,7 @@ import pytest
 from beatclicker.engine.components.transform_component import TransformComponent
 from beatclicker.engine.math import Affine2D, Vec2
 from beatclicker.engine.object_state import ObjectState
-from beatclicker.engine.scene_element import SceneElement
+from beatclicker.engine.scene_entity import SceneEntity
 
 
 class CountingTransform(TransformComponent):
@@ -87,33 +87,33 @@ class TestTransformComponent:
 
 # --- SceneElement ---
 
-class TestSceneElement:
+class TestSceneEntity:
     def test_creates_default_transform(self) -> None:
-        element = SceneElement()
-        assert type(element.root_transform) is TransformComponent
+        entity = SceneEntity()
+        assert type(entity.root_transform) is TransformComponent
 
     def test_takes_ownership_of_supplied_transform(self) -> None:
         transform = CountingTransform()
-        element = SceneElement(transform=transform)
-        assert element.root_transform is transform
+        entity = SceneEntity(transform=transform)
+        assert entity.root_transform is transform
 
-    def test_transform_is_set_up_with_element(self) -> None:
-        element = SceneElement()
-        assert element.root_transform.state is ObjectState.CREATED
+    def test_transform_is_set_up_with_entity(self) -> None:
+        entity = SceneEntity()
+        assert entity.root_transform.state is ObjectState.CREATED
 
-        element.set_up()
-        assert element.root_transform.state is ObjectState.READY
+        entity.set_up()
+        assert entity.root_transform.state is ObjectState.READY
 
-    def test_transform_is_torn_down_with_element(self) -> None:
-        element = SceneElement()
-        element.set_up()
-        transform = element.root_transform
+    def test_transform_is_torn_down_with_entity(self) -> None:
+        entity = SceneEntity()
+        entity.set_up()
+        transform = entity.root_transform
 
-        element.tear_down()
+        entity.tear_down()
         assert transform.state is ObjectState.DESTROYED
 
     def test_constructor_passes_flags_and_name(self) -> None:
-        element = SceneElement(name="Piece", active=False, updatable=False)
-        assert element.element_name == "Piece"
-        assert element.active is False
-        assert element.updatable is False
+        entity = SceneEntity(name="Piece", active=False, updatable=False)
+        assert entity.entity_name == "Piece"
+        assert entity.active is False
+        assert entity.updatable is False

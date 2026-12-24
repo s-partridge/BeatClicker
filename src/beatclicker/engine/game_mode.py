@@ -13,7 +13,7 @@ Classes:
 from abc import ABC
 from typing import final
 
-from beatclicker.engine.game_element import GameElement
+from beatclicker.engine.entity import Entity
 
 
 class GameMode(ABC):
@@ -45,9 +45,9 @@ class GameMode(ABC):
         """
         Initialize the game mode with an empty element list.
         """
-        self._elements: list[GameElement] = []
+        self._entities: list[Entity] = []
 
-    def register_element(self, element: GameElement) -> None:
+    def register_entity(self, entity: Entity) -> None:
         """
         Register a top-level element with this game mode.
 
@@ -57,7 +57,7 @@ class GameMode(ABC):
         :param element: The element to register
         :type element: GameElement
         """
-        self._elements.append(element)
+        self._entities.append(entity)
 
     @final
     def enter(self) -> None:
@@ -68,8 +68,8 @@ class GameMode(ABC):
         register_element()), then calls set_up() on all registered elements.
         """
         self._on_enter()
-        for element in self._elements:
-            element.set_up()
+        for entity in self._entities:
+            entity.set_up()
 
     def _on_enter(self) -> None:
         """
@@ -89,9 +89,9 @@ class GameMode(ABC):
         all registered elements in reverse order.
         """
         self._on_exit()
-        for element in reversed(self._elements):
-            element.tear_down()
-        self._elements.clear()
+        for entity in reversed(self._entities):
+            entity.tear_down()
+        self._entities.clear()
 
     def _on_exit(self) -> None:
         """
@@ -112,8 +112,8 @@ class GameMode(ABC):
         :param dt: Time elapsed since last frame in seconds
         :type dt: float
         """
-        for element in self._elements:
-            element.update(dt)
+        for entity in self._entities:
+            entity.update(dt)
 
     def fixed_update(self, dt: float) -> None:
         """
@@ -126,8 +126,8 @@ class GameMode(ABC):
         :param dt: Simulated time this sub-step advances, in seconds
         :type dt: float
         """
-        for element in self._elements:
-            element.fixed_update(dt)
+        for entity in self._entities:
+            entity.fixed_update(dt)
 
     def handle_event(self, event: object) -> bool:
         """
@@ -141,10 +141,10 @@ class GameMode(ABC):
         :returns: True if an element consumed the event, False otherwise
         :rtype: bool
         """
-        for element in reversed(self._elements):
-            if element.handle_event(event):
+        for entity in reversed(self._entities):
+            if entity.handle_event(event):
                 return True
         return False
 
     def __repr__(self) -> str:
-        return f"{self.__class__.__name__}(elements={len(self._elements)})"
+        return f"{self.__class__.__name__}(elements={len(self._entities)})"

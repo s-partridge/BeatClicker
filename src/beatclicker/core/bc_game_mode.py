@@ -116,10 +116,10 @@ class BCGameMode(GameMode):
             self.catalog
         )
 
-        self.register_element(self.music_controller)
-        self.register_element(self.store)
-        self.register_element(self.chain_tracker)
-        self.register_element(self.player_controller)
+        self.register_entity(self.music_controller)
+        self.register_entity(self.store)
+        self.register_entity(self.chain_tracker)
+        self.register_entity(self.player_controller)
 
         # Widget contexts
         window_system: WindowSystem = engine.get_system_by_name("WindowSystem")
@@ -159,7 +159,7 @@ class BCGameMode(GameMode):
         self.root_ui_context.add_child(store_context)
         self.root_ui_context.add_child(game_hud_context)
 
-        self.register_element(self.root_ui_context)
+        self.register_entity(self.root_ui_context)
 
     def _on_exit(self) -> None:
         """

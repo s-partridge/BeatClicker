@@ -9,7 +9,7 @@ Classes:
 """
 
 from beatclicker.core.beat_tracker import ClickResult
-from beatclicker.engine.game_element import GameElement
+from beatclicker.engine.entity import Entity
 from beatclicker.engine.components.broadcaster import Broadcaster
 from beatclicker.engine import engine
 
@@ -21,7 +21,7 @@ CHAIN_MULTIPLIER_INCREMENT = 0.1
 CHAIN_MULTIPLIER_MAX = 4.0
 
 
-class ChainTracker(GameElement):
+class ChainTracker(Entity):
     """
     Track consecutive successful clicks and calculate multiplier bonus.
 
