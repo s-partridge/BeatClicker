@@ -102,14 +102,26 @@ class OffsetConvention:
         """
         Get the axial correction for a line index.
 
-        Floor division and bitwise AND on Python integers behave as
-        two's-complement, so negative line indices are handled correctly.
-
         :param line_index: Row (pointy-top) or column (flat-top) index
         :type line_index: int
         :returns: Amount subtracted from the offset coordinate to get axial
         :rtype: int
         """
+        # Line 0 is the reference: on it, offset and axial coordinates agree.
+        # Each successive axial line is offset another half hex in the same
+        # direction, so by line n the axial grid has drifted n/2 hexes. Offset
+        # lines alternate instead, so line n sits either level with line 0 or
+        # half a hex away from it. The adjustment is the whole number of hexes
+        # between the two:
+        #
+        # - Odd lines shifted: odd lines sit half a hex ahead of line 0, which
+        #   absorbs the extra half, so the adjustment is n/2 rounded down.
+        # - Even lines shifted: odd lines sit half a hex behind line 0, which
+        #   adds a half, so the adjustment is n/2 rounded up.
+        #
+        # (n - (n & 1)) // 2 and (n + (n & 1)) // 2 compute those roundings
+        # in integer arithmetic. Floor division and bitwise AND on Python
+        # integers behave as two's-complement, so negative indices work.
         if self.odd_lines_shifted:
             return (line_index - (line_index & 1)) // 2
         return (line_index + (line_index & 1)) // 2

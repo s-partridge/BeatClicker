@@ -98,6 +98,9 @@ class HexCoord:
         :rtype: int
         """
         difference = self - other
+        # Every step to a neighbor raises one cube component by one, lowers
+        # another by one, and leaves the third unchanged. Summing the absolute
+        # change in all three components therefore counts each step twice.
         return (abs(difference.q) + abs(difference.r) + abs(difference.s)) // 2
 
     def get_neighbor(self, direction: int) -> HexCoord:
@@ -137,9 +140,16 @@ class HexCoord:
         if center is None:
             center = HexCoord(0, 0)
 
+        # Rotate the offset from the center, then add the center back
         offset = self - center
         q, r, s = offset.q, offset.r, offset.s
-        # One clockwise step maps cube (q, r, s) to (-r, -s, -q)
+
+        # The three cube axes are 120 degrees apart. Turning a third of a
+        # revolution carries each axis onto the next, which cycles the three
+        # components. Turning half a revolution reflects every hex through
+        # the center, which negates all three. A 60-degree clockwise step is
+        # a half turn combined with a counterclockwise third of a turn, so
+        # (q, r, s) becomes (-r, -s, -q).
         for _ in range(steps % 6):
             q, r, s = -r, -s, -q
 
@@ -189,9 +199,13 @@ def get_hexes_in_radius(center: HexCoord, radius: int) -> list[HexCoord]:
     if radius < 0:
         raise ValueError(f"Radius must be non-negative, got {radius}")
 
+    # Hex distance equals the largest of the three cube offsets, so a hex is
+    # within the radius when |dq|, |dr|, and |ds| are all within it. The outer
+    # loop covers every valid dq. For a given dq, ds = -dq - dr, so keeping
+    # |ds| within the radius limits dr to [-dq - radius, -dq + radius].
+    # Intersecting that range with [-radius, radius] gives the inner bounds.
     hexes = []
     for dq in range(-radius, radius + 1):
-        # Bound r so that the implicit s component also stays within radius
         for dr in range(max(-radius, -dq - radius), min(radius, -dq + radius) + 1):
             hexes.append(center + HexCoord(dq, dr))
     return hexes

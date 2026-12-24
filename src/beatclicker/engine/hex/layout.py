@@ -40,7 +40,27 @@ class _OrientationMatrix:
     start_angle: float
 
 
-# Conversion coefficients for each orientation, for a hex with unit size
+# Conversion coefficients for each orientation, for a hex with a
+# center-to-corner size of 1.
+#
+# The forward coefficients are the steps through layout space taken by one
+# unit of q and one unit of r:
+#
+# - A regular pointy-top hex is sqrt(3) wide and 2 tall. Neighbors in a row
+#   are one full width apart, so +q is (sqrt(3), 0). Adjacent rows overlap by
+#   a quarter of a hex's height, so rows are 1.5 apart, and +r moves down one
+#   row and half a hex right: (sqrt(3)/2, 1.5).
+# - A regular flat-top hex is 2 wide and sqrt(3) tall. Adjacent columns
+#   overlap by a quarter of a hex's width, so columns are 1.5 apart. +q moves
+#   one column right and half a hex down: (1.5, sqrt(3)/2). +r moves straight
+#   down one full height: (0, sqrt(3)).
+#
+# The inverse coefficients are the inverse of that 2x2 forward matrix.
+#
+# Corners are 60 degrees apart, and start_angle places the first one, in
+# sixths of a turn. Pointy-top hexes start half a sixth (30 degrees) around,
+# which puts corners at the top and bottom. Flat-top hexes start at 0, which
+# puts corners at the left and right.
 _SQRT3 = math.sqrt(3.0)
 _ORIENTATION_MATRICES: dict[HexOrientation, _OrientationMatrix] = {
     HexOrientation.POINTY: _OrientationMatrix(
@@ -92,6 +112,8 @@ class HexLayout:
         :returns: (x, y) center point
         :rtype: tuple[float, float]
         """
+        # Find the center for a unit-size hex, then scale it by the layout's
+        # size and move it to the layout's origin
         matrix = _ORIENTATION_MATRICES[self.orientation]
         x = (matrix.forward_qx * coord.q + matrix.forward_rx * coord.r) * self.size[0]
         y = (matrix.forward_qy * coord.q + matrix.forward_ry * coord.r) * self.size[1]
@@ -122,6 +144,8 @@ class HexLayout:
         :returns: Fractional (q, r)
         :rtype: tuple[float, float]
         """
+        # Undo the origin and size, reducing the point to unit-size layout
+        # space, then apply the inverse coefficients
         matrix = _ORIENTATION_MATRICES[self.orientation]
         unit_x = (x - self.origin[0]) / self.size[0]
         unit_y = (y - self.origin[1]) / self.size[1]
@@ -140,6 +164,9 @@ class HexLayout:
         :rtype: list[tuple[float, float]]
         """
         matrix = _ORIENTATION_MATRICES[self.orientation]
+        # Corners lie one size from the center, 60 degrees apart, starting at
+        # the orientation's start angle. Angles increase clockwise on screen
+        # because y increases downward.
         center_x, center_y = self.hex_to_point(coord)
         corners = []
         for corner in range(6):
