@@ -31,6 +31,10 @@ One more principle applies to everything drawn: **positions are in world units, 
 | Turn sequencing | None |
 | Random numbers | None |
 
+### BeatClicker Game Code
+
+BeatClicker's game code (`core/` and `ui/`) was written against the thin engine and does not use the architecture described here. It is left as is. It must keep working, but it is not updated to use new engine features. Any future refactor of BeatClicker should adopt the new architecture: scene elements, drawables, input actions, and controllers.
+
 ## 1. Components
 
 ### Current Behavior
