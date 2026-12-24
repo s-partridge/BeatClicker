@@ -55,6 +55,14 @@ The "or is setting up" clause preserves current usage: BeatClicker elements add 
 
 Removing components at run time is deferred, as in Constitution.
 
+### Ownership
+
+Components do not hold a reference to their owner. A component's owner is not a single type: elements, systems, and other components (such as a transform owning child transforms) can all own components, and there is no common owner interface. A component that used its owner would have to depend on what kind of owner it has.
+
+Instead, a component receives what it needs when it is created, usually a sibling component or a System. Its lifecycle is driven by its owner, whatever that owner is. The ownership rules (take ownership on add, set up immediately if the owner is already set up, tear down in reverse) belong to the owner.
+
+If more than one kind of owner needs those rules, owners can hold a shared component-collection object that implements them, rather than duplicating the logic or introducing an owner interface. This waits until a second kind of owner exists.
+
 ## 2. Scene Elements and Transforms
 
 ### Affine2D
@@ -193,10 +201,9 @@ Each step includes tests.
 
 ## Open Questions
 
-1. Should components get an owner reference, set by `add_component`, or should an element pass sibling references to its components explicitly? `HexPlacementComponent` needs its element's transform either way. Constitution's `ownership.md` lists a related open item.
-2. Should the engine use its own `Vec2` and `Affine2D` types, or `pygame.math.Vector2`? Own types keep the math independent of pygame, consistent with `suggestions.md` item 3.
-3. Should rotation be stored in radians or degrees?
-4. Should the drawable registry live in WindowSystem, or in a separate scene rendering System?
-5. Should the engine provide a base `Command` type for controller actions? Commands would support AI players, undo, and replays.
-6. The map format specification currently lives in Space Game's `docs/map-format.md`. Since the engine implements it, should it move to BeatClicker's `docs/`?
-7. Where should a dice-rolling helper live: the engine, or the game?
+1. Should the engine use its own `Vec2` and `Affine2D` types, or `pygame.math.Vector2`? Own types keep the math independent of pygame, consistent with `suggestions.md` item 3.
+2. Should rotation be stored in radians or degrees?
+3. Should the drawable registry live in WindowSystem, or in a separate scene rendering System?
+4. Should the engine provide a base `Command` type for controller actions? Commands would support AI players, undo, and replays.
+5. The map format specification currently lives in Space Game's `docs/map-format.md`. Since the engine implements it, should it move to BeatClicker's `docs/`?
+6. Where should a dice-rolling helper live: the engine, or the game?
