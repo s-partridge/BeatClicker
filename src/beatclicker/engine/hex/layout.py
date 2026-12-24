@@ -1,14 +1,16 @@
 """
-Mapping between axial hex coordinates and 2D points.
+Mapping between hex grid coordinates and world points.
 
-HexLayout positions hexes in a continuous 2D space: it gives the center point
-and corner points of any hex, and finds the hex containing any point. The
-space is a layout space with y increasing downward. It is not tied to the
-screen; converting layout points to screen pixels is the job of whatever
-presents the grid.
+HexLayout places a hex grid in the world: it gives the world position of any
+hex's center and corners, and finds the hex at any world position.
+
+Two coordinate spaces meet here. Hex grids follow reading order, like map
+files: rows increase downward. The world follows the engine's convention: x
+increases to the right and y increases upward. HexLayout converts between them,
+so a grid appears in the world the way it is stored, with row 0 at the top.
 
 Classes:
-    HexLayout: Converts between hex coordinates and 2D layout points
+    HexLayout: Converts between hex coordinates and world points
 """
 
 from __future__ import annotations
@@ -24,7 +26,7 @@ from beatclicker.engine.math.vec2 import Vec2
 @dataclass(frozen=True, slots=True)
 class _OrientationMatrix:
     """
-    Coefficients for converting between axial coordinates and points.
+    Coefficients for converting between axial coordinates and grid-space points.
 
     forward_* convert axial to point; inverse_* convert point to axial.
     start_angle is the angle of the first corner, in sixths of a turn.
@@ -44,8 +46,12 @@ class _OrientationMatrix:
 # Conversion coefficients for each orientation, for a hex with a
 # center-to-corner size of 1.
 #
-# The forward coefficients are the steps through layout space taken by one
-# unit of q and one unit of r:
+# These coefficients are in grid space, where rows increase downward, as in the
+# standard hex grid references. HexLayout converts grid space to the y-up
+# world by negating y; see hex_to_point() and point_to_fractional().
+#
+# The forward coefficients are the steps through grid space taken by one unit
+# of q and one unit of r:
 #
 # - A regular pointy-top hex is sqrt(3) wide and 2 tall. Neighbors in a row
 #   are one full width apart, so +q is (sqrt(3), 0). Adjacent rows overlap by
@@ -84,19 +90,22 @@ _ORIENTATION_MATRICES: dict[HexOrientation, _OrientationMatrix] = {
 @dataclass(frozen=True, slots=True)
 class HexLayout:
     """
-    Converts between axial hex coordinates and 2D layout points.
+    Converts between axial hex coordinates and world points.
 
-    Size is the distance from a hex's center to its corners. Separate x and y
-    sizes allow hexes that are stretched or squashed along one axis; equal
-    sizes produce regular hexes. A regular pointy-top hex is sqrt(3) * size
-    wide and 2 * size tall; a regular flat-top hex is 2 * size wide and
-    sqrt(3) * size tall.
+    The grid appears in the world as it is stored: rows increase downward
+    (toward -y) and columns increase to the right (toward +x).
+
+    Size is the distance from a hex's center to its corners, in world units.
+    Separate x and y sizes allow hexes that are stretched or squashed along one
+    axis; equal sizes produce regular hexes. A regular pointy-top hex is
+    sqrt(3) * size wide and 2 * size tall; a regular flat-top hex is
+    2 * size wide and sqrt(3) * size tall.
 
     :ivar orientation: Orientation of the hexes
     :vartype orientation: HexOrientation
-    :ivar size: Center-to-corner distance along x and y
+    :ivar size: Center-to-corner distance along x and y, in world units
     :vartype size: Vec2
-    :ivar origin: Point at the center of hex (0, 0)
+    :ivar origin: World point at the center of hex (0, 0)
     :vartype origin: Vec2
     """
 
@@ -106,25 +115,26 @@ class HexLayout:
 
     def hex_to_point(self, coord: HexCoord) -> Vec2:
         """
-        Get the center point of a hex.
+        Get the world position of a hex's center.
 
         :param coord: The hex
         :type coord: HexCoord
         :returns: The center point
         :rtype: Vec2
         """
-        # Find the center for a unit-size hex, then scale it by the layout's
-        # size and move it to the layout's origin
+        # Find the grid-space center for a unit-size hex and scale it by the
+        # layout's size. Grid-space y increases downward and world y increases
+        # upward, so the grid-space y offset is subtracted from the origin.
         matrix = _ORIENTATION_MATRICES[self.orientation]
         x = (matrix.forward_qx * coord.q + matrix.forward_rx * coord.r) * self.size.x
-        y = (matrix.forward_qy * coord.q + matrix.forward_ry * coord.r) * self.size.y
-        return Vec2(x + self.origin.x, y + self.origin.y)
+        grid_y = (matrix.forward_qy * coord.q + matrix.forward_ry * coord.r) * self.size.y
+        return Vec2(self.origin.x + x, self.origin.y - grid_y)
 
     def point_to_hex(self, point: Vec2) -> HexCoord:
         """
-        Get the hex containing a point.
+        Get the hex containing a world point.
 
-        :param point: The point
+        :param point: The world point
         :type point: Vec2
         :returns: The hex containing the point
         :rtype: HexCoord
@@ -134,40 +144,43 @@ class HexLayout:
 
     def point_to_fractional(self, point: Vec2) -> tuple[float, float]:
         """
-        Get the fractional axial coordinates of a point.
+        Get the fractional axial coordinates of a world point.
 
-        :param point: The point
+        :param point: The world point
         :type point: Vec2
         :returns: Fractional (q, r)
         :rtype: tuple[float, float]
         """
-        # Undo the origin and size, reducing the point to unit-size layout
-        # space, then apply the inverse coefficients
+        # Undo the origin and size, and negate y to return from the y-up world
+        # to grid space, where y increases downward. Then apply the inverse
+        # coefficients.
         matrix = _ORIENTATION_MATRICES[self.orientation]
         unit_x = (point.x - self.origin.x) / self.size.x
-        unit_y = (point.y - self.origin.y) / self.size.y
-        q = matrix.inverse_xq * unit_x + matrix.inverse_yq * unit_y
-        r = matrix.inverse_xr * unit_x + matrix.inverse_yr * unit_y
+        unit_grid_y = (self.origin.y - point.y) / self.size.y
+        q = matrix.inverse_xq * unit_x + matrix.inverse_yq * unit_grid_y
+        r = matrix.inverse_xr * unit_x + matrix.inverse_yr * unit_grid_y
         return q, r
 
     def get_corners(self, coord: HexCoord) -> list[Vec2]:
         """
-        Get the six corner points of a hex.
+        Get the world positions of a hex's six corners.
 
         :param coord: The hex
         :type coord: HexCoord
-        :returns: Corner points in clockwise order as displayed with y
-                  increasing downward
+        :returns: Corner points in clockwise order, matching the grid's
+                  direction order
         :rtype: list[Vec2]
         """
         matrix = _ORIENTATION_MATRICES[self.orientation]
         # Corners lie one size from the center, 60 degrees apart, starting at
-        # the orientation's start angle. Angles increase clockwise on screen
-        # because y increases downward.
+        # the orientation's start angle. The angles are measured in grid space,
+        # where increasing angle runs clockwise as displayed. Negating the
+        # grid-space y offset places each corner in the world without changing
+        # where it appears, so the order stays clockwise.
         center = self.hex_to_point(coord)
         corners = []
         for corner in range(6):
             angle = 2.0 * math.pi * (matrix.start_angle + corner) / 6.0
             corners.append(Vec2(center.x + self.size.x * math.cos(angle),
-                                center.y + self.size.y * math.sin(angle)))
+                                center.y - self.size.y * math.sin(angle)))
         return corners

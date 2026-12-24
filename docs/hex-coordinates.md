@@ -9,11 +9,11 @@ How the engine addresses hexes, and why it uses more than one coordinate system.
 | Offset | `(col, row)` | Storage, map files, display | `OffsetConvention` |
 | Axial | `(q, r)` | All geometry; the engine's working coordinates | `HexCoord` |
 | Cube | `(q, r, s)` | Formulas that need all three axes | `HexCoord.s` |
-| Layout points | `(x, y)` | Positions in world units for drawing and picking | `HexLayout` |
+| World points | `(x, y)` | Positions in world units for drawing and picking | `HexLayout` |
 
 Offset coordinates are easy to store and read. Axial coordinates are easy to compute with. The engine stores and accepts offset coordinates and converts to axial for any geometric operation.
 
-The diagrams below use pointy-top hexes. Flat-top grids work the same way, turned 90 degrees; see [Flat-Top Grids](#flat-top-grids).
+The diagrams below show grids as they are displayed and stored: row 0 at the top, rows increasing downward, as in a map file. Directions such as "upper right" and "clockwise" refer to the grid as displayed. The diagrams use pointy-top hexes; flat-top grids work the same way, turned 90 degrees. See [Flat-Top Grids](#flat-top-grids).
 
 ## Offset Coordinates
 
@@ -102,6 +102,8 @@ Each step changes exactly two values by 1, so halving the total counts the steps
 
 **Rotation.** Rotating 60 degrees clockwise around the origin maps `(q, r, s)` to `(-r, -s, -q)`. Turning the grid relabels which family of lines is which, which can only be expressed with all three values. Rotation around another center subtracts the center first and adds it back after.
 
+Positive hex rotation is clockwise, while positive world rotation (`Affine2D`, `TransformComponent`) is counterclockwise. The difference comes from grid rows running opposite to world y; see [World Points](#world-points). To turn a piece's world rotation to match a hex rotation of n steps, rotate it by -n × 60 degrees.
+
 **Rounding.** A point between hex centers has fractional coordinates. Rounding q and r separately can land on the wrong hex. Rounding all three, then recomputing whichever had the largest rounding error from the other two, always finds the nearest hex. This is `HexCoord.from_fractional`.
 
 ## Converting Between Offset and Axial
@@ -117,17 +119,24 @@ The subtraction removes the slant: each row of axial coordinates is shifted half
 
 `OffsetConvention.to_axial` and `OffsetConvention.from_axial` implement all four cases. `OffsetConvention.from_shifted_line` builds a convention from a single known line, such as the first row of a map placed at an arbitrary origin.
 
-## Layout Points
+## World Points
 
-`HexLayout` places hexes in a continuous 2D space with y increasing downward. It gives the center and corners of any hex and finds the hex containing any point.
+`HexLayout` places a grid in the world. It gives the world position of any hex's center and corners, and finds the hex at any world position.
+
+The grid and the world use different conventions, each suited to its purpose:
+
+- **Grids** follow reading order, like a page or a spreadsheet: row 0 is at the top, and rows increase downward. A row number is a position in a sequence, not a height.
+- **The world** follows the engine's convention: x increases to the right and y increases upward, so a higher position has a higher value. Positive rotation is counterclockwise.
+
+`HexLayout` converts between the two, so a grid appears in the world the way it is stored: each successive row has a smaller y. Its internal coefficients are in grid space, matching the standard references, and it negates y where grid space meets the world.
 
 Points are in world units, not pixels. A layout has:
 
 - **orientation**: pointy-top or flat-top.
 - **size**: the distance from a hex's center to its corners, along x and y. Different x and y sizes stretch or squash the hexes.
-- **origin**: the point at the center of hex `(0, 0)`.
+- **origin**: the world point at the center of hex `(0, 0)`.
 
-Converting world units to screen pixels is the camera's job, so anything drawn in world units scales with the view.
+Converting world units to screen pixels is the camera's job, so anything drawn in world units scales with the view. Screens count pixels downward, so the camera negates y again. A grid therefore appears on screen exactly as it is stored.
 
 ## Flat-Top Grids
 

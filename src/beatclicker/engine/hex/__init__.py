@@ -7,14 +7,14 @@ and draw hexes.
 
 Geometry is done in axial coordinates (HexCoord). Offset coordinates are for
 storage and display, and are converted with an OffsetConvention. HexLayout
-maps axial coordinates to and from 2D layout points. See
+maps axial coordinates to and from world points. See
 docs/hex-coordinates.md for an explanation of each coordinate system.
 
 Classes:
     HexCoord: Immutable axial hex coordinate
     HexOrientation: Pointy-top or flat-top orientation
     OffsetConvention: Offset layout description and axial conversion
-    HexLayout: Conversion between hexes and 2D layout points
+    HexLayout: Conversion between hexes and world points
 
 Functions:
     get_hexes_in_radius: All hexes within a distance of a center hex

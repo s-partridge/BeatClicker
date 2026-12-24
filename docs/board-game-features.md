@@ -19,6 +19,16 @@ Constitution (the partial C++ port) shows where the engine design is heading. Wh
 
 One more principle applies to everything drawn: **positions are in world units, not pixels.** Only the camera converts world units to screen pixels. This lets anything on screen scale, including shapes, sprites, and vector images.
 
+### Coordinate Spaces
+
+| Space | Convention | Why |
+|---|---|---|
+| Grid (maps, hex grids) | Row 0 at the top, rows increase downward | Reading order: a row number is a position in a sequence, as in a file or spreadsheet |
+| World | x right, y up, positive rotation counterclockwise | A higher position has a higher value; matches the math convention and Constitution's world |
+| Screen | Pixel (0, 0) at the top left, y increases downward | How displays and image memory are laid out |
+
+`HexLayout` converts grid to world, and the camera converts world to screen. Each negates y, so a grid appears on screen exactly as it is stored. No code between the grid and the camera works in y-down world coordinates.
+
 ## Current State
 
 | Feature | State |
@@ -90,7 +100,7 @@ There is no transform tree yet. Following Constitution, it waits until something
 
 ### CameraComponent and CameraElement
 
-`CameraComponent` is a `TransformComponent` subclass. Its position is the world point at the center of the viewport, its scale is the zoom level (pixels per world unit), and its rotation rotates the view. It provides `world_to_screen` and `screen_to_world` transforms for a given viewport size.
+`CameraComponent` is a `TransformComponent` subclass. Its position is the world point at the center of the viewport, its scale is the zoom level (pixels per world unit), and its rotation rotates the view. It provides `world_to_screen` and `screen_to_world` transforms for a given viewport size. `world_to_screen` negates y, playing the role of Constitution's negative viewport height.
 
 `CameraElement` is a `SceneElement` whose root transform is a `CameraComponent`.
 

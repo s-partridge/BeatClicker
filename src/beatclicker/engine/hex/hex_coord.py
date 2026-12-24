@@ -34,10 +34,10 @@ class HexCoord:
     Supports addition and subtraction with other HexCoords, and
     multiplication by an integer. All operations return new HexCoords.
 
-    Directions are indexed 0 through 5 and proceed clockwise as displayed
-    with y increasing downward. Direction 0 is +q: HexCoord(1, 0), the
-    neighbor to the right on a pointy-top grid, or to the lower right on a
-    flat-top grid. See HEX_DIRECTIONS.
+    Directions are indexed 0 through 5 and proceed clockwise as the grid is
+    displayed, with rows increasing downward. Direction 0 is +q:
+    HexCoord(1, 0), the neighbor to the right on a pointy-top grid, or to the
+    lower right on a flat-top grid. See HEX_DIRECTIONS.
 
     :ivar q: Axial q component
     :vartype q: int
@@ -127,8 +127,14 @@ class HexCoord:
         """
         Rotate this hex around a center in 60-degree steps.
 
-        Positive steps rotate clockwise as displayed with y increasing
-        downward; negative steps rotate counterclockwise.
+        Positive steps rotate clockwise as the grid is displayed, with rows
+        increasing downward; negative steps rotate counterclockwise.
+
+        This is the opposite of positive world rotation (Affine2D,
+        TransformComponent), which is counterclockwise. Grid rows run opposite
+        to world y, which reverses the sense of rotation between the two. To
+        turn a piece's world rotation to match a hex rotation of n steps,
+        rotate it by -n * 60 degrees.
 
         :param steps: Number of 60-degree steps
         :type steps: int
@@ -168,10 +174,10 @@ class HexCoord:
         return self.__mul__(factor)
 
 
-# Unit offsets to the six adjacent hexes, clockwise as displayed with y
-# increasing downward. On a pointy-top grid the order is right, lower right,
-# lower left, left, upper left, upper right. On a flat-top grid it is lower
-# right, down, lower left, upper left, up, upper right.
+# Unit offsets to the six adjacent hexes, clockwise as the grid is displayed,
+# with rows increasing downward. On a pointy-top grid the order is right,
+# lower right, lower left, left, upper left, upper right. On a flat-top grid it
+# is lower right, down, lower left, upper left, up, upper right.
 HEX_DIRECTIONS: tuple[HexCoord, ...] = (
     HexCoord(1, 0),
     HexCoord(0, 1),

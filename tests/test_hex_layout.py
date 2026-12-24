@@ -4,7 +4,13 @@ import math
 
 import pytest
 
-from beatclicker.engine.hex import HexCoord, HexLayout, HexOrientation, get_hexes_in_radius
+from beatclicker.engine.hex import (
+    HexCoord,
+    HexLayout,
+    HexOrientation,
+    OffsetConvention,
+    get_hexes_in_radius,
+)
 from beatclicker.engine.math import Vec2
 
 SQRT3 = math.sqrt(3.0)
@@ -45,17 +51,17 @@ def test_origin_hex_is_at_layout_origin(layout: HexLayout) -> None:
 
 @pytest.mark.parametrize("coord, expected", [
     (HexCoord(1, 0), Vec2(SQRT3, 0.0)),
-    (HexCoord(0, 1), Vec2(SQRT3 / 2.0, 1.5)),
-    (HexCoord(-1, 1), Vec2(-SQRT3 / 2.0, 1.5)),
+    (HexCoord(0, 1), Vec2(SQRT3 / 2.0, -1.5)),
+    (HexCoord(-1, 1), Vec2(-SQRT3 / 2.0, -1.5)),
 ])
 def test_pointy_centers(coord: HexCoord, expected: Vec2) -> None:
     assert_points_close(POINTY_UNIT.hex_to_point(coord), expected)
 
 
 @pytest.mark.parametrize("coord, expected", [
-    (HexCoord(1, 0), Vec2(1.5, SQRT3 / 2.0)),
-    (HexCoord(0, 1), Vec2(0.0, SQRT3)),
-    (HexCoord(1, -1), Vec2(1.5, -SQRT3 / 2.0)),
+    (HexCoord(1, 0), Vec2(1.5, -SQRT3 / 2.0)),
+    (HexCoord(0, 1), Vec2(0.0, -SQRT3)),
+    (HexCoord(1, -1), Vec2(1.5, SQRT3 / 2.0)),
 ])
 def test_flat_centers(coord: HexCoord, expected: Vec2) -> None:
     assert_points_close(FLAT_UNIT.hex_to_point(coord), expected)
@@ -71,7 +77,7 @@ def test_regular_neighbor_spacing(layout: HexLayout) -> None:
 
 def test_size_scales_each_axis_independently() -> None:
     layout = HexLayout(HexOrientation.POINTY, Vec2(2.0, 3.0))
-    assert_points_close(layout.hex_to_point(HexCoord(0, 1)), Vec2(SQRT3, 4.5))
+    assert_points_close(layout.hex_to_point(HexCoord(0, 1)), Vec2(SQRT3, -4.5))
 
 
 # --- Point to hex ---
@@ -109,14 +115,16 @@ def test_regular_corners_are_at_size_distance(layout: HexLayout) -> None:
         assert corner.distance_to(center) == pytest.approx(1.0)
 
 
-def test_pointy_has_corner_at_top() -> None:
+def test_pointy_has_corners_at_top_and_bottom() -> None:
     corners = POINTY_UNIT.get_corners(HexCoord(0, 0))
+    assert any(points_are_close(corner, Vec2(0.0, 1.0)) for corner in corners)
     assert any(points_are_close(corner, Vec2(0.0, -1.0)) for corner in corners)
 
 
-def test_flat_has_corner_at_right() -> None:
+def test_flat_has_corners_at_left_and_right() -> None:
     corners = FLAT_UNIT.get_corners(HexCoord(0, 0))
     assert any(points_are_close(corner, Vec2(1.0, 0.0)) for corner in corners)
+    assert any(points_are_close(corner, Vec2(-1.0, 0.0)) for corner in corners)
 
 
 @pytest.mark.parametrize("layout", ALL_LAYOUTS)
@@ -133,9 +141,34 @@ def test_adjacent_hexes_share_two_corners(layout: HexLayout) -> None:
 
 
 @pytest.mark.parametrize("layout", ALL_LAYOUTS)
-def test_corners_are_clockwise_on_screen(layout: HexLayout) -> None:
+def test_corners_are_clockwise(layout: HexLayout) -> None:
     """
-    With y increasing downward, a polygon that appears clockwise has a
-    positive shoelace sum.
+    Corners follow the grid's clockwise direction order. In the y-up world, a
+    clockwise polygon has a negative shoelace sum.
     """
-    assert get_signed_area(layout.get_corners(HexCoord(0, 0))) > 0
+    assert get_signed_area(layout.get_corners(HexCoord(0, 0))) < 0
+
+
+# --- Grid orientation in the world ---
+
+@pytest.mark.parametrize("layout", ALL_LAYOUTS)
+def test_map_rows_run_downward_and_columns_run_right(layout: HexLayout) -> None:
+    """
+    A grid appears in the y-up world as it is stored: each successive row is
+    lower (smaller y) and each successive column is further right (larger x).
+    """
+    convention = OffsetConvention(layout.orientation, odd_lines_shifted=True)
+    for col in range(4):
+        for row in range(4):
+            here = layout.hex_to_point(convention.to_axial(col, row))
+            next_row = layout.hex_to_point(convention.to_axial(col, row + 1))
+            next_col = layout.hex_to_point(convention.to_axial(col + 1, row))
+            assert next_row.y < here.y
+            assert next_col.x > here.x
+
+
+def test_pointy_lower_right_neighbor_is_lower_and_right() -> None:
+    """Direction 1 is the lower right neighbor on a pointy-top grid."""
+    point = POINTY_UNIT.hex_to_point(HexCoord(0, 0).get_neighbor(1))
+    assert point.x > 0.0
+    assert point.y < 0.0
