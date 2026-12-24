@@ -140,3 +140,42 @@ class TestCameraEntity:
         assert entity.camera_component.state is ObjectState.READY
         entity.tear_down()
         assert entity.camera_component.state is ObjectState.DESTROYED
+
+
+# --- Fitting ---
+
+class TestFitToBounds:
+    def test_centers_on_rectangle(self) -> None:
+        camera = make_camera()
+        camera.fit_to_bounds(Vec2(0.0, 0.0), Vec2(10.0, 4.0))
+        assert camera.position == Vec2(5.0, 2.0)
+
+    def test_zooms_to_tighter_axis(self) -> None:
+        """800 / 10 = 80 across and 600 / 4 = 150 down, so 80 fits both."""
+        camera = make_camera()
+        camera.fit_to_bounds(Vec2(0.0, 0.0), Vec2(10.0, 4.0))
+        assert camera.zoom == pytest.approx(80.0)
+
+    def test_rectangle_spans_viewport_on_tighter_axis(self) -> None:
+        camera = make_camera()
+        camera.fit_to_bounds(Vec2(0.0, 0.0), Vec2(10.0, 4.0))
+        assert camera.world_to_screen.transform_point(Vec2(0.0, 2.0)).x == pytest.approx(0.0)
+        assert camera.world_to_screen.transform_point(Vec2(10.0, 2.0)).x == pytest.approx(800.0)
+
+    def test_margin_widens_rectangle(self) -> None:
+        """With a margin of 1, the rectangle is 12 x 6: 800 / 12 is tighter than 600 / 6."""
+        camera = make_camera()
+        camera.fit_to_bounds(Vec2(0.0, 0.0), Vec2(10.0, 4.0), margin=1.0)
+        assert camera.zoom == pytest.approx(800.0 / 12.0)
+
+    def test_scaled_camera_zooms_in_proportionally(self) -> None:
+        camera = make_camera()
+        camera.scale = Vec2(2.0, 2.0)
+        camera.fit_to_bounds(Vec2(0.0, 0.0), Vec2(10.0, 4.0))
+        assert camera.zoom == pytest.approx(160.0)
+        assert camera.world_to_screen.transform_point(Vec2(10.0, 2.0)).x == pytest.approx(800.0)
+
+    def test_flat_rectangle_cannot_be_fit(self) -> None:
+        camera = make_camera()
+        with pytest.raises(ValueError):
+            camera.fit_to_bounds(Vec2(0.0, 1.0), Vec2(10.0, 1.0))

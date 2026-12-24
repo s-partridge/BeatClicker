@@ -106,6 +106,35 @@ class CameraComponent(TransformComponent):
         self._viewport_size = viewport_size
         self._transform_dirty = True
 
+    def fit_to_bounds(self, minimum: Vec2, maximum: Vec2, margin: float = 0.0) -> None:
+        """
+        Center the camera on a world rectangle and zoom so all of it is visible.
+
+        The rectangle is aligned with the world axes, so it fits exactly only
+        when the camera's rotation is 0. The camera's scale is accounted for.
+
+        :param minimum: Corner of the rectangle with the smallest x and y
+        :type minimum: Vec2
+        :param maximum: Corner of the rectangle with the largest x and y
+        :type maximum: Vec2
+        :param margin: World units to leave visible around each side.
+                       Defaults to 0.
+        :type margin: float
+        :raises ValueError: If the rectangle, including margins, has no width
+                            or no height
+        """
+        width = maximum.x - minimum.x + 2.0 * margin
+        height = maximum.y - minimum.y + 2.0 * margin
+        if width <= 0.0 or height <= 0.0:
+            raise ValueError(f"Cannot fit a rectangle of size {width} x {height}")
+
+        self.position = (minimum + maximum) / 2.0
+        # A camera scaled up shows more of the world at the same zoom, so the
+        # zoom needed to fit grows with the scale. Use the tighter axis so the
+        # whole rectangle fits.
+        self.zoom = min(self._viewport_size.x * self._scale.x / width,
+                        self._viewport_size.y * self._scale.y / height)
+
     @property
     def view(self) -> Affine2D:
         """
