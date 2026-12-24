@@ -197,7 +197,7 @@ Pure data: the grid's dimensions, its `OffsetConvention`, and a tile key for eac
 
 ### Map Loader
 
-Reads a map file as defined in the map format specification and produces the grid, palette, object types, and object placements. The format has nothing game-specific in it, so the loader belongs in the engine.
+Reads a map file as defined in the map format specification (`map-format.md`) and produces the grid, palette, object types, and object placements. The format has nothing game-specific in it, so the loader belongs in the engine.
 
 ### HexBoard
 
@@ -231,5 +231,4 @@ Each step includes tests.
 ## Open Questions
 
 1. Should the engine provide a base `Command` type for controller actions? Commands would support AI players, undo, and replays.
-2. The map format specification currently lives in Space Game's `docs/map-format.md`. Since the engine implements it, should it move to BeatClicker's `docs/`?
-3. Where should a dice-rolling helper live: the engine, or the game?
+2. Where should a dice-rolling helper live: the engine, or the game?
