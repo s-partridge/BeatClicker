@@ -7,7 +7,8 @@ and draw hexes.
 
 Geometry is done in axial coordinates (HexCoord). Offset coordinates are for
 storage and display, and are converted with an OffsetConvention. HexLayout
-maps axial coordinates to and from 2D layout points.
+maps axial coordinates to and from 2D layout points. See
+docs/hex-coordinates.md for an explanation of each coordinate system.
 
 Classes:
     HexCoord: Immutable axial hex coordinate
