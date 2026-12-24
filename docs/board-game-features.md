@@ -100,7 +100,7 @@ There is no transform tree yet. Following Constitution, it waits until something
 
 ### CameraComponent and CameraEntity
 
-`CameraComponent` is a `TransformComponent` subclass. Its position is the world point at the center of the viewport, its scale is the zoom level (pixels per world unit), and its rotation rotates the view. It provides `world_to_screen` and `screen_to_world` transforms for a given viewport size. `world_to_screen` negates y, playing the role of Constitution's negative viewport height.
+`CameraComponent` is a `TransformComponent` subclass. Its inherited transform is its placement: its position is the world point at the center of the viewport, and its rotation rotates the view. Its lens adds a zoom level (pixels per world unit) and a viewport size, as Constitution keeps the lens separate from the placement. Its view transform is the inverse of its placement. It provides `world_to_screen` and `screen_to_world` transforms for a given viewport size. `world_to_screen` negates y, playing the role of Constitution's negative viewport height.
 
 `CameraEntity` is a `SceneEntity` whose root transform is a `CameraComponent`, as in Constitution.
 

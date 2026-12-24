@@ -112,10 +112,18 @@ class TransformComponent(Component):
         :returns: Scale, then rotation, then translation
         :rtype: Affine2D
         """
+        self._refresh_if_dirty()
+        return self._local_to_world
+
+    def _refresh_if_dirty(self) -> None:
+        """
+        Rebuild cached matrices if a value has changed since the last rebuild.
+
+        Subclasses call this before returning any cached matrix of their own.
+        """
         if self._transform_dirty:
             self._rebuild_transform()
             self._transform_dirty = False
-        return self._local_to_world
 
     def _rebuild_transform(self) -> None:
         """
