@@ -316,7 +316,7 @@ Organize code into logical modules:
 - `client/` - UI and presentation logic
 - `client/ui/` - Reusable UI components
 - Core business logic at the package root
-- Utilities in `utils.py`
+- Utilities in `utils.py`, etc.
 
 ### File Naming
 Use snake_case for Python file names. Choose descriptive names that clearly indicate the module's purpose.
