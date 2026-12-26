@@ -131,3 +131,45 @@ def test_screen_positions_recomputed_when_view_changes() -> None:
     grid.draw(surface, camera.world_to_screen)
 
     assert grid._screen_polygons is not first
+
+
+# --- Outline-only hexes and replacing hexes ---
+
+def test_hex_without_color_draws_only_its_outline() -> None:
+    surface = pygame.Surface((SIZE, SIZE))
+    grid = make_grid([(HexCoord(0, 0), None)], outline_color=BLUE, outline_width=2)
+
+    grid.draw(surface, make_world_to_screen().world_to_screen)
+
+    assert surface.get_at((SIZE // 2, SIZE // 2))[:3] == BLACK
+    assert count_pixels(surface, BLUE) > 0
+
+
+def test_set_tiles_replaces_the_hexes() -> None:
+    """The hex at (1, 0) is centered sqrt(3) units, or about 35 pixels, right of center."""
+    surface = pygame.Surface((SIZE, SIZE))
+    grid = make_grid([(HexCoord(0, 0), RED)])
+    camera = make_world_to_screen()
+    grid.draw(surface, camera.world_to_screen)
+
+    grid.set_tiles([(HexCoord(1, 0), BLUE)])
+    surface.fill(BLACK)
+    grid.draw(surface, camera.world_to_screen)
+
+    assert surface.get_at((SIZE // 2, SIZE // 2))[:3] == BLACK
+    assert surface.get_at((SIZE // 2 + 35, SIZE // 2))[:3] == BLUE
+
+
+def test_set_tiles_updates_bounds() -> None:
+    grid = make_grid([(HexCoord(0, 0), RED)])
+    grid.set_tiles([(HexCoord(1, 0), RED)])
+    minimum, _ = grid.get_local_bounds()
+    assert minimum.x == pytest.approx(SQRT3 / 2.0)
+
+
+def test_set_tiles_to_nothing_draws_nothing() -> None:
+    surface = pygame.Surface((SIZE, SIZE))
+    grid = make_grid([(HexCoord(0, 0), RED)])
+    grid.set_tiles([])
+    grid.draw(surface, make_world_to_screen().world_to_screen)
+    assert count_pixels(surface, RED) == 0
