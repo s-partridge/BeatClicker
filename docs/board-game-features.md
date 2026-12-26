@@ -143,11 +143,25 @@ A click converts from screen to world through `camera.screen_to_world`, then fro
 
 ### InputSystem
 
-A System that maps raw input to named actions using a binding table (keys and mouse buttons to action names). Gameplay reads actions instead of keys. Pointer actions carry a screen position.
+A System that maps raw input to named actions using a binding table (keys, mouse buttons, and the mouse wheel to action names). The game supplies the bindings; the engine gives no input a built-in meaning. Gameplay reads actions instead of keys.
 
-Typical board game actions: `select`, `cancel`, `pan`, `zoom`, `end_turn`.
+The system publishes each action through the EventDispatcher as it happens: pressed, released, moved while held (for drags), or triggered (for the wheel). Pointer actions carry the screen position, drags carry the movement, and the wheel carries its direction. The system also tracks which actions are held, for continuous input.
+
+The system takes only bound input. Unbound input passes through untouched, so it still reaches anything else that handles events.
+
+Typical board game actions: `select`, `cancel`, `pan`, `zoom`, `end_turn`, `quit`.
 
 This is also the natural home for pygame event polling, which `suggestions.md` item 3 proposes moving out of `engine.py`. That move can happen with this work or separately.
+
+### Quitting
+
+ESC is not special. It is bound to a `quit` action like any other control, and a `QuitController` that listens for `quit` shuts the engine down. WindowSystem no longer checks for ESC itself. Closing the window remains a window event, handled by the engine, since it is not input.
+
+BeatClicker gets the compatibility change this requires: it registers the InputSystem, binds ESC to `quit`, and adds a `QuitController`.
+
+### Input Priority (Open)
+
+The engine passes each event to Systems before the GameMode, so the InputSystem sees clicks before any UI widget does. Once a game has UI over the board, a click on a button should not also act on the board beneath it; UI should get the first chance at input. Neither game needs this yet, and the design is undecided.
 
 ### Controller
 
@@ -159,6 +173,24 @@ An `Entity` base class that receives actions and acts on a target it possesses. 
 Games subclass `Controller` for human players and, later, AI players.
 
 For a hot-seat game, each player has a controller, and the turn sequencer enables only the current player's controller. Camera panning and zooming use a separate controller that possesses the camera entity and stays enabled for everyone.
+
+### Motion
+
+`MotionComponent` moves a transform with simple physics, independent of any controls. It holds a velocity, a thrust (an acceleration applied until cleared), and a damping rate, and accepts impulses (one-time changes to velocity). Each update it adds the thrust to the velocity, applies damping, and moves the transform. Damping is computed so that it behaves the same at any frame rate.
+
+Low damping coasts; high damping stops almost at once and feels rigid. Defaults give movement a slight nudge rather than a glide.
+
+Anything that moves, including a camera, a piece, an AI, or a scripted command, drives a `MotionComponent` the same way: by setting thrust or applying impulses.
+
+Movement that must be exactly repeatable belongs in the fixed-timestep update. Components currently have only `update()`; a fixed-update hook can be added when something needs it.
+
+### CameraController
+
+A `Controller` that possesses a `CameraEntity` and moves it through a `MotionComponent`:
+
+- **Keyboard panning**: holding a pan action sets thrust; releasing it clears thrust, so the camera eases to a stop.
+- **Drag panning**: while dragging, the camera follows the cursor exactly. On release, it keeps the drag's velocity and coasts to a stop.
+- **Wheel zooming**: each wheel step is an impulse to a zoom velocity, which then decays. Zoom works on the same model in one dimension, around the cursor, so the point under the cursor stays fixed. Zoom is limited to a minimum and maximum.
 
 ## 5. Turn and Phase Sequencing
 
@@ -216,8 +248,8 @@ Each step includes tests.
    Milestone: Space Game draws a hex grid.
 4. The map loader, following `map-format.md` and `map-loading.md`. Done.
    Milestone: Space Game draws its board from a map file.
-5. `InputSystem`, `Controller`, and a camera controller.
-   Milestone: pan and zoom the board; clicking selects a hex.
+5. `InputSystem`, `Controller`, `QuitController`, `MotionComponent`, and `CameraController`.
+   Milestone: pan and zoom the board; clicking selects a hex; ESC quits through the input system.
 6. `HexBoard` occupancy, `HexPlacementComponent`, and reachability search.
    Milestone: pieces on the board, with legal moves highlighted.
 7. `TurnSequencer` and `RandomSystem`.
