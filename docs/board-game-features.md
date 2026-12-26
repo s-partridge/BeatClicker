@@ -37,7 +37,7 @@ One more principle applies to everything drawn: **positions are in world units, 
 | Components | Done: lifecycle state and update hook; no owner reference, by design |
 | Transforms, cameras | Done: `TransformComponent`, `SceneEntity`, `CameraComponent`, `CameraEntity` |
 | Drawing | Done: `RenderSystem` draws the scene through the camera, then the UI |
-| Map loading | Format and procedure documented; not yet implemented |
+| Map loading | Done: `engine/hexmap/` reads, validates, and builds hex map files |
 | Input | Raw pygame events routed to systems, then to the active GameMode |
 | Controllers | None in the engine; `PlayerController` is BeatClicker-specific |
 | Turn sequencing | None |
@@ -214,8 +214,8 @@ Each step includes tests.
 2. `Affine2D`, `TransformComponent`, and `SceneEntity`. Done.
 3. Camera, drawables, and the RenderSystem. Done.
    Milestone: Space Game draws a hex grid.
-4. The map loader, following `map-format.md` and `map-loading.md`.
-   Milestone: Space Game draws its board from a hand-written map file.
+4. The map loader, following `map-format.md` and `map-loading.md`. Done.
+   Milestone: Space Game draws its board from a map file.
 5. `InputSystem`, `Controller`, and a camera controller.
    Milestone: pan and zoom the board; clicking selects a hex.
 6. `HexBoard` occupancy, `HexPlacementComponent`, and reachability search.
