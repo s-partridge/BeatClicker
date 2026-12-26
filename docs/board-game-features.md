@@ -254,7 +254,7 @@ Each step includes tests.
    Milestone: Space Game draws a hex grid.
 4. The map loader, following `map-format.md` and `map-loading.md`. Done.
    Milestone: Space Game draws its board from a map file.
-5. `InputSystem`, `Controller`, `QuitController`, `MotionComponent`, and `CameraController`.
+5. `InputSystem`, `Controller`, `QuitController`, `MotionComponent`, and `CameraController`. Done.
    Milestone: pan and zoom the board; clicking selects a hex; ESC quits through the input system.
 6. `HexBoard` occupancy, `HexPlacementComponent`, and reachability search.
    Milestone: pieces on the board, with legal moves highlighted.
