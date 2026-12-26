@@ -7,7 +7,9 @@ import pytest
 ENGINE_PACKAGES = [
     "beatclicker.engine",
     "beatclicker.engine.components",
+    "beatclicker.engine.controllers",
     "beatclicker.engine.hex",
+    "beatclicker.engine.hexmap",
     "beatclicker.engine.math",
     "beatclicker.engine.systems",
     "beatclicker.engine.widgets",

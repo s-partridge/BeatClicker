@@ -25,6 +25,7 @@ from beatclicker.core.store_context import StoreContext
 from beatclicker.core.menu_context import MenuContext
 from beatclicker.core.root_ui_context import RootUIContext
 from beatclicker.engine import engine
+from beatclicker.engine.controllers.quit_controller import QuitController
 from beatclicker.engine.game_mode import GameMode
 from beatclicker.engine.systems.window_system import WindowSystem
 
@@ -120,6 +121,9 @@ class BCGameMode(GameMode):
         self.register_entity(self.store)
         self.register_entity(self.chain_tracker)
         self.register_entity(self.player_controller)
+
+        # ESC is bound to "quit" in BCScaffold
+        self.register_entity(QuitController())
 
         # Widget contexts
         window_system: WindowSystem = engine.get_system_by_name("WindowSystem")

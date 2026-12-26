@@ -11,6 +11,7 @@ Classes:
     Entity: ABC for game entities with lifecycle and tree structure
     SceneEntity: Entity with a root TransformComponent
     CameraEntity: SceneEntity whose root transform is a CameraComponent
+    Controller: Entity that receives input actions and acts on a target
     GameMode: ABC for game scenes that own Entities
     Scaffold: ABC for bootstrapping the engine with game-specific configuration
     Component: Base for composable functionality
@@ -23,10 +24,13 @@ Entry Point:
 
 Subpackages:
     widgets: Widget hierarchy (Widget, Container, ReadOnlyView, Label, Panel, Button)
-    systems: Engine systems (EventDispatcher, WindowSystem, RenderSystem, AudioSystem)
+    systems: Engine systems (EventDispatcher, WindowSystem, RenderSystem, InputSystem,
+        AudioSystem)
     components: Composable functionality (Broadcaster, Listener, TransformComponent,
-        CameraComponent)
+        CameraComponent, DrawComponent, HexGridDrawComponent)
+    controllers: Concrete controllers (QuitController)
     hex: Hex grid math (HexCoord, OffsetConvention, HexLayout)
+    hexmap: Hex map file loading
     math: Math value types (Vec2, Affine2D)
 """
 
@@ -35,6 +39,7 @@ from beatclicker.engine.system import System
 from beatclicker.engine.entity import Entity
 from beatclicker.engine.scene_entity import SceneEntity
 from beatclicker.engine.camera_entity import CameraEntity
+from beatclicker.engine.controller import Controller
 from beatclicker.engine.game_mode import GameMode
 from beatclicker.engine.scaffold import Scaffold
 from beatclicker.engine.component import Component
@@ -49,6 +54,7 @@ __all__ = [
     "Entity",
     "SceneEntity",
     "CameraEntity",
+    "Controller",
     "GameMode",
     "Scaffold",
     "Component",

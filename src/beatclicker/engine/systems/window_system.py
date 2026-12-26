@@ -11,8 +11,6 @@ Classes:
 
 from __future__ import annotations
 
-from typing import Any
-
 import pygame
 
 from beatclicker.engine.system import System
@@ -22,8 +20,8 @@ class WindowSystem(System):
     """
     System managing the PyGame window and display.
 
-    Creates the window on set_up and closes it on tear_down. Handles the ESC
-    key by requesting the engine to quit.
+    Creates the window on set_up and closes it on tear_down. Handles no input;
+    keys such as ESC are bound to actions through the InputSystem.
 
     Instance Variables
     ==================
@@ -97,22 +95,6 @@ class WindowSystem(System):
         Present the finished frame.
         """
         pygame.display.flip()
-
-    def handle_event(self, event: Any) -> bool:
-        """
-        Handle window-level events.
-
-        Handles ESC key to quit by posting a QUIT event.
-
-        :param event: A PyGame event object.
-        :type event: pygame.event.Event
-        :returns: True if the event was consumed.
-        :rtype: bool
-        """
-        if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
-            pygame.event.post(pygame.event.Event(pygame.QUIT))
-            return True
-        return False
 
     def _on_set_up(self) -> None:
         """

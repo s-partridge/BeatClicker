@@ -147,6 +147,7 @@ mechanism — unused hooks are no-ops.
 | **EventDispatcher** | `engine/systems/` | Pub/sub event channels for decoupled communication |
 | **WindowSystem** | `engine/systems/` | PyGame window, display surface, presenting frames |
 | **RenderSystem** | `engine/systems/` | Draws each frame: scene through the camera, then UI, then present |
+| **InputSystem** | `engine/systems/` | Maps bound keys, mouse buttons, and the wheel to named actions |
 | **AudioSystem** | `engine/systems/` | FluidSynth wrapper, note playback, soundfonts |
 
 #### WindowSystem
@@ -373,6 +374,7 @@ main.py
             ├── _initialize_systems(engine)
             │       ├── engine.register_system(WindowSystem(...))
             │       ├── engine.register_system(RenderSystem(window_system))
+            │       ├── engine.register_system(InputSystem()), with ESC bound to "quit"
             │       └── engine.register_system(BCAudioSystem(...))
             │
             ├── _initialize_game(engine)
@@ -387,6 +389,7 @@ engine.run()
     │       └── For each registered system (in registration order):
     │               ├── WindowSystem._on_set_up() → Initialize display
     │               ├── RenderSystem._on_set_up() → Create default camera, subscribe to draw and paint events
+    │               ├── InputSystem._on_set_up() → Look up the EventDispatcher
     │               └── BCAudioSystem._on_set_up() → Initialize FluidSynth
     │
     ├── active_mode.enter()
@@ -403,7 +406,7 @@ engine.run()
     │
     ├── _handle_events()
     │       ├── For each system: system.handle_event(event)
-    │       │       └── WindowSystem handles ESC → posts QUIT
+    │       │       └── InputSystem publishes bound input as actions (ESC → "quit" → QuitController)
     │       └── active_mode.handle_event(event)
     │               └── Distributes to entities in reverse order (last registered = highest priority)
     │
