@@ -142,7 +142,7 @@ def _check_grid_codes(stamp: StampDefinition, definitions: dict[str, Definition]
     :type definitions: dict[str, TileDefinition or StampDefinition]
     :raises HexMapError: At the first undefined code, in file order
     """
-    for position in _get_positions_in_file_order(stamp):
+    for position in stamp.get_positions_in_file_order():
         code = stamp.grid[position]
         if code is not None and code not in definitions:
             raise HexMapError(f"Code {code!r} is not defined", stamp.cell_lines[position])
@@ -168,23 +168,6 @@ def _check_origin(stamp: StampDefinition) -> None:
                           stamp.line)
 
 
-def _get_positions_in_file_order(stamp: StampDefinition) -> list[tuple[int, int]]:
-    """
-    Get a stamp's grid positions in the order their codes appear in the file.
-
-    :param stamp: The stamp
-    :type stamp: StampDefinition
-    :returns: Grid positions, in file order
-    :rtype: list[tuple[int, int]]
-    """
-    # Grids are stored by (col, row), but read line by line. Each cell
-    # remembers its line, and cells on the same line were read in order of
-    # their position along it.
-    positions = list(stamp.grid)
-    positions.sort(key=stamp.cell_lines.__getitem__)
-    return positions
-
-
 def _get_stamp_children(document: HexMapDocument,
                         definitions: dict[str, Definition]) -> dict[str, list[str]]:
     """
@@ -201,7 +184,7 @@ def _get_stamp_children(document: HexMapDocument,
     children: dict[str, list[str]] = {}
     for stamp in document.stamps:
         placed: list[str] = []
-        for position in _get_positions_in_file_order(stamp):
+        for position in stamp.get_positions_in_file_order():
             code = stamp.grid[position]
             if isinstance(definitions.get(code), StampDefinition) and code not in placed:
                 placed.append(code)

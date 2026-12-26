@@ -4,11 +4,7 @@ import pytest
 
 from beatclicker.engine.hex import HexOrientation
 from beatclicker.engine.hexmap import HexMapError, LineOffset, read_hexmap
-
-
-def make_file(*lines: str) -> str:
-    """Join lines into file text. Line N of the file is argument N."""
-    return "\n".join(lines) + "\n"
+from tests.hexmap_helpers import make_file
 
 
 def assert_error(text: str, line: int | None, fragment: str) -> None:

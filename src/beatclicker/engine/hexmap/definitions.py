@@ -155,6 +155,20 @@ class StampDefinition:
         width, height = self.size
         return (width - 1) // 2, (height - 1) // 2
 
+    def get_positions_in_file_order(self) -> list[GridPosition]:
+        """
+        Get the grid's positions in the order their codes appear in the file.
+
+        :returns: Grid positions, in file order
+        :rtype: list[tuple[int, int]]
+        """
+        # Cells are stored by (col, row), but were read line by line. Each
+        # cell remembers its line, and sorting is stable, so cells on the same
+        # line keep the order they were read in.
+        positions = list(self.grid)
+        positions.sort(key=self.cell_lines.__getitem__)
+        return positions
+
 
 @dataclass
 class HexMapDocument:

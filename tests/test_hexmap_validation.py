@@ -12,41 +12,7 @@ from beatclicker.engine.hexmap import (
     validate_hexmap,
 )
 from beatclicker.engine.hexmap.validation import MAX_DEPTH
-
-
-def make_file(*lines: str) -> str:
-    """Join lines into file text. Line N of the file is argument N."""
-    return "\n".join(lines) + "\n"
-
-
-def tile(code: str, name: str) -> list[str]:
-    """Lines for a tile with no properties."""
-    return [f"tile {code} {name}", "end"]
-
-
-def stamp(code: str, name: str, rows: list[str], *settings: str) -> list[str]:
-    """Lines for a stamp. Its size comes from its rows."""
-    width = len(rows[0].split())
-    return [
-        f"stamp {code} {name}",
-        f"  size {width} {len(rows)}",
-        *[f"  {setting}" for setting in settings],
-        "  tiles",
-        *[f"    {row}" for row in rows],
-        "  end",
-        "end",
-    ]
-
-
-def line_of(text: str, content: str, occurrence: int = 1) -> int:
-    """Get the 1-based line number of a line, ignoring indentation."""
-    seen = 0
-    for index, line in enumerate(text.splitlines()):
-        if line.strip() == content:
-            seen += 1
-            if seen == occurrence:
-                return index + 1
-    raise AssertionError(f"{content!r} not found")
+from tests.hexmap_helpers import SPEC_EXAMPLE, line_of, make_file, stamp, tile
 
 
 def assert_invalid(text: str, line: int | None, fragment: str) -> None:
@@ -56,23 +22,6 @@ def assert_invalid(text: str, line: int | None, fragment: str) -> None:
         validate_hexmap(document)
     assert caught.value.line == line
     assert fragment in caught.value.reason
-
-
-# The example from the map format specification
-SPEC_EXAMPLE = make_file(
-    "hexmap 1",
-    "root M",
-    "orientation pointy",
-    "offset second",
-    "code_width 1",
-    *stamp("M", "map", ["s s s s s s s", "s s s P s s s", "s s s s s s s", "s s s s s s A"]),
-    "tile s space", "  property color=#E9E9E9", "end",
-    *stamp("P", "planet", ["- g g g -", "g g g g -", "g g g g g", "g g g g -", "- g g g -"],
-           "flag object"),
-    "tile g surface", "  property color=#A0D76B", "end",
-    *stamp("A", "asteroid", ["r"], "flag object"),
-    "tile r rock", "  property color=#6699CC", "end",
-)
 
 
 # Single-character codes for chain stamps, in order. Every other letter and
