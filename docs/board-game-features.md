@@ -34,9 +34,10 @@ One more principle applies to everything drawn: **positions are in world units, 
 | Feature | State |
 |---|---|
 | Hex math (`engine/hex/`) | Done: axial coordinates, offset conversion, layout, radius and ring queries |
-| Components | Minimal: `set_up` and `tear_down` only; no update hook, no owner, no lifecycle state |
-| Drawing | Screen-space widgets only, through WidgetContext and WindowSystem's paint list |
-| Transforms, cameras | None |
+| Components | Done: lifecycle state and update hook; no owner reference, by design |
+| Transforms, cameras | Done: `TransformComponent`, `SceneEntity`, `CameraComponent`, `CameraEntity` |
+| Drawing | Done: `RenderSystem` draws the scene through the camera, then the UI |
+| Map loading | Format and procedure documented; not yet implemented |
 | Input | Raw pygame events routed to systems, then to the active GameMode |
 | Controllers | None in the engine; `PlayerController` is BeatClicker-specific |
 | Turn sequencing | None |
@@ -116,7 +117,7 @@ Each drawable has a `layer` for ordering.
 
 Concrete drawables provided by the engine:
 
-- `HexGridDrawComponent`: draws every non-null tile of a hex grid in its palette color, using a `HexLayout`.
+- `HexGridDrawComponent`: fills and outlines a list of hexes, each with its own color, using a `HexLayout`.
 - Shape and sprite drawables as needed. A sprite drawable rasterizes at the camera's current scale and caches the result per zoom level.
 
 ### The Frame
@@ -187,25 +188,19 @@ Gameplay streams and cosmetic streams are kept separate, so drawing an effect ne
 
 These build on `engine/hex/`.
 
-### Footprint
+### Map Loading
 
-A set of axial offsets relative to an anchor hex. Created from a footprint grid as defined in the map format (strings of `#` and `-`, an anchor cell, and a shift flag). `get_placed_hexes(anchor)` returns the board hexes covered. Rotation can be added later using `HexCoord.rotate`.
+The engine loads hex map files. The format is defined in `map-format.md`, and the loading procedure in `map-loading.md`. The format has nothing game-specific in it, so the loader belongs in the engine.
 
-### HexGrid
-
-Pure data: the grid's dimensions, its `OffsetConvention`, and a tile key for each hex, with null hexes excluded. Supports containment checks, tile lookup, and iteration.
-
-### Map Loader
-
-Reads a map file as defined in the map format specification (`map-format.md`) and produces the grid, palette, object types, and object placements. The format has nothing game-specific in it, so the loader belongs in the engine.
+A successful load produces the file's settings, its tile and stamp definitions, the board (each hex's tile and the objects it belongs to), and the objects (each with its stamp, position, and hexes). The loader has no engine lifecycle; it is a plain function from a file to that result.
 
 ### HexBoard
 
-A `SceneEntity` that owns a `HexGrid` and a `HexLayout`, draws itself through a `HexGridDrawComponent`, and keeps an occupancy index from hexes to the entities on them. It publishes `piece_placed`, `piece_moved`, and `piece_removed`.
+A `SceneEntity` that owns a loaded board and a `HexLayout`, draws itself through a `HexGridDrawComponent`, and keeps an occupancy index from hexes to the entities on them. It publishes `piece_placed`, `piece_moved`, and `piece_removed`.
 
 ### HexPlacementComponent
 
-Attached to a piece's `SceneEntity`. Holds the piece's anchor hex, its footprint, and a reference to the board. Moving the piece updates the board's occupancy index and sets the piece's transform position from the board's layout.
+Attached to a piece's `SceneEntity`. Holds the piece's origin hex, the hexes it covers relative to that origin, and a reference to the board. Moving the piece updates the board's occupancy index and sets the piece's transform position from the board's layout.
 
 ### Pathfinding
 
@@ -215,12 +210,12 @@ Breadth-first search for hexes reachable within a movement budget, with per-tile
 
 Each step includes tests.
 
-1. Component lifecycle changes.
-2. `Affine2D`, `TransformComponent`, and `SceneEntity`.
-3. Camera, drawables, and the scene pass in WindowSystem.
+1. Component lifecycle changes. Done.
+2. `Affine2D`, `TransformComponent`, and `SceneEntity`. Done.
+3. Camera, drawables, and the RenderSystem. Done.
    Milestone: Space Game draws a hex grid.
-4. `Footprint`, `HexGrid`, and the map loader.
-   Milestone: Space Game draws its board from a converted map file.
+4. The map loader, following `map-format.md` and `map-loading.md`.
+   Milestone: Space Game draws its board from a hand-written map file.
 5. `InputSystem`, `Controller`, and a camera controller.
    Milestone: pan and zoom the board; clicking selects a hex.
 6. `HexBoard` occupancy, `HexPlacementComponent`, and reachability search.
