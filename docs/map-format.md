@@ -216,6 +216,7 @@ A file is invalid if any of the following is true.
 - A block is not closed with `end`.
 - A property is malformed: it has no `=`, or a quoted value is not closed.
 - A block sets the same property more than once.
+- A setting that takes a single value appears more than once, so that its values would conflict: any header line, or a stamp's `size`, `origin`, `offset`, or `tiles` line.
 
 **Header**
 

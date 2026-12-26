@@ -196,6 +196,7 @@ Rules about individual lines are checked as each line is read:
 - the first line, and keywords allowed in the current [state](#state);
 - header values;
 - the form of codes, names, and properties, and repeated properties;
+- repeated header lines, and repeated `size`, `origin`, `offset`, or `tiles` lines in a stamp;
 - `size` before `tiles`, and `size` and `origin` values;
 - unknown flags;
 - grid line counts and lengths;
