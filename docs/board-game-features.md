@@ -238,6 +238,12 @@ Attached to a piece's `SceneEntity`. Holds the piece's origin hex, the hexes it 
 
 Breadth-first search for hexes reachable within a movement budget, with per-tile movement costs and blocked tiles. Dice-based movement needs this early. A* for point-to-point paths can follow.
 
+## Other Planned Work
+
+Engine work that is not part of the board-game steps below.
+
+- **Frame rate counter.** A UI overlay showing the frames per second, from Chrono's frame timing. A toggle action shows and hides it, such as F3 bound to `toggle_fps`. It belongs in the engine, since any game can use it.
+
 ## Implementation Order
 
 Each step includes tests.
