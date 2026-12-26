@@ -55,6 +55,8 @@ class HexMapSettings:
 
     :ivar root: Code of the root stamp, or None if the header had no root line
     :vartype root: str or None
+    :ivar root_line: Line number of the root line, or None if there was none
+    :vartype root_line: int or None
     :ivar orientation: Orientation of every hex in the file
     :vartype orientation: HexOrientation
     :ivar offset: Offset of every stamp that does not set its own
@@ -64,6 +66,7 @@ class HexMapSettings:
     """
 
     root: str | None = None
+    root_line: int | None = None
     orientation: HexOrientation = HexOrientation.POINTY
     offset: LineOffset = LineOffset.SECOND
     code_width: int = 1
@@ -133,6 +136,24 @@ class StampDefinition:
     grid: dict[GridPosition, str | None] = field(default_factory=dict)
     cell_lines: dict[GridPosition, int] = field(default_factory=dict)
     has_grid: bool = False
+
+    def get_origin(self) -> GridPosition:
+        """
+        Get the stamp's origin: the one given by its origin line, or the
+        center cell if it has none.
+
+        The center cell rounds toward the top left for even sizes.
+
+        :returns: The origin as (col, row)
+        :rtype: tuple[int, int]
+        :raises ValueError: If the stamp has neither an origin nor a size
+        """
+        if self.origin is not None:
+            return self.origin
+        if self.size is None:
+            raise ValueError(f"Stamp {self.code} has no origin and no size")
+        width, height = self.size
+        return (width - 1) // 2, (height - 1) // 2
 
 
 @dataclass

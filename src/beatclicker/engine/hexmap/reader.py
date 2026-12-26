@@ -91,8 +91,6 @@ class _HexMapReader:
     :vartype _line_number: int
     :ivar _header_seen: Header keywords already read
     :vartype _header_seen: set[str]
-    :ivar _root_line: Line number of the root line, if read
-    :vartype _root_line: int or None
     :ivar _tile: Tile block being read, if any
     :vartype _tile: TileDefinition or None
     :ivar _stamp: Stamp block being read, if any
@@ -115,7 +113,6 @@ class _HexMapReader:
         self._state: _State = _State.START
         self._line_number: int = 0
         self._header_seen: set[str] = set()
-        self._root_line: int | None = None
         self._tile: TileDefinition | None = None
         self._stamp: StampDefinition | None = None
         self._stamp_seen: set[str] = set()
@@ -230,7 +227,7 @@ class _HexMapReader:
         settings = self.document.settings
         if keyword == "root":
             settings.root = value
-            self._root_line = self._line_number
+            settings.root_line = self._line_number
         elif keyword == "orientation":
             settings.orientation = self._parse_choice(keyword, value, HexOrientation)
         elif keyword == "offset":
@@ -251,9 +248,9 @@ class _HexMapReader:
 
         :raises HexMapError: If the root code does not have the required form
         """
-        root = self.document.settings.root
-        if root is not None:
-            self._check_code(root, self._root_line)
+        settings = self.document.settings
+        if settings.root is not None:
+            self._check_code(settings.root, settings.root_line)
         self._state = _State.TOP_LEVEL
 
     def _begin_tile(self, fields: list[str]) -> None:

@@ -14,6 +14,7 @@ Classes:
 
 Functions:
     read_hexmap: Read a hex map file's text into a HexMapDocument
+    validate_hexmap: Check a read document and index its definitions by code
 """
 
 from beatclicker.engine.hexmap.definitions import (
@@ -25,6 +26,7 @@ from beatclicker.engine.hexmap.definitions import (
 )
 from beatclicker.engine.hexmap.errors import HexMapError
 from beatclicker.engine.hexmap.reader import read_hexmap
+from beatclicker.engine.hexmap.validation import validate_hexmap
 
 __all__ = [
     "HexMapDocument",
@@ -34,4 +36,5 @@ __all__ = [
     "StampDefinition",
     "TileDefinition",
     "read_hexmap",
+    "validate_hexmap",
 ]
