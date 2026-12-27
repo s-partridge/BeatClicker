@@ -1,5 +1,6 @@
 """Tests for repeating textures, and for hexes filled with them."""
 
+import math
 from pathlib import Path
 
 import pygame
@@ -79,6 +80,22 @@ class TestRepeatingTexture:
                     point = (copy_x + dx, copy_y + dy)
                     if surface.get_rect().collidepoint(point):
                         assert is_near_color(surface.get_at(point), color), point
+
+    @pytest.mark.parametrize("zoom", [7.09, 7.13, 7.17, 7.21])
+    def test_far_copies_are_not_out_of_place(self, zoom: float) -> None:
+        """
+        Copies are 4 units wide, which is never a whole number of pixels here.
+        Finds the start of the 20th copy, where the image goes from white and
+        green to red and blue. Rounding each copy's size would put it up to 10
+        pixels out of place.
+        """
+        surface = pygame.Surface((800, 40))
+        RepeatingTexture(make_quadrant_image(), 4.0).cover(surface, make_view(zoom))
+        exact = 20 * 4.0 * zoom
+        green = [surface.get_at((x, 4))[1] for x in range(800)]
+        before, after = math.floor(exact) - 2, math.floor(exact) + 2
+        assert green[before] > 200
+        assert green[after] < 50
 
     @pytest.mark.parametrize("zoom", [3.0, 17.3, 200.0])
     def test_covers_the_whole_clip_area_and_nothing_else(self, zoom: float) -> None:
