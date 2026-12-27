@@ -34,7 +34,7 @@ DEFAULT_MAX_ZOOM = 200.0
 # Zoom velocity below which zooming stops. At this speed, the edge of a large
 # window moves by less than a quarter of a pixel each frame. Going on longer
 # would only delay the sharp image that is drawn once zooming stops.
-_ZOOM_REST_SPEED = 0.02
+DEFAULT_ZOOM_REST_SPEED = 0.02
 
 # Screen direction of each default keyboard pan action. Screen y increases
 # downward, so "up" is negative.
@@ -82,6 +82,9 @@ class CameraController(Controller):
     :vartype zoom_impulse: float
     :ivar zoom_damping: Zoom damping rate, per second
     :vartype zoom_damping: float
+    :ivar zoom_rest_speed: Zoom velocity below which zooming stops, in
+                           natural-log zoom per second
+    :vartype zoom_rest_speed: float
     :ivar min_zoom: Smallest zoom, in pixels per world unit
     :vartype min_zoom: float
     :ivar max_zoom: Largest zoom, in pixels per world unit
@@ -110,6 +113,7 @@ class CameraController(Controller):
                  pan_acceleration: float = DEFAULT_PAN_ACCELERATION,
                  zoom_impulse: float = DEFAULT_ZOOM_IMPULSE,
                  zoom_damping: float = DEFAULT_ZOOM_DAMPING,
+                 zoom_rest_speed: float = DEFAULT_ZOOM_REST_SPEED,
                  min_zoom: float = DEFAULT_MIN_ZOOM, max_zoom: float = DEFAULT_MAX_ZOOM,
                  name: str | None = None) -> None:
         """
@@ -130,6 +134,9 @@ class CameraController(Controller):
         :type zoom_impulse: float
         :param zoom_damping: Zoom damping rate, per second
         :type zoom_damping: float
+        :param zoom_rest_speed: Zoom velocity below which zooming stops, in
+                                natural-log zoom per second
+        :type zoom_rest_speed: float
         :param min_zoom: Smallest zoom, in pixels per world unit
         :type min_zoom: float
         :param max_zoom: Largest zoom, in pixels per world unit
@@ -150,6 +157,7 @@ class CameraController(Controller):
         self.pan_acceleration: float = pan_acceleration
         self.zoom_impulse: float = zoom_impulse
         self.zoom_damping: float = zoom_damping
+        self.zoom_rest_speed: float = zoom_rest_speed
         self.min_zoom: float = min_zoom
         self.max_zoom: float = max_zoom
 
@@ -308,5 +316,5 @@ class CameraController(Controller):
         camera.position = camera.position + (anchor_before - anchor_after)
 
         self._zoom_velocity *= math.exp(-self.zoom_damping * dt)
-        if clamped != zoom or abs(self._zoom_velocity) < _ZOOM_REST_SPEED:
+        if clamped != zoom or abs(self._zoom_velocity) < self.zoom_rest_speed:
             self._zoom_velocity = 0.0

@@ -182,6 +182,29 @@ class TestZoom:
         run_frames(controller, 60)
         assert camera.camera_component.zoom < ZOOM
 
+    @pytest.mark.parametrize("rest_speed, frames", [(0.5, 7), (0.05, 30)])
+    def test_zoom_stops_at_the_rest_speed(self, camera: CameraEntity, rest_speed: float,
+                                          frames: int) -> None:
+        """
+        A velocity of 1 that decays by a factor of e every 10 frames falls
+        below 0.5 after 6.9 frames, and below 0.05 after just under 30.
+        """
+        controller = CameraController(zoom_impulse=1.0, zoom_damping=6.0,
+                                      zoom_rest_speed=rest_speed)
+        controller.set_up()
+        controller.possess(camera)
+        publish("zoom", ActionPhase.TRIGGERED, Vec2(100.0, 50.0), Vec2(0.0, 1.0))
+
+        run_frames(controller, frames - 1)
+        before = camera.camera_component.zoom
+        run_frames(controller, 1)
+        last_moved = camera.camera_component.zoom
+        run_frames(controller, 10)
+        controller.tear_down()
+
+        assert last_moved > before
+        assert camera.camera_component.zoom == last_moved
+
     def test_zoom_stays_within_limits(self, camera: CameraEntity) -> None:
         controller = CameraController(min_zoom=8.0, max_zoom=12.0)
         controller.set_up()
