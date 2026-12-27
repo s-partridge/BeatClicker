@@ -31,8 +31,10 @@ DEFAULT_ZOOM_DAMPING = 10.0
 DEFAULT_MIN_ZOOM = 1.0
 DEFAULT_MAX_ZOOM = 200.0
 
-# Zoom velocity below which zooming stops
-_ZOOM_REST_SPEED = 0.001
+# Zoom velocity below which zooming stops. At this speed, the edge of a large
+# window moves by less than a quarter of a pixel each frame. Going on longer
+# would only delay the sharp image that is drawn once zooming stops.
+_ZOOM_REST_SPEED = 0.02
 
 # Screen direction of each default keyboard pan action. Screen y increases
 # downward, so "up" is negative.
