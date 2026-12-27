@@ -34,13 +34,7 @@ This is a larger refactor.
 
 ---
 
-## 4. Chrono timing precision
-
-`Chrono.tick()` uses `pygame.Clock.tick()`, which returns integer milliseconds. For a
-rhythm game, this loses sub-millisecond precision at the timing authority level.
-
-**Fix**: Replace with `time.perf_counter()` for delta time measurement. Already noted
-as a TODO in `chrono.py`.
+## 4. Chrono timing precision ✅
 
 ---
 

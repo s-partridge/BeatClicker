@@ -8,6 +8,8 @@ Classes:
     InputSystem: Publishes named actions for bound input
     AudioSystem: FluidSynth audio synthesis
     MidiInstrument: MIDI configuration for instrument sounds
+    FramePhase: The phases of a frame that are timed separately
+    FrameTimings: Rolling record of recent frames
 """
 
 from beatclicker.engine.systems.event_dispatcher import EventDispatcher
@@ -16,6 +18,7 @@ from beatclicker.engine.systems.render_system import RenderSystem
 from beatclicker.engine.systems.input_system import ActionPhase, InputAction, InputSystem
 from beatclicker.engine.systems.audio_system import AudioSystem
 from beatclicker.engine.systems.midi_instrument import MidiInstrument
+from beatclicker.engine.systems.frame_timings import FramePhase, FrameTimings
 
 __all__ = [
     "EventDispatcher",
@@ -26,4 +29,6 @@ __all__ = [
     "InputSystem",
     "AudioSystem",
     "MidiInstrument",
+    "FramePhase",
+    "FrameTimings",
 ]

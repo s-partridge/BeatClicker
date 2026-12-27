@@ -2,7 +2,7 @@
 Chrono timing system for the game engine.
 
 This system abstracts all timing concerns, hiding the underlying
-timing implementation (currently pygame.Clock) behind a clean interface.
+timing implementation behind a clean interface.
 
 As well as per-frame delta time, Chrono is the authority for optional
 fixed-timestep scheduling: it owns the fixed step size and a time-scale
@@ -10,14 +10,22 @@ multiplier, and reports how many fixed sub-steps the engine should run
 each frame. Fixed stepping is disabled by default (zero sub-steps), so
 games that only need frame-rate updates are unaffected.
 
+Chrono also measures how long each phase of a frame takes, and keeps a
+rolling record of recent frames.
+
 Classes:
-- Chrono: Timing system for delta time, frame limiting, and fixed-step
-  scheduling
+- Chrono: Timing system for delta time, frame limiting, fixed-step
+  scheduling, and phase timing
 """
+
+import time
+from contextlib import contextmanager
+from typing import Callable, Iterator
 
 import pygame
 
 from beatclicker.engine.system import System
+from beatclicker.engine.systems.frame_timings import FramePhase, FrameTimings
 
 
 class Chrono(System):
@@ -25,11 +33,17 @@ class Chrono(System):
     Timing system providing delta time measurement and frame limiting.
 
     Abstracts timing implementation to avoid exposing pygame references
-    outside the engine. Currently uses pygame.Clock internally.
+    outside the engine. Time is measured with time.perf_counter();
+    pygame.Clock only limits the frame rate, because it reports whole
+    milliseconds.
 
-    TODO: Consider replacing pygame.Clock with time.perf_counter() for
-    higher precision timing (pygame.Clock.tick() returns int milliseconds,
-    which loses sub-millisecond precision critical for rhythm games).
+    Phase timing
+    ============
+
+    The engine runs each phase of a frame inside measure(). When tick()
+    starts the next frame, the finished frame is added to timings, which
+    reports the frame rate and the average and worst time per phase. Time
+    spent waiting for the frame rate limit is not part of any phase.
 
     Fixed-timestep scheduling
     =========================
@@ -43,47 +57,105 @@ class Chrono(System):
     based real-time variant could live here later without changing the
     engine loop that consumes pending_fixed_steps().
 
-    :ivar _clock: Internal pygame clock
-    :vartype _clock: pygame.time.Clock
+    :ivar target_fps: Frame rate limit in frames per second (0 = uncapped)
+    :vartype target_fps: int
+    :ivar timings: Rolling record of recent frames
+    :vartype timings: FrameTimings
+    :ivar _time_source: Function returning the current time in seconds
+    :vartype _time_source: Callable[[], float]
+    :ivar _clock: Internal pygame clock, used to limit the frame rate
+    :vartype _clock: pygame.time.Clock or None
+    :ivar _last_tick: Time of the last tick, in seconds
+    :vartype _last_tick: float
+    :ivar _phase_times: Seconds spent in each phase of the current frame
+    :vartype _phase_times: dict[FramePhase, float]
     :ivar _fixed_dt: Fixed sub-step size in seconds, or None if disabled
     :vartype _fixed_dt: float or None
     :ivar _time_scale: Fixed sub-steps to run per frame when enabled
     :vartype _time_scale: int
     """
 
-    def __init__(self, name: str | None = None) -> None:
+    def __init__(self, name: str | None = None, target_fps: int = 60,
+                 time_source: Callable[[], float] = time.perf_counter) -> None:
         """
         Initialize the chrono system.
 
         :param name: Human-readable name. Defaults to "Chrono".
         :type name: str or None
+        :param target_fps: Frame rate limit in frames per second (0 = uncapped).
+                           Defaults to 60.
+        :type target_fps: int
+        :param time_source: Function returning the current time in seconds.
+                            Defaults to time.perf_counter.
+        :type time_source: Callable[[], float]
         """
         super().__init__(name)
+        self.target_fps: int = target_fps
+        self.timings: FrameTimings = FrameTimings()
+        self._time_source: Callable[[], float] = time_source
         self._clock: pygame.time.Clock | None = None
+        self._last_tick: float = 0.0
+        self._phase_times: dict[FramePhase, float] = {}
         self._fixed_dt: float | None = None
         self._time_scale: int = 1
 
     def _on_set_up(self) -> None:
-        """Initialize the pygame clock."""
+        """Start the clock."""
+        super()._on_set_up()
         self._clock = pygame.time.Clock()
+        self._last_tick = self._time_source()
 
-    def tick(self, target_fps: int = 0) -> float:
+    @property
+    def frame_budget(self) -> float | None:
         """
-        Advance one frame, optionally limiting to target FPS.
+        Time available for each frame's work at the target frame rate.
 
-        Returns the time elapsed since the last tick in seconds (float).
-        If target_fps > 0, sleeps to limit frame rate.
+        :returns: Time in seconds, or None if the frame rate is uncapped
+        :rtype: float or None
+        """
+        if self.target_fps <= 0:
+            return None
+        return 1.0 / self.target_fps
 
-        :param target_fps: Target frames per second (0 = uncapped). Defaults to 0.
-        :type target_fps: int
-        :returns: Delta time in seconds
+    def tick(self) -> float:
+        """
+        Start a new frame, first waiting if needed to hold target_fps.
+
+        Adds the finished frame to timings.
+
+        :returns: Time elapsed since the last tick, in seconds
         :rtype: float
         """
         if self._clock is None:
             return 0.0
 
-        # pygame.Clock.tick() returns int milliseconds - convert to seconds
-        return float(self._clock.tick(target_fps)) / 1000.0
+        self._clock.tick(self.target_fps)
+        now = self._time_source()
+        dt = now - self._last_tick
+        self._last_tick = now
+
+        # The first tick ends the time spent starting up, not a frame. Nothing
+        # has been measured yet, so there is nothing to record.
+        if self._phase_times:
+            self.timings.add_frame(dt, self._phase_times)
+            self._phase_times.clear()
+
+        return dt
+
+    @contextmanager
+    def measure(self, phase: FramePhase) -> Iterator[None]:
+        """
+        Count the time spent in a with block toward a phase of this frame.
+
+        :param phase: The phase to add the time to
+        :type phase: FramePhase
+        """
+        start = self._time_source()
+        try:
+            yield
+        finally:
+            elapsed = self._time_source() - start
+            self._phase_times[phase] = self._phase_times.get(phase, 0.0) + elapsed
 
     def enable_fixed_step(self, fixed_dt: float) -> None:
         """
@@ -152,3 +224,4 @@ class Chrono(System):
     def _on_tear_down(self) -> None:
         """Release timing resources."""
         self._clock = None
+        super()._on_tear_down()

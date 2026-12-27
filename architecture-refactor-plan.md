@@ -143,7 +143,7 @@ mechanism — unused hooks are no-ops.
 
 | System | Location | Responsibility |
 |--------|----------|----------------|
-| **Chrono** | `engine/systems/` | Timing system (delta time, frame limiting) |
+| **Chrono** | `engine/systems/` | Timing system (delta time, frame limiting, time spent per phase) |
 | **EventDispatcher** | `engine/systems/` | Pub/sub event channels for decoupled communication |
 | **WindowSystem** | `engine/systems/` | PyGame window, display surface, presenting frames |
 | **RenderSystem** | `engine/systems/` | Draws each frame: scene through the camera, then UI, then present |
@@ -402,7 +402,8 @@ engine.run()
     ▼
     [MAIN LOOP]
     │
-    ├── dt = chrono.tick(60) → Returns float seconds
+    ├── dt = chrono.tick() → Holds target_fps, returns float seconds
+    │       (each phase below runs inside chrono.measure(phase))
     │
     ├── _handle_events()
     │       ├── For each system: system.handle_event(event)
@@ -536,6 +537,7 @@ src/beatclicker/
 │   ├── math/                         # Math value types (Vec2, Affine2D)
 │   └── systems/
 │       ├── chrono.py                 # Timing system
+│       ├── frame_timings.py          # Rolling record of recent frame times
 │       ├── event_dispatcher.py       # Pub/sub event system
 │       ├── window_system.py          # PyGame window, z-sorted paint list, display flip
 │       └── audio_system.py           # FluidSynth wrapper

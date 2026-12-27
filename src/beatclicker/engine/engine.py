@@ -19,6 +19,7 @@ from beatclicker.engine.system import System
 from beatclicker.engine.game_mode import GameMode
 from beatclicker.engine.systems.chrono import Chrono
 from beatclicker.engine.systems.event_dispatcher import EventDispatcher
+from beatclicker.engine.systems.frame_timings import FramePhase
 
 
 class Engine:
@@ -51,7 +52,7 @@ class Engine:
     :vartype _systems: dict[int, System]
     :ivar _active_mode: The currently active game mode
     :vartype _active_mode: GameMode or None
-    :ivar chrono: Timing system for delta time and frame limiting
+    :ivar chrono: Timing system for delta time, frame limiting, and phase timing
     :vartype chrono: Chrono
     :ivar event_dispatcher: Pub/sub event system for decoupled communication
     :vartype event_dispatcher: EventDispatcher
@@ -164,8 +165,8 @@ class Engine:
         Calls set_up() on all systems, then enters the active mode. Runs
         until self.running is set to False (typically via a QUIT event).
         Each iteration calls _handle_events(), _fixed_update(),
-        _update(dt), and _render() in sequence. Calls tear_down() after
-        the loop exits.
+        _update(dt), and _render() in sequence, with Chrono measuring
+        each one. Calls tear_down() after the loop exits.
         """
         self.set_up()
 
@@ -175,11 +176,15 @@ class Engine:
         self.running = True
 
         while self.running:
-            dt = self.chrono.tick(60)
-            self._handle_events()
-            self._fixed_update()
-            self._update(dt)
-            self._render()
+            dt = self.chrono.tick()
+            with self.chrono.measure(FramePhase.EVENTS):
+                self._handle_events()
+            with self.chrono.measure(FramePhase.FIXED_UPDATE):
+                self._fixed_update()
+            with self.chrono.measure(FramePhase.UPDATE):
+                self._update(dt)
+            with self.chrono.measure(FramePhase.RENDER):
+                self._render()
 
         self.tear_down()
 
