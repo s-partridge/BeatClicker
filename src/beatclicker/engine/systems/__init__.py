@@ -6,6 +6,7 @@ Classes:
     WindowSystem: PyGame window management
     RenderSystem: Draws the scene and UI each frame
     InputSystem: Publishes named actions for bound input
+    PickingSystem: Finds the entity at a point in the world
     AudioSystem: FluidSynth audio synthesis
     MidiInstrument: MIDI configuration for instrument sounds
     FramePhase: The phases of a frame that are timed separately
@@ -16,6 +17,7 @@ from beatclicker.engine.systems.event_dispatcher import EventDispatcher
 from beatclicker.engine.systems.window_system import WindowSystem
 from beatclicker.engine.systems.render_system import RenderSystem
 from beatclicker.engine.systems.input_system import ActionPhase, InputAction, InputSystem
+from beatclicker.engine.systems.picking_system import PickingSystem
 from beatclicker.engine.systems.audio_system import AudioSystem
 from beatclicker.engine.systems.midi_instrument import MidiInstrument
 from beatclicker.engine.systems.frame_timings import FramePhase, FrameTimings
@@ -27,6 +29,7 @@ __all__ = [
     "ActionPhase",
     "InputAction",
     "InputSystem",
+    "PickingSystem",
     "AudioSystem",
     "MidiInstrument",
     "FramePhase",

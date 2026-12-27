@@ -193,7 +193,15 @@ The UI paint list moves from WindowSystem to the rendering System. WidgetContext
 
 ### Picking
 
-A click converts from screen to world through `camera.screen_to_world`, then from world to the board's local space through the inverse of the board's transform, then to a hex through `HexLayout.point_to_hex`.
+Several things can be under the pointer at once. A click goes to the first of these that is there:
+
+1. The UI. Not done yet; see [Input Priority](#input-priority-open).
+2. Entities with a `HitboxComponent`, such as ships and buildings.
+3. The hex, and the place it belongs to.
+
+`PickingSystem` handles the second. Hitboxes register with it as drawables do with the rendering System. A hitbox is separate from what is drawn, so art can change without changing where something can be clicked. Hitboxes have layers, so that a ship can be picked before the building under it. `pick()` takes a margin, which lets small things be clicked from slightly outside. Where hitboxes or their margins overlap, the nearest is picked.
+
+`HexBoard.get_hex_at` handles the third. It returns the exact hex, not only its place, because a place such as a planet may have different things on each of its hexes.
 
 ## 4. Input Actions and Controllers
 
@@ -299,6 +307,8 @@ Attached to a piece's `SceneEntity`. Where a piece is belongs to the piece, so t
 ## Other Planned Work
 
 Engine work that is not part of the board-game steps below.
+
+- **Hover highlighting.** Show what a click would pick while the pointer is over it. `PickingSystem` can already find it. `InputSystem` does not publish pointer movement unless a button is held, so it needs an action for that.
 
 - **Frame timing and overlay.** Done. Chrono measures the time each frame spends on events, fixed update, update, and render, and keeps about a second of recent frames in a `FrameTimings`. Work time is the performance measure: with the frame rate capped, frames per second only drops once a frame's work no longer fits in its budget. `FrameStatsContext` shows the frame rate, the average and worst update and draw times, and the share of the frame budget used. A `VisibilityController` shows and hides it with an action, such as F3 bound to `toggle_frame_stats`.
 

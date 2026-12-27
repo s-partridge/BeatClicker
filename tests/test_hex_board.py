@@ -64,13 +64,13 @@ class TestPlaces:
         with pytest.raises(ValueError):
             HexBoard(LAYOUT, HEXES, groups)
 
-    def test_place_at_a_point_follows_the_boards_transform(self, board: HexBoard) -> None:
+    def test_hex_at_a_point_follows_the_boards_transform(self, board: HexBoard) -> None:
         board.root_transform.position = Vec2(100.0, 50.0)
         board.root_transform.rotation = 0.5
         point = board.root_transform.local_to_world.transform_point(
             LAYOUT.hex_to_point(HexCoord(-3, 0)))
-        assert board.get_place_at(point).kind == "asteroid"
-        assert board.get_place_at(Vec2(0.0, 0.0)) is None
+        assert board.get_hex_at(point) == HexCoord(-3, 0)
+        assert board.get_hex_at(Vec2(0.0, 0.0)) is None
 
 
 # --- Pieces ---

@@ -162,17 +162,18 @@ class HexBoard(SceneEntity):
         """
         return self._places.get(coord)
 
-    def get_place_at(self, world_point: Vec2) -> BoardPlace | None:
+    def get_hex_at(self, world_point: Vec2) -> HexCoord | None:
         """
-        Get the place at a point in the world.
+        Get the hex at a point in the world.
 
         :param world_point: The point
         :type world_point: Vec2
-        :returns: The place, or None if the point is not on the board
-        :rtype: BoardPlace or None
+        :returns: The hex, or None if the point is not on the board
+        :rtype: HexCoord or None
         """
         local_point = self.root_transform.local_to_world.inverse().transform_point(world_point)
-        return self.get_place(self.layout.point_to_hex(local_point))
+        coord = self.layout.point_to_hex(local_point)
+        return coord if coord in self._places else None
 
     def _add_place(self, hexes: frozenset[HexCoord], kind: str) -> None:
         """
