@@ -145,6 +145,28 @@ Average draw times for Space Game's 2,700-hex board at 1280 x 720, from its `too
 
 If zooming needs to be cheaper, the next steps are to scale the existing image while the zoom is changing, or to draw on the GPU.
 
+### Materials (Planned)
+
+A material is what a hex is filled with. Each hex refers to one by its index in a list. A material has:
+
+- a color or a texture, and
+- a span: the area that one copy of the texture covers. This is one hex, a whole stamp, or a fixed distance on the board, after which the texture repeats.
+
+Texture coordinates run from 0 to 1 across the span. One concept therefore covers a rock texture on every asteroid, a single picture across a planet's hexes, and a starfield behind the whole board.
+
+This is the data a shader would use: an index for each hex, and a set of textures. If drawing moves to the GPU, the indices become an index texture and the materials become a texture array, and only the drawing code changes.
+
+pygame has no shaders, and looking up every pixel in Python is far too slow, so drawing does the same lookup once per hex:
+
+- **The most common material** is drawn first, in large rectangles, as the most common color is now.
+- **Other materials** are drawn over it, one copy per hex or stamp. Each copy is scaled and cut to shape once per zoom level, and reused wherever that material appears.
+
+What to measure and watch for:
+
+- Zooming rescales every visible texture each frame. Scaling a texture that is larger than the screen is slow, so only the visible part should be scaled.
+- Hexes rarely land on whole pixels, so neighboring copies must overlap slightly to avoid seams.
+- Shrinking a detailed texture a lot makes it shimmer while zooming. Keeping smaller versions of each texture avoids this.
+
 ### The Frame
 
 The engine follows the standard game loop: input, update (with the fixed-timestep update), then render. Constitution's notes also plan a late update before render, for things that depend on other objects' final state, such as a camera following an object.
