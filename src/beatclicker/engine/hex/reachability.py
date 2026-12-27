@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import heapq
 from itertools import count
-from typing import Callable
+from typing import Callable, Collection
 
 from beatclicker.engine.hex.hex_coord import HexCoord
 
@@ -27,9 +27,9 @@ class ReachableHexes:
     Instance Variables
     ==================
 
-    :ivar start: The hex the piece moves from
-    :vartype start: HexCoord
-    :ivar destinations: The hexes it can stop on. Never includes the start.
+    :ivar starts: The hexes the piece can set off from
+    :vartype starts: frozenset[HexCoord]
+    :ivar destinations: The hexes it can stop on. Never includes a start.
     :vartype destinations: frozenset[HexCoord]
     :ivar _costs: Lowest cost to reach each hex, including hexes that can only
                   be passed through
@@ -38,13 +38,13 @@ class ReachableHexes:
     :vartype _previous: dict[HexCoord, HexCoord]
     """
 
-    def __init__(self, start: HexCoord, destinations: frozenset[HexCoord],
+    def __init__(self, starts: frozenset[HexCoord], destinations: frozenset[HexCoord],
                  costs: dict[HexCoord, float], previous: dict[HexCoord, HexCoord]) -> None:
         """
         Initialize the result of a search. Use find_reachable_hexes() instead.
 
-        :param start: The hex the piece moves from
-        :type start: HexCoord
+        :param starts: The hexes the piece can set off from
+        :type starts: frozenset[HexCoord]
         :param destinations: The hexes it can stop on
         :type destinations: frozenset[HexCoord]
         :param costs: Lowest cost to reach each hex
@@ -52,7 +52,7 @@ class ReachableHexes:
         :param previous: The hex before each one on its cheapest path
         :type previous: dict[HexCoord, HexCoord]
         """
-        self.start: HexCoord = start
+        self.starts: frozenset[HexCoord] = starts
         self.destinations: frozenset[HexCoord] = destinations
         self._costs: dict[HexCoord, float] = costs
         self._previous: dict[HexCoord, HexCoord] = previous
@@ -84,7 +84,7 @@ class ReachableHexes:
         self._check_destination(destination)
         path = []
         current = destination
-        while current != self.start:
+        while current not in self.starts:
             path.append(current)
             current = self._previous[current]
         return path[::-1]
@@ -101,9 +101,11 @@ class ReachableHexes:
             raise KeyError(f"{coord} is not a destination")
 
 
-def find_reachable_hexes(start: HexCoord, allowance: float,
+def find_reachable_hexes(starts: Collection[HexCoord], allowance: float,
                          get_entry_cost: Callable[[HexCoord], float | None],
-                         can_stop: Callable[[HexCoord], bool]) -> ReachableHexes:
+                         can_stop: Callable[[HexCoord], bool],
+                         must_stop: Callable[[HexCoord], bool] | None = None,
+                         start_cost: float = 0.0) -> ReachableHexes:
     """
     Find every hex that can be reached within a movement allowance.
 
@@ -111,8 +113,9 @@ def find_reachable_hexes(start: HexCoord, allowance: float,
     it. The number of hexes grows with the square of the allowance, so this is
     meant to run when a piece is selected, not every frame.
 
-    :param start: The hex to move from
-    :type start: HexCoord
+    :param starts: The hexes to move from. A piece on a place that covers
+                   several hexes can leave from any of them.
+    :type starts: Collection[HexCoord]
     :param allowance: The highest total cost of a move
     :type allowance: float
     :param get_entry_cost: Returns the cost of moving onto a hex from any
@@ -121,11 +124,18 @@ def find_reachable_hexes(start: HexCoord, allowance: float,
     :type get_entry_cost: Callable[[HexCoord], float or None]
     :param can_stop: Returns whether a move can end on a hex that can be entered
     :type can_stop: Callable[[HexCoord], bool]
+    :param must_stop: Returns whether entering a hex ends the move. Defaults to
+                      None, for a board with no such hexes.
+    :type must_stop: Callable[[HexCoord], bool] or None
+    :param start_cost: Cost of setting off, added to every move. Defaults to 0.
+    :type start_cost: float
     :returns: The hexes that can be reached
     :rtype: ReachableHexes
     :raises ValueError: If a cost is negative
     """
-    costs = {start: 0.0}
+    if start_cost < 0.0:
+        raise ValueError(f"Cost to set off is negative: {start_cost}")
+    costs = {start: start_cost for start in starts}
     previous: dict[HexCoord, HexCoord] = {}
     entry_costs: dict[HexCoord, float | None] = {}
 
@@ -133,13 +143,15 @@ def find_reachable_hexes(start: HexCoord, allowance: float,
     # can then be a cheaper way to it, so each hex is finished once. The order
     # number breaks ties, because hexes themselves cannot be compared.
     order = count()
-    pending = [(0.0, next(order), start)]
+    pending = [(start_cost, next(order), start) for start in starts]
     finished = set()
     while pending:
         cost, _, current = heapq.heappop(pending)
         if current in finished:
             continue
         finished.add(current)
+        if must_stop is not None and current not in starts and must_stop(current):
+            continue
 
         for neighbor in current.get_neighbors():
             if neighbor in finished:
@@ -158,5 +170,5 @@ def find_reachable_hexes(start: HexCoord, allowance: float,
                 previous[neighbor] = current
                 heapq.heappush(pending, (new_cost, next(order), neighbor))
 
-    destinations = frozenset(coord for coord in costs if coord != start and can_stop(coord))
-    return ReachableHexes(start, destinations, costs, previous)
+    destinations = frozenset(coord for coord in costs if coord not in starts and can_stop(coord))
+    return ReachableHexes(frozenset(starts), destinations, costs, previous)

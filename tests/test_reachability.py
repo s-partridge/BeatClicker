@@ -25,7 +25,7 @@ def search(allowance: float, blocked: set[HexCoord] = frozenset(),
     def can_stop(coord: HexCoord) -> bool:
         return coord not in no_stopping
 
-    return find_reachable_hexes(START, allowance, get_entry_cost, can_stop)
+    return find_reachable_hexes([START], allowance, get_entry_cost, can_stop)
 
 
 def assert_valid_path(path: list[HexCoord], destination: HexCoord) -> None:
@@ -109,6 +109,54 @@ def test_hex_that_costs_more_than_the_allowance_is_not_reached() -> None:
 def test_negative_cost_is_rejected() -> None:
     with pytest.raises(ValueError):
         search(3, costs={HexCoord(1, 0): -1.0})
+
+
+# --- Places that cover several hexes ---
+
+# A place covering 7 hexes, 4 hexes to the right of the start
+PLACE = frozenset(get_hexes_in_radius(HexCoord(4, 0), 1))
+
+
+def get_unit_cost(coord: HexCoord) -> float | None:
+    return 1.0 if coord in BOARD else None
+
+
+def allow_any(coord: HexCoord) -> bool:
+    return True
+
+
+def test_entering_a_hex_that_ends_the_move_goes_no_further() -> None:
+    """The far side of the place is reached only by going around it."""
+    result = find_reachable_hexes([START], 6, get_unit_cost, allow_any,
+                                  must_stop=PLACE.__contains__)
+    assert result.get_cost(HexCoord(3, 0)) == 3
+    assert HexCoord(4, 0) not in result.destinations
+    # 6 moves away in a straight line through the place
+    assert HexCoord(6, 0) not in result.destinations
+
+
+def test_leaves_from_every_edge_of_a_place() -> None:
+    """Setting off costs 1 and each step 1, so the edge costs 2 all the way around."""
+    result = find_reachable_hexes(PLACE, 3, get_unit_cost, allow_any,
+                                  must_stop=PLACE.__contains__, start_cost=1.0)
+    center = HexCoord(4, 0)
+    edge = {coord for coord in BOARD if center.distance_to(coord) == 2}
+    assert len(edge) == 12
+    for coord in edge:
+        assert result.get_cost(coord) == 2
+        assert result.get_path(coord) == [coord]
+    assert result.destinations == {coord for coord in BOARD
+                                   if 2 <= center.distance_to(coord) <= 3}
+
+
+def test_cannot_leave_without_enough_movement() -> None:
+    result = find_reachable_hexes(PLACE, 1, get_unit_cost, allow_any, start_cost=1.0)
+    assert result.destinations == frozenset()
+
+
+def test_negative_start_cost_is_rejected() -> None:
+    with pytest.raises(ValueError):
+        find_reachable_hexes([START], 3, get_unit_cost, allow_any, start_cost=-1.0)
 
 
 # --- Asking about other hexes ---
