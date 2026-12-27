@@ -27,6 +27,46 @@ COLOR_ACCENT_PRIMARY = (233, 69, 96)  # #e94560 - vibrant red-pink
 COLOR_ACCENT_SECONDARY = (15, 52, 96)  # #0f3460 - blue
 
 
+class _TextImage:
+    """
+    Image of a piece of text, kept until the text looks different.
+
+    Rendering text is much slower than drawing an image of it.
+
+    :ivar _source: The font, text, and color the image was rendered from
+    :vartype _source: tuple or None
+    :ivar _image: The rendered text, or None before the first use
+    :vartype _image: pygame.Surface or None
+    """
+
+    def __init__(self) -> None:
+        """
+        Initialize with no image.
+        """
+        self._source: tuple[pygame.font.Font, str, Tuple[int, int, int]] | None = None
+        self._image: pygame.Surface | None = None
+
+    def get_image(self, font: pygame.font.Font, text: str,
+                  color: Tuple[int, int, int]) -> pygame.Surface:
+        """
+        Get an image of some text, rendering it only if anything changed.
+
+        :param font: The font
+        :type font: pygame.font.Font
+        :param text: The text
+        :type text: str
+        :param color: The text color
+        :type color: Tuple[int, int, int]
+        :returns: The image. The caller must not draw on it.
+        :rtype: pygame.Surface
+        """
+        source = (font, text, color)
+        if source != self._source:
+            self._image = font.render(text, True, color)
+            self._source = source
+        return self._image
+
+
 class Label(ReadOnlyView):
     """
     Simple text display widget.
@@ -41,6 +81,8 @@ class Label(ReadOnlyView):
     :vartype color: Tuple[int, int, int]
     :ivar position: The (x, y) position of the label
     :vartype position: Tuple[int, int]
+    :ivar _text_image: Keeps the rendered text
+    :vartype _text_image: _TextImage
     """
 
     def __init__(self, position: Tuple[int, int],
@@ -66,6 +108,7 @@ class Label(ReadOnlyView):
         self.text = text
         self.font = pygame.font.Font(None, font_size)
         self.color = color
+        self._text_image = _TextImage()
 
     def set_text(self, text: str) -> None:
         """
@@ -83,7 +126,7 @@ class Label(ReadOnlyView):
         :param surface: The PyGame surface to render to
         :type surface: pygame.Surface
         """
-        text_surface = self.font.render(self.text, True, self.color)
+        text_surface = self._text_image.get_image(self.font, self.text, self.color)
         surface.blit(text_surface, self.position)
 
 
@@ -182,6 +225,8 @@ class Button(Widget):
     :vartype hover: bool
     :ivar rect: The button's bounding rectangle
     :vartype rect: pygame.Rect
+    :ivar _text_image: Keeps the rendered text
+    :vartype _text_image: _TextImage
     """
 
     def __init__(self, position: Tuple[int, int],
@@ -224,6 +269,7 @@ class Button(Widget):
         self.text_color = text_color
         self.hover = False
         self.rect = pygame.Rect(position[0], position[1], width, height)
+        self._text_image = _TextImage()
 
     def handle_event(self, event: pygame.event.Event) -> bool:
         """
@@ -260,6 +306,6 @@ class Button(Widget):
         pygame.draw.rect(surface, color, self.rect)
 
         # Draw text centered in button
-        text_surface = self.font.render(self.text, True, self.text_color)
+        text_surface = self._text_image.get_image(self.font, self.text, self.text_color)
         text_rect = text_surface.get_rect(center=self.rect.center)
         surface.blit(text_surface, text_rect)
