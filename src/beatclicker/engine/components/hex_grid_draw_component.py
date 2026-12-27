@@ -531,6 +531,10 @@ class _CornerTable:
     :vartype _y_indices: dict[float, int]
     :ivar _corner_indices: Index of each corner, by the indices of its values
     :vartype _corner_indices: dict[tuple[int, int], int]
+    :ivar _last_view: The transform get_pixels() was last given, or None
+    :vartype _last_view: Affine2D or None
+    :ivar _last_pixels: What it returned
+    :vartype _last_pixels: list[tuple[float, float]]
     """
 
     def __init__(self, hex_size: Vec2) -> None:
@@ -548,6 +552,8 @@ class _CornerTable:
         self._x_indices: dict[float, int] = {}
         self._y_indices: dict[float, int] = {}
         self._corner_indices: dict[tuple[int, int], int] = {}
+        self._last_view: Affine2D | None = None
+        self._last_pixels: list[Point] = []
 
     def get_indices(self, corners: list[Point]) -> list[int]:
         """
@@ -576,17 +582,26 @@ class _CornerTable:
 
         :param local_to_screen: Transform from local space to screen pixels
         :type local_to_screen: Affine2D
-        :returns: The positions, in index order
+        :returns: The positions, in index order. The caller must not change
+                  the list.
         :rtype: list[tuple[float, float]]
         """
-        if not local_to_screen.is_axis_aligned:
-            return local_to_screen.transform_points_to_pixels(self._combine(self._xs, self._ys))
+        # Drawing one image in several slices asks for the same view repeatedly
+        if local_to_screen == self._last_view:
+            return self._last_pixels
 
-        # Each screen coordinate depends only on the matching local one, so
-        # only the distinct values need to be transformed
-        a, d, tx, ty = local_to_screen.a, local_to_screen.d, local_to_screen.tx, local_to_screen.ty
-        return list(self._combine([(a * x + tx) // 1.0 for x in self._xs],
-                                  [(d * y + ty) // 1.0 for y in self._ys]))
+        if local_to_screen.is_axis_aligned:
+            # Each screen coordinate depends only on the matching local one, so
+            # only the distinct values need to be transformed
+            a, tx = local_to_screen.a, local_to_screen.tx
+            d, ty = local_to_screen.d, local_to_screen.ty
+            pixels = list(self._combine([(a * x + tx) // 1.0 for x in self._xs],
+                                        [(d * y + ty) // 1.0 for y in self._ys]))
+        else:
+            pixels = local_to_screen.transform_points_to_pixels(self._combine(self._xs, self._ys))
+        self._last_view = local_to_screen
+        self._last_pixels = pixels
+        return pixels
 
     def _combine(self, xs: list[float], ys: list[float]) -> Iterator[Point]:
         """

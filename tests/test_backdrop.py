@@ -9,37 +9,44 @@ from beatclicker.engine.components.hex_grid_draw_component import HexGridDrawCom
 from beatclicker.engine.components.transform_component import TransformComponent
 from beatclicker.engine.hex import HexCoord, HexLayout, HexOrientation, get_hexes_in_radius
 from beatclicker.engine.math import Affine2D, Vec2
-from beatclicker.engine.systems.backdrop import Backdrop
+from beatclicker.engine.systems.backdrop import SLICE_COUNT, Backdrop
 
 SIZE = (160, 120)
 
 # The kept image extends 5% past each side: 8 pixels left and right, and 6
 # above and below
 IMAGE_SIZE = (176, 132)
+
+# While zooming, a new image is drawn in this many slices, one each frame
+SLICE_SIZE = (176, 22)
+assert SLICE_COUNT == 6
 BACKGROUND = (10, 20, 30)
 OUTLINE = (64, 64, 64)
 COLORS = [(233, 233, 233), (233, 233, 233), (160, 215, 107), None, (102, 153, 204)]
 
 
 class RecordingDrawable(DrawComponent):
-    """Static drawable that records the size and origin of each area it draws."""
+    """Static drawable that records each area it draws."""
 
     def __init__(self) -> None:
         super().__init__(TransformComponent(), is_static=True)
-        self.sizes: list[tuple[int, int]] = []
-        self.origins: list[Vec2] = []
+        self.draws: list[tuple[pygame.Rect, Affine2D]] = []
 
     def _on_draw(self, surface: pygame.Surface, local_to_screen: Affine2D) -> None:
-        self.sizes.append(surface.get_clip().size)
-        self.origins.append(Vec2(local_to_screen.tx, local_to_screen.ty))
+        self.draws.append((surface.get_clip(), local_to_screen))
+
+    @property
+    def sizes(self) -> list[tuple[int, int]]:
+        """The size of each area drawn."""
+        return [area.size for area, _ in self.draws]
 
     def get_areas(self, view: Affine2D) -> list[tuple[float, float, int, int]]:
         """
         Get each area drawn, as (left, top, width, height) on the screen. The
-        backdrop draws an area by moving its top left corner to the origin.
+        backdrop draws onto its own surface, where the view is shifted.
         """
-        return [(view.tx - origin.x, view.ty - origin.y, *size)
-                for origin, size in zip(self.origins, self.sizes)]
+        return [(area.left - drawn_view.tx + view.tx, area.top - drawn_view.ty + view.ty,
+                 *area.size) for area, drawn_view in self.draws]
 
     def change(self) -> None:
         self._mark_changed()
@@ -97,34 +104,44 @@ def test_rotating_draws_the_same_pixels_as_a_full_redraw() -> None:
     assert draw(backdrop, grid, view) == draw(Backdrop(), grid, view)
 
 
-@pytest.mark.parametrize("pan_after_zooming", [Vec2(0.0, 0.0), Vec2(1.3, -0.4)])
-def test_image_is_exact_again_once_zooming_stops(pan_after_zooming: Vec2) -> None:
+@pytest.mark.parametrize("zoom_step", [1.03, 1.0 / 1.2])
+@pytest.mark.parametrize("pan_step", [Vec2(0.0, 0.0), Vec2(0.7, -0.4)])
+def test_image_is_exact_again_after_zooming_stops(zoom_step: float, pan_step: Vec2) -> None:
+    """Includes panning while the new image is still being drawn."""
     grid = make_grid()
     camera = make_camera()
     backdrop = Backdrop()
     for _ in range(5):
-        camera.zoom *= 1.03
+        camera.zoom *= zoom_step
         draw(backdrop, grid, camera.world_to_screen.snap_translation())
 
-    camera.position += pan_after_zooming
-    view = camera.world_to_screen.snap_translation()
-    assert draw(backdrop, grid, view) == draw(Backdrop(), grid, view)
+    for _ in range(SLICE_COUNT):
+        camera.position += pan_step
+        view = camera.world_to_screen.snap_translation()
+        final_frame = draw(backdrop, grid, view)
+    assert final_frame == draw(Backdrop(), grid, view)
 
 
 @pytest.mark.parametrize("zoom_step", [1.02, 1.0 / 1.02])
 @pytest.mark.parametrize("pan_step", [Vec2(0.0, 0.0), Vec2(0.5, -0.3)])
 def test_hexes_are_in_the_right_place_while_zooming(zoom_step: float, pan_step: Vec2) -> None:
     """
-    Checks the center of every hex on screen, on every frame, whether the image
-    was stretched or redrawn.
+    Checks the center of every hex on screen, on every frame, whether it comes
+    from the current image or, when zooming out, from the wide one.
     """
     layout = HexLayout(HexOrientation.POINTY, Vec2(1.0, 1.0))
     palette = [(200, 0, 0), (0, 200, 0), (0, 0, 200)]
     tiles = [(coord, palette[(coord.q - coord.r) % 3])
              for coord in get_hexes_in_radius(HexCoord(0, 0), 20)]
     grid = HexGridDrawComponent(TransformComponent(), layout, tiles, is_static=True)
-    camera = CameraComponent(zoom=14.0, viewport_size=Vec2(*SIZE))
+    camera = CameraComponent(zoom=4.0, viewport_size=Vec2(*SIZE))
     backdrop = Backdrop()
+
+    # Start wide, then zoom in and wait for a sharp image
+    draw(backdrop, grid, camera.world_to_screen.snap_translation())
+    camera.zoom = 14.0
+    for _ in range(SLICE_COUNT + 1):
+        draw(backdrop, grid, camera.world_to_screen.snap_translation())
 
     for _ in range(20):
         view = camera.world_to_screen.snap_translation()
@@ -166,8 +183,7 @@ class TestRedrawnAreas:
         backdrop = Backdrop()
         draw(backdrop, drawable, Affine2D.identity())
         assert drawable.sizes == [IMAGE_SIZE]
-        drawable.sizes.clear()
-        drawable.origins.clear()
+        drawable.draws.clear()
         return backdrop
 
     def test_nothing_when_nothing_changed(self, backdrop: Backdrop,
@@ -190,34 +206,70 @@ class TestRedrawnAreas:
         draw(backdrop, drawable, view)
         assert drawable.get_areas(view) == areas
 
-    def test_zooming_in_redraws_only_at_the_stretch_limit(self, backdrop: Backdrop,
-                                                          drawable: RecordingDrawable) -> None:
-        """The view zooms by 4% of the starting zoom each frame, around the origin."""
+    def zoom_to(self, backdrop: Backdrop, drawable: RecordingDrawable,
+                zooms: list[float]) -> list[int]:
+        """Draw a frame at each zoom, and return how many areas each frame drew."""
         counts = []
-        for frame in range(1, 7):
-            draw(backdrop, drawable, Affine2D(a=1.0 + 0.04 * frame, d=1.0 + 0.04 * frame))
-            counts.append(len(drawable.sizes))
-        # 1.12 is past 1.1 times 1.0, and 1.24 is past 1.1 times 1.12
-        assert counts == [0, 0, 1, 1, 1, 2]
-        assert drawable.sizes == [IMAGE_SIZE, IMAGE_SIZE]
+        for zoom in zooms:
+            drawable.draws.clear()
+            draw(backdrop, drawable, Affine2D(a=zoom, d=zoom))
+            counts.append(len(drawable.draws))
+        return counts
 
-    @pytest.mark.parametrize("zoom, sizes", [(0.97, []), (0.94, [IMAGE_SIZE])])
-    def test_zooming_out_redraws_when_the_image_is_too_small(
-            self, backdrop: Backdrop, drawable: RecordingDrawable, zoom: float,
-            sizes: list[tuple[int, int]]) -> None:
-        """
-        Zooming around the top left corner. The image ends 168 pixels from it,
-        and must still reach 160.
-        """
-        draw(backdrop, drawable, Affine2D(a=zoom, d=zoom))
-        assert drawable.sizes == sizes
+    def test_nothing_until_the_stretch_limit(self, backdrop: Backdrop,
+                                             drawable: RecordingDrawable) -> None:
+        """Zooms around the center, so the image reaches every edge until the limit."""
+        for zoom in [1.03, 1.06, 1.09, 0.97, 0.94, 0.92]:
+            draw(backdrop, drawable, Affine2D(a=zoom, d=zoom, tx=SIZE[0] / 2.0 * (1.0 - zoom),
+                                              ty=SIZE[1] / 2.0 * (1.0 - zoom)))
+        assert drawable.sizes == []
 
-    def test_everything_once_when_zooming_stops(self, backdrop: Backdrop,
-                                                drawable: RecordingDrawable) -> None:
-        view = Affine2D(a=1.05, d=1.05)
-        for expected in [[], [IMAGE_SIZE], [IMAGE_SIZE]]:
-            draw(backdrop, drawable, view)
-            assert drawable.sizes == expected
+    def test_one_slice_each_frame_past_the_stretch_limit(self, backdrop: Backdrop,
+                                                         drawable: RecordingDrawable) -> None:
+        """The new image is drawn at the zoom that passed the limit."""
+        zooms = [1.12, 1.13, 1.14, 1.15, 1.16, 1.17, 1.18, 1.19]
+        assert self.zoom_to(backdrop, drawable, zooms) == [1, 1, 1, 1, 1, 1, 0, 0]
+
+    def test_new_image_when_the_edge_comes_into_view(self, backdrop: Backdrop,
+                                                     drawable: RecordingDrawable) -> None:
+        """
+        Zooms in by less than the limit while moving right by 10 pixels, which
+        is more than the 8 the image has to spare.
+        """
+        draw(backdrop, drawable, Affine2D(a=1.02, d=1.02, tx=5.0))
+        assert drawable.sizes == []
+        draw(backdrop, drawable, Affine2D(a=1.03, d=1.03, tx=10.0))
+        assert drawable.sizes == [SLICE_SIZE]
+
+    def test_background_shows_where_no_image_reaches(self, backdrop: Backdrop,
+                                                     drawable: RecordingDrawable) -> None:
+        """Zooming out by half around the top left corner leaves half uncovered."""
+        surface = pygame.Surface(SIZE)
+        surface.fill((255, 0, 0))
+        backdrop.draw(surface, [drawable], Affine2D(a=0.5, d=0.5), BACKGROUND)
+        assert surface.get_at((SIZE[0] - 1, SIZE[1] - 1))[:3] == BACKGROUND
+
+    def test_slices_cover_the_image(self, backdrop: Backdrop, drawable: RecordingDrawable) -> None:
+        for zoom in [1.12, 1.13, 1.14, 1.15, 1.16, 1.17]:
+            draw(backdrop, drawable, Affine2D(a=zoom, d=zoom))
+        assert drawable.get_areas(Affine2D.identity()) == [
+            (-8, top, *SLICE_SIZE) for top in [-6, 16, 38, 60, 82, 104]]
+
+    def test_one_slice_each_frame_when_zooming_stops(self, backdrop: Backdrop,
+                                                     drawable: RecordingDrawable) -> None:
+        assert self.zoom_to(backdrop, drawable, [1.05] * 9) == [0, 1, 1, 1, 1, 1, 1, 0, 0]
+
+    def test_unfinished_image_is_replaced_when_zooming_stops_elsewhere(
+            self, backdrop: Backdrop, drawable: RecordingDrawable) -> None:
+        """Two slices are drawn at 1.2, then a whole new image at 1.21."""
+        assert self.zoom_to(backdrop, drawable, [1.2, 1.21]) == [1, 1]
+        assert self.zoom_to(backdrop, drawable, [1.21] * 7) == [1, 1, 1, 1, 1, 1, 0]
+
+    def test_never_more_than_a_slice_however_fast_the_zoom(self, backdrop: Backdrop,
+                                                           drawable: RecordingDrawable) -> None:
+        zooms = [1.3 ** step for step in [1, 2, 3, 4, 5, 4, 3, 2, 1, 0, -1, -2, 0, 2, 4, 1, -2, 3]]
+        assert max(self.zoom_to(backdrop, drawable, zooms)) == 1
+        assert set(drawable.sizes) <= {SLICE_SIZE}
 
     def test_everything_when_a_drawable_changes_while_zooming(self, backdrop: Backdrop,
                                                               drawable: RecordingDrawable) -> None:
@@ -226,7 +278,6 @@ class TestRedrawnAreas:
         assert drawable.sizes == [IMAGE_SIZE]
 
     @pytest.mark.parametrize("view", [
-        Affine2D(a=2.0, d=2.0),
         Affine2D(a=1.05, d=1.0),
         Affine2D.from_rotation(0.1),
         Affine2D.from_translation(Vec2(176.0, 0.0)),

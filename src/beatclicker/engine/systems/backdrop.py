@@ -2,12 +2,13 @@
 Kept image of the parts of a scene that rarely change.
 
 Classes:
-    Backdrop: Draws static drawables, reusing the last frame where it can
+    Backdrop: Draws static drawables, reusing earlier frames where it can
 """
 
 from __future__ import annotations
 
 import math
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Sequence
 
 import pygame
@@ -18,20 +19,44 @@ from beatclicker.engine.math.vec2 import Vec2
 if TYPE_CHECKING:
     from beatclicker.engine.components.draw_component import DrawComponent
 
-# How far the image may be stretched or shrunk while zooming before it is
-# redrawn. Higher values redraw less often but look softer.
+# How far the image may be stretched or shrunk while zooming before a new one
+# is started. Higher values redraw less often but look softer.
 MAX_STRETCH = 1.1
 
-# How far the image extends past each side of the surface, as a fraction of the
-# surface's size. This is what zooming out reveals between redraws. At half of
-# what MAX_STRETCH allows on each side, zooming out around the center reaches
-# both limits together.
+# Number of frames that drawing a new image is spread over while zooming.
+# Higher values make each frame cheaper, but take longer to become sharp.
+SLICE_COUNT = 6
+
+# How far images extend past each side of the surface, as a fraction of the
+# surface's size. This is what zooming out reveals first.
 EXTRA_FRACTION = 0.05
+
+# How much larger than needed to make the surface that areas are drawn on, in
+# pixels
+SCRATCH_HEADROOM = 200
+
+
+@dataclass
+class _KeptImage:
+    """
+    An image of the scene.
+
+    :ivar surface: The image's pixels
+    :vartype surface: pygame.Surface
+    :ivar view: Transform from world points to pixels of the image
+    :vartype view: Affine2D
+    :ivar missing: Areas that have not been drawn yet, in pixels of the image
+    :vartype missing: list[pygame.Rect]
+    """
+
+    surface: pygame.Surface
+    view: Affine2D
+    missing: list[pygame.Rect] = field(default_factory=list)
 
 
 class Backdrop:
     """
-    Draws static drawables, reusing the last frame where it can.
+    Draws static drawables, reusing earlier frames where it can.
 
     Keeps an image slightly larger than the surface it draws onto. What each
     frame costs depends on what changed since the last one:
@@ -39,12 +64,16 @@ class Backdrop:
     - Nothing: the image is copied to the surface.
     - The view moved by whole pixels: the image slides over, and only the
       areas it no longer covers are drawn.
-    - The view is zooming: the image is stretched to match. The whole image is
-      redrawn each time the zoom has changed by MAX_STRETCH or the image no
-      longer covers the surface, and once more when zooming stops. The view is
-      therefore slightly soft while it zooms, and sharp when it is still.
+    - The view is zooming: the image is stretched to match. Once the zoom has
+      changed by MAX_STRETCH, or has stopped, a new image is drawn, one slice
+      each frame, and replaces the old one when it is finished. The view is
+      therefore slightly soft while it zooms and for a moment after.
     - Anything else, including rotating or a change to a drawable: the whole
-      image is redrawn.
+      image is redrawn at once.
+
+    When zooming out quickly, the edges that the image does not reach are
+    filled from the widest view seen since the scene last changed, and beyond
+    that with the background color, until the next image is finished.
 
     The view passed to draw() should have its translation snapped to whole
     pixels (Affine2D.snap_translation()). Without that, panning would redraw the
@@ -53,32 +82,37 @@ class Backdrop:
     Instance Variables
     ==================
 
-    :ivar _image: The kept image, or None before the first draw
-    :vartype _image: pygame.Surface or None
-    :ivar _extra: How far the image extends past the surface on the left and
-                  right, and on the top and bottom, in pixels
+    :ivar _contents: Everything but the view that the images depend on
+    :vartype _contents: tuple[Any, ...] or None
+    :ivar _image: The current image, or None if there is none to reuse
+    :vartype _image: _KeptImage or None
+    :ivar _next_image: The image that will replace it, while it is being drawn
+    :vartype _next_image: _KeptImage or None
+    :ivar _wide_image: An earlier image with a wider view than the current one
+    :vartype _wide_image: _KeptImage or None
+    :ivar _spare_surfaces: Surfaces of images no longer in use, for new images
+    :vartype _spare_surfaces: list[pygame.Surface]
+    :ivar _extra: How far images extend past the surface on the left and right,
+                  and on the top and bottom, in pixels
     :vartype _extra: tuple[int, int]
-    :ivar _scratch: Where areas are drawn before being copied to the image, or
+    :ivar _scratch: Where areas are drawn before being copied to an image, or
                     None before the first draw
     :vartype _scratch: pygame.Surface or None
-    :ivar _contents: Everything but the view that the image depends on
-    :vartype _contents: tuple[Any, ...] or None
-    :ivar _view: The transform from world points to pixels of the image
-    :vartype _view: Affine2D
-    :ivar _last_view: The world-to-screen transform of the last frame, which
-                      the image may have been stretched to match
+    :ivar _last_view: The view of the last frame
     :vartype _last_view: Affine2D
     """
 
     def __init__(self) -> None:
         """
-        Initialize with no image.
+        Initialize with no images.
         """
-        self._image: pygame.Surface | None = None
+        self._contents: tuple[Any, ...] | None = None
+        self._image: _KeptImage | None = None
+        self._next_image: _KeptImage | None = None
+        self._wide_image: _KeptImage | None = None
+        self._spare_surfaces: list[pygame.Surface] = []
         self._extra: tuple[int, int] = (0, 0)
         self._scratch: pygame.Surface | None = None
-        self._contents: tuple[Any, ...] | None = None
-        self._view: Affine2D = Affine2D.identity()
         self._last_view: Affine2D = Affine2D.identity()
 
     def draw(self, surface: pygame.Surface, drawables: Sequence[DrawComponent],
@@ -95,139 +129,334 @@ class Backdrop:
         :param background_color: Color drawn behind everything
         :type background_color: tuple[int, int, int]
         """
+        contents = (surface.get_size(), background_color,
+                    [(drawable, drawable.appearance) for drawable in drawables])
+        if contents != self._contents:
+            self._contents = contents
+            self._image = self._next_image = self._wide_image = None
+            # The surface may have changed size
+            self._spare_surfaces.clear()
+
         width, height = surface.get_size()
         self._extra = (math.ceil(width * EXTRA_FRACTION), math.ceil(height * EXTRA_FRACTION))
-        image_size = (width + 2 * self._extra[0], height + 2 * self._extra[1])
-        if self._image is None or self._image.get_size() != image_size:
-            # Matching the surface's pixel format makes copying to it fast
-            self._image = pygame.Surface(image_size, 0, surface)
-            self._contents = None
+        view = Affine2D.from_translation(
+            Vec2(float(self._extra[0]), float(self._extra[1]))) @ world_to_screen
+        has_stopped = _has_same_scale(view, self._last_view)
+        self._last_view = view
 
-        contents = (background_color,
-                    [(drawable, drawable.appearance) for drawable in drawables])
-        is_zooming = not _has_same_scale(world_to_screen, self._last_view)
-        self._last_view = world_to_screen
-        if (contents == self._contents and is_zooming
-                and self._draw_stretched(surface, world_to_screen)):
+        self._update_images(surface, drawables, view, background_color, has_stopped)
+        self._show(surface, view, background_color)
+
+    def _update_images(self, surface: pygame.Surface, drawables: Sequence[DrawComponent],
+                       view: Affine2D, background_color: tuple[int, int, int],
+                       has_stopped: bool) -> None:
+        """
+        Bring the images up to date with the view, or closer to it.
+
+        Afterward, the current image either matches the view or can be
+        stretched to match it.
+
+        :param surface: The surface the images will be shown on
+        :type surface: pygame.Surface
+        :param drawables: The static drawables, in draw order
+        :type drawables: Sequence[DrawComponent]
+        :param view: Transform from world points to pixels of a new image
+        :type view: Affine2D
+        :param background_color: Color drawn behind everything
+        :type background_color: tuple[int, int, int]
+        :param has_stopped: Whether the zoom is the same as in the last frame
+        :type has_stopped: bool
+        """
+        if self._image is not None and not _has_same_scale(self._image.view, view):
+            stretch = _get_stretch(self._image.view, view)
+            if stretch is None:
+                # The view rotated, which stretching cannot show
+                self._image = self._next_image = self._wide_image = None
+            else:
+                self._choose_next_image(surface, view, stretch, has_stopped)
+                self._draw_next_slice(drawables, background_color)
+
+        if self._image is not None and _has_same_scale(self._image.view, view):
+            self._next_image = None
+            self._image = self._slide(self._image, view)
+
+        if self._image is None:
+            self._image = self._make_image(surface, view, 1)
+        for area in self._image.missing:
+            self._draw_area(self._image, area, drawables, background_color)
+        self._image.missing.clear()
+
+    def _choose_next_image(self, surface: pygame.Surface, view: Affine2D, stretch: float,
+                           has_stopped: bool) -> None:
+        """
+        Start drawing a new image, if one is needed and none is being drawn.
+
+        :param surface: The surface the image will be shown on
+        :type surface: pygame.Surface
+        :param view: Transform from world points to pixels of a new image
+        :type view: Affine2D
+        :param stretch: How many times larger the view is than the current image
+        :type stretch: float
+        :param has_stopped: Whether the zoom is the same as in the last frame
+        :type has_stopped: bool
+        """
+        # While zooming continues, an image is finished even if the zoom has
+        # moved on, or a fast zoom would never finish one. Once it stops, only
+        # an image with the final zoom is of use.
+        if (self._next_image is not None and has_stopped
+                and not _has_same_scale(self._next_image.view, view)):
+            self._spare_surfaces.append(self._next_image.surface)
+            self._next_image = None
+
+        is_too_stretched = not 1.0 / MAX_STRETCH <= stretch <= MAX_STRETCH
+        is_too_small = not _covers(self._image, view, self._extra, surface.get_size())
+        if self._next_image is None and (has_stopped or is_too_stretched or is_too_small):
+            self._next_image = self._make_image(surface, view, SLICE_COUNT)
+
+    def _draw_next_slice(self, drawables: Sequence[DrawComponent],
+                         background_color: tuple[int, int, int]) -> None:
+        """
+        Draw one slice of the next image, if there is one. Makes it the current
+        image once it is finished.
+
+        :param drawables: The static drawables, in draw order
+        :type drawables: Sequence[DrawComponent]
+        :param background_color: Color drawn behind everything
+        :type background_color: tuple[int, int, int]
+        """
+        if self._next_image is None:
+            return
+        self._draw_area(self._next_image, self._next_image.missing.pop(0), drawables,
+                        background_color)
+        if self._next_image.missing:
             return
 
-        world_to_image = Affine2D.from_translation(
-            Vec2(float(self._extra[0]), float(self._extra[1]))) @ world_to_screen
-        for area in self._get_outdated_areas(contents, world_to_image):
-            self._draw_area(area, drawables, world_to_image, background_color)
-        self._contents = contents
-        self._view = world_to_image
-        surface.blit(self._image, (0, 0), (*self._extra, width, height))
+        # A smaller scale shows more of the world. Of the current image and the
+        # wide one, keep whichever shows more, and reuse the other's surface.
+        if self._wide_image is None:
+            self._wide_image = self._image
+        elif _get_scale(self._image.view) < _get_scale(self._wide_image.view):
+            self._spare_surfaces.append(self._wide_image.surface)
+            self._wide_image = self._image
+        else:
+            self._spare_surfaces.append(self._image.surface)
+        self._image = self._next_image
+        self._next_image = None
 
-    def _draw_stretched(self, surface: pygame.Surface, world_to_screen: Affine2D) -> bool:
+    def _make_image(self, surface: pygame.Surface, view: Affine2D, slice_count: int) -> _KeptImage:
         """
-        Draw the image stretched to match a zoomed view, if it can be.
+        Make an image with nothing drawn yet.
 
-        Leaves the image as it was, so that stretching it again next frame does
-        not add to the softness.
-
-        :param surface: The surface to draw onto
+        :param surface: The surface the image will be shown on
         :type surface: pygame.Surface
-        :param world_to_screen: The new world-to-screen transform
-        :type world_to_screen: Affine2D
-        :returns: False if nothing was drawn, because the view differs by more
-                  than MAX_STRETCH or the image would not cover the surface
-        :rtype: bool
+        :param view: Transform from world points to pixels of the image
+        :type view: Affine2D
+        :param slice_count: Number of areas to divide the image into
+        :type slice_count: int
+        :returns: The image
+        :rtype: _KeptImage
         """
-        stretch = _get_stretch(self._view, world_to_screen)
-        if stretch is None or not 1.0 / MAX_STRETCH <= stretch <= MAX_STRETCH:
-            return False
+        width = surface.get_width() + 2 * self._extra[0]
+        height = surface.get_height() + 2 * self._extra[1]
+        edges = [height * index // slice_count for index in range(slice_count + 1)]
+        slices = [pygame.Rect(0, top, width, bottom - top)
+                  for top, bottom in zip(edges, edges[1:]) if bottom > top]
+        # Creating a surface this large takes long enough to notice, so reuse one
+        # if possible. Matching the target's pixel format makes copying fast.
+        if self._spare_surfaces:
+            return _KeptImage(self._spare_surfaces.pop(), view, slices)
+        return _KeptImage(pygame.Surface((width, height), 0, surface), view, slices)
 
-        # A point on the image lands at its position times the stretch, plus
-        # this offset
-        offset = Vec2(world_to_screen.tx - self._view.tx * stretch,
-                      world_to_screen.ty - self._view.ty * stretch)
-
-        # Find the part of the image that lands on the surface, and scale only that
-        width, height = surface.get_size()
-        left, top = math.floor(-offset.x / stretch), math.floor(-offset.y / stretch)
-        right = math.ceil((width - offset.x) / stretch)
-        bottom = math.ceil((height - offset.y) / stretch)
-        source_area = pygame.Rect(left, top, right - left, bottom - top)
-        if not self._image.get_rect().contains(source_area):
-            return False
-
-        x, y = round(left * stretch + offset.x), round(top * stretch + offset.y)
-        size = (round(right * stretch + offset.x) - x, round(bottom * stretch + offset.y) - y)
-        surface.blit(pygame.transform.smoothscale(self._image.subsurface(source_area), size),
-                     (x, y))
-        return True
-
-    def _draw_area(self, area: pygame.Rect, drawables: Sequence[DrawComponent],
-                   world_to_image: Affine2D, background_color: tuple[int, int, int]) -> None:
+    def _slide(self, image: _KeptImage, view: Affine2D) -> _KeptImage | None:
         """
-        Redraw one area of the image.
+        Slide an image to match a view with the same scale.
 
+        :param image: The image
+        :type image: _KeptImage
+        :param view: Transform from world points to pixels, for the new view
+        :type view: Affine2D
+        :returns: The image, now missing the areas that came into view, or None
+                  if none of it can be reused
+        :rtype: _KeptImage or None
+        """
+        dx, dy = view.tx - image.view.tx, view.ty - image.view.ty
+        whole_image = image.surface.get_rect()
+        if (not dx.is_integer() or not dy.is_integer()
+                or abs(dx) >= whole_image.width or abs(dy) >= whole_image.height):
+            return None
+        if dx != 0.0 or dy != 0.0:
+            image.surface.scroll(int(dx), int(dy))
+            image.view = view
+            image.missing += _get_uncovered_areas(whole_image, whole_image.move(int(dx), int(dy)))
+        return image
+
+    def _draw_area(self, image: _KeptImage, area: pygame.Rect, drawables: Sequence[DrawComponent],
+                   background_color: tuple[int, int, int]) -> None:
+        """
+        Draw one area of an image.
+
+        :param image: The image
+        :type image: _KeptImage
         :param area: The area, in pixels of the image
         :type area: pygame.Rect
         :param drawables: The static drawables, in draw order
         :type drawables: Sequence[DrawComponent]
-        :param world_to_image: Transform from world points to pixels of the image
-        :type world_to_image: Affine2D
         :param background_color: Color drawn behind everything
         :type background_color: tuple[int, int, int]
         """
         # Drawing can be inexact near the edge of a clip area, so draw a larger
         # area somewhere else and copy only its middle
-        margin = max(drawable.get_clip_margin(world_to_image) for drawable in drawables)
-        width, height = area.width + 2 * margin, area.height + 2 * margin
+        margin = max(drawable.get_clip_margin(image.view) for drawable in drawables)
+        width = image.surface.get_width() + 2 * margin
+        height = image.surface.get_height() + 2 * margin
         if (self._scratch is None or self._scratch.get_width() < width
                 or self._scratch.get_height() < height):
-            self._scratch = pygame.Surface((width, height), 0, self._image)
+            # Margins grow as the view zooms in. Make room for more than is
+            # needed now, so that zooming does not make a new surface each time.
+            self._scratch = pygame.Surface((width + SCRATCH_HEADROOM, height + SCRATCH_HEADROOM),
+                                           0, image.surface)
 
-        scratch = self._scratch
-        scratch.set_clip((0, 0, width, height))
-        scratch.fill(background_color)
-        image_to_scratch = Affine2D.from_translation(
-            Vec2(float(margin - area.left), float(margin - area.top)))
+        # Every area of an image is drawn with the same transform, so that
+        # drawables can reuse what they computed for the last one
+        view = Affine2D.from_translation(Vec2(float(margin), float(margin))) @ image.view
+        area_in_scratch = area.move(margin, margin)
+        self._scratch.set_clip(area_in_scratch.inflate(2 * margin, 2 * margin))
+        self._scratch.fill(background_color)
         for drawable in drawables:
-            drawable.draw(scratch, image_to_scratch @ world_to_image)
-        self._image.blit(scratch, area.topleft, (margin, margin, area.width, area.height))
+            drawable.draw(self._scratch, view)
+        image.surface.blit(self._scratch, area.topleft, area_in_scratch)
 
-    def _get_outdated_areas(self, contents: tuple[Any, ...],
-                            world_to_image: Affine2D) -> list[pygame.Rect]:
+    def _show(self, surface: pygame.Surface, view: Affine2D,
+              background_color: tuple[int, int, int]) -> None:
         """
-        Reuse as much of the image as possible, and find what must be redrawn.
+        Cover a surface with the current image, stretching it if needed.
 
-        If the view only moved, slides the image to match.
-
-        :param contents: Everything but the view that the image depends on
-        :type contents: tuple[Any, ...]
-        :param world_to_image: The new transform from world points to pixels of
-                               the image
-        :type world_to_image: Affine2D
-        :returns: The areas of the image to redraw, in pixels
-        :rtype: list[pygame.Rect]
+        :param surface: The surface
+        :type surface: pygame.Surface
+        :param view: Transform from world points to pixels of an image that
+                     would match the view exactly
+        :type view: Affine2D
+        :param background_color: Color for areas that no image covers
+        :type background_color: tuple[int, int, int]
         """
-        whole_image = self._image.get_rect()
-        if contents != self._contents:
-            return [whole_image]
-        if world_to_image == self._view:
-            return []
+        if _has_same_scale(self._image.view, view):
+            surface.blit(self._image.surface, (0, 0), (*self._extra, *surface.get_size()))
+            return
 
-        old, new = self._view, world_to_image
-        dx, dy = new.tx - old.tx, new.ty - old.ty
-        width, height = whole_image.size
-        if (not _has_same_scale(new, old) or not dx.is_integer() or not dy.is_integer()
-                or abs(dx) >= width or abs(dy) >= height):
-            return [whole_image]
+        if not _covers(self._image, view, self._extra, surface.get_size()):
+            surface.fill(background_color)
+            if self._wide_image is not None:
+                # This shows only at the edges and only while moving quickly, so
+                # it uses the faster and rougher kind of scaling
+                self._draw_stretched(surface, self._wide_image, view, is_smooth=False)
+        self._draw_stretched(surface, self._image, view, is_smooth=True)
 
-        self._image.scroll(int(dx), int(dy))
-        return _get_uncovered_areas(whole_image, whole_image.move(int(dx), int(dy)))
+    def _draw_stretched(self, surface: pygame.Surface, image: _KeptImage, view: Affine2D,
+                        is_smooth: bool) -> None:
+        """
+        Draw the part of an image that lands on a surface, stretched to match a
+        view.
+
+        :param surface: The surface
+        :type surface: pygame.Surface
+        :param image: The image
+        :type image: _KeptImage
+        :param view: Transform from world points to pixels of an image that
+                     would match the view exactly
+        :type view: Affine2D
+        :param is_smooth: Whether to scale smoothly, which is slower
+        :type is_smooth: bool
+        """
+        area = _get_visible_area(image, view, self._extra, surface.get_size())
+        area = area.clip(image.surface.get_rect())
+        if area.width == 0 or area.height == 0:
+            return
+
+        stretch, offset = _get_placement(image, view, self._extra)
+        left, top = round(area.left * stretch + offset.x), round(area.top * stretch + offset.y)
+        right = round(area.right * stretch + offset.x)
+        bottom = round(area.bottom * stretch + offset.y)
+        if right <= left or bottom <= top:
+            return
+        scale = pygame.transform.smoothscale if is_smooth else pygame.transform.scale
+        surface.blit(scale(image.surface.subsurface(area), (right - left, bottom - top)),
+                     (left, top))
+
+
+def _get_placement(image: _KeptImage, view: Affine2D,
+                   extra: tuple[int, int]) -> tuple[float, Vec2]:
+    """
+    Get where an image lands on the surface when stretched to match a view.
+
+    :param image: The image
+    :type image: _KeptImage
+    :param view: Transform from world points to pixels of an image that would
+                 match the view exactly
+    :type view: Affine2D
+    :param extra: How far images extend past the surface's left and top
+    :type extra: tuple[int, int]
+    :returns: (stretch, offset). A pixel of the image lands at its position
+              times the stretch, plus the offset.
+    :rtype: tuple[float, Vec2]
+    """
+    stretch = _get_scale(view) / _get_scale(image.view)
+    return stretch, Vec2(view.tx - extra[0] - image.view.tx * stretch,
+                         view.ty - extra[1] - image.view.ty * stretch)
+
+
+def _get_visible_area(image: _KeptImage, view: Affine2D, extra: tuple[int, int],
+                      surface_size: tuple[int, int]) -> pygame.Rect:
+    """
+    Get the area of an image that would cover the surface when stretched to
+    match a view. It may extend past the image.
+
+    :param image: The image
+    :type image: _KeptImage
+    :param view: Transform from world points to pixels of an image that would
+                 match the view exactly
+    :type view: Affine2D
+    :param extra: How far images extend past the surface's left and top
+    :type extra: tuple[int, int]
+    :param surface_size: Width and height of the surface
+    :type surface_size: tuple[int, int]
+    :returns: The area, in pixels of the image
+    :rtype: pygame.Rect
+    """
+    stretch, offset = _get_placement(image, view, extra)
+    left, top = math.floor(-offset.x / stretch), math.floor(-offset.y / stretch)
+    right = math.ceil((surface_size[0] - offset.x) / stretch)
+    bottom = math.ceil((surface_size[1] - offset.y) / stretch)
+    return pygame.Rect(left, top, right - left, bottom - top)
+
+
+def _covers(image: _KeptImage, view: Affine2D, extra: tuple[int, int],
+            surface_size: tuple[int, int]) -> bool:
+    """
+    Check whether an image covers the surface when stretched to match a view.
+
+    :param image: The image
+    :type image: _KeptImage
+    :param view: Transform from world points to pixels of an image that would
+                 match the view exactly
+    :type view: Affine2D
+    :param extra: How far images extend past the surface's left and top
+    :type extra: tuple[int, int]
+    :param surface_size: Width and height of the surface
+    :type surface_size: tuple[int, int]
+    :returns: True if it reaches every edge of the surface
+    :rtype: bool
+    """
+    area = _get_visible_area(image, view, extra, surface_size)
+    return bool(image.surface.get_rect().contains(area))
 
 
 def _has_same_scale(first: Affine2D, second: Affine2D) -> bool:
     """
     Check whether two views have the same zoom and rotation.
 
-    :param first: A world-to-screen transform
+    :param first: A view
     :type first: Affine2D
-    :param second: Another world-to-screen transform
+    :param second: Another view
     :type second: Affine2D
     :returns: True if they differ only by their translation, if at all
     :rtype: bool
@@ -235,23 +464,34 @@ def _has_same_scale(first: Affine2D, second: Affine2D) -> bool:
     return (first.a, first.b, first.c, first.d) == (second.a, second.b, second.c, second.d)
 
 
+def _get_scale(view: Affine2D) -> float:
+    """
+    Get how many pixels a world unit covers in a view.
+
+    :param view: The view
+    :type view: Affine2D
+    :returns: Pixels per world unit
+    :rtype: float
+    """
+    # The determinant is the change in area, which is the square of the scale
+    return math.sqrt(abs(view.get_determinant()))
+
+
 def _get_stretch(old: Affine2D, new: Affine2D) -> float | None:
     """
     Find how many times larger one view is than another.
 
-    :param old: The view to compare to, as a world-to-screen transform
+    :param old: The view to compare to
     :type old: Affine2D
     :param new: The new view
     :type new: Affine2D
-    :returns: The ratio of their zooms, or None if they also differ in some
+    :returns: The ratio of their scales, or None if they also differ in some
               other way, such as rotation
     :rtype: float or None
     """
-    ratio = new.get_determinant() / old.get_determinant() if old.get_determinant() != 0.0 else 0.0
-    if ratio <= 0.0:
+    if _get_scale(old) == 0.0 or _get_scale(new) == 0.0:
         return None
-    # The determinant is the change in area, which is the square of the zoom
-    stretch = math.sqrt(ratio)
+    stretch = _get_scale(new) / _get_scale(old)
     tolerance = 1e-9 * max(abs(new.a), abs(new.b))
     is_uniform = all(math.isclose(old_value * stretch, new_value, abs_tol=tolerance)
                      for old_value, new_value in [(old.a, new.a), (old.b, new.b),
