@@ -14,7 +14,7 @@ import pygame
 from beatclicker.engine.math.affine2d import Affine2D
 
 # Largest width and height of one scaled block, in pixels
-MAX_BLOCK_SIZE = 256
+MAX_BLOCK_SIZE = 128
 
 # Smaller copies of the image are made down to about this size, in pixels
 MIN_LEVEL_SIZE = 32

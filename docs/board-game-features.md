@@ -143,9 +143,17 @@ Average draw times for Space Game's 2,700-hex board at 1280 x 720, from its `too
 | Close up, panning | 43.4 ms | 2.9 ms |
 | Close up, zooming | 43.3 ms | 3.0 ms |
 
+These are with every hex filled with a color. With the starfield texture filling space, still and panning views stay under 5 ms, but zooming takes about 8 ms with the whole board in view and 10 ms close up, because the texture is rescaled and the whole view redrawn every frame. This is over the target.
+
 If zooming needs to be cheaper, the next steps are to scale the existing image while the zoom is changing, or to draw on the GPU.
 
-### Materials (Planned)
+### Asset Folders
+
+Assets are named by their path inside an asset folder, such as `textures/starfield.png`. `engine.assets` holds the folders. The engine has its own, and a game adds one, which is searched first. Names therefore do not depend on the working directory, or on where the file that mentions them is.
+
+### Materials
+
+Repeating textures are done: `RepeatingTexture`, and `HexGridDrawComponent`, which fills each hex with a color or a texture. A texture that covers one hex or one stamp is planned.
 
 A material is what a hex is filled with. Each hex refers to one by its index in a list. A material has:
 
