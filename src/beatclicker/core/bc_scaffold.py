@@ -20,6 +20,7 @@ from beatclicker.core.instrument import Instrument
 from beatclicker.engine.scaffold import Scaffold
 from beatclicker.engine.systems.input_system import InputSystem
 from beatclicker.engine.systems.render_system import RenderSystem
+from beatclicker.engine.systems.ui_system import UISystem
 from beatclicker.engine.systems.window_system import WindowSystem
 from beatclicker.engine.engine import Engine
 
@@ -34,7 +35,7 @@ class BCScaffold(Scaffold):
     """
     Concrete Scaffold for bootstrapping BeatClicker into the engine.
 
-    Registers the WindowSystem, RenderSystem, InputSystem, and BCAudioSystem,
+    Registers the WindowSystem, RenderSystem, UISystem, InputSystem, and BCAudioSystem,
     with ESC bound to the "quit" action, then creates and sets
     the initial BCGameMode. The catalog is loaded once here and shared
     with both the audio system and the game mode. The engine never knows
@@ -55,6 +56,8 @@ class BCScaffold(Scaffold):
         engine.register_system(window_system)
         engine.register_system(RenderSystem(window_system))
 
+        # Before the InputSystem, so that the UI gets input first
+        engine.register_system(UISystem())
         input_system = InputSystem()
         input_system.bind_key(pygame.K_ESCAPE, "quit")
         engine.register_system(input_system)

@@ -198,6 +198,17 @@ class Panel(Container):
                              self.border_width)
         super().paint(surface)
 
+    def covers_point(self, point: Tuple[int, int]) -> bool:
+        """
+        Check whether the panel's background or any child covers a point.
+
+        :param point: The point, in screen pixels
+        :type point: Tuple[int, int]
+        :returns: True if the point is covered
+        :rtype: bool
+        """
+        return bool(self.rect.collidepoint(point)) or super().covers_point(point)
+
 
 class Button(Widget):
     """
@@ -289,6 +300,17 @@ class Button(Widget):
                     self.on_click()
                 return True
         return False
+
+    def covers_point(self, point: Tuple[int, int]) -> bool:
+        """
+        Check whether the button covers a point.
+
+        :param point: The point, in screen pixels
+        :type point: Tuple[int, int]
+        :returns: True if the point is on the button
+        :rtype: bool
+        """
+        return bool(self.rect.collidepoint(point))
 
     def paint(self, surface: pygame.Surface) -> None:
         """

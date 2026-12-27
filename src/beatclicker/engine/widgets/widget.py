@@ -116,6 +116,21 @@ class Widget(ABC):
         """
         return False
 
+    def covers_point(self, point: tuple[int, int]) -> bool:
+        """
+        Check whether this widget covers a point, hiding what is behind it.
+
+        Clicks on a widget that covers the pointer do not reach the game behind
+        it, even if the widget does nothing with them. The default is False, for
+        widgets with nothing solid to click on.
+
+        :param point: The point, in screen pixels.
+        :type point: tuple[int, int]
+        :returns: True if the widget covers the point.
+        :rtype: bool
+        """
+        return False
+
     def fire_event(self, event_name: str, **params: Any) -> None:
         """
         Fire a UI event and propagate it upward to the parent.

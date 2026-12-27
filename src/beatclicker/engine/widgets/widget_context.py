@@ -6,8 +6,9 @@ lifecycle boundary: set_up/tear_down cascade from the Entity tree, while
 rendering and input cascade through the Widget subtree via draw() and handle_event().
 
 WidgetContext registers with RenderSystem via paint events so RenderSystem can
-render all contexts in correct global z-order. The visible flag controls whether
-the entire context is drawn.
+render all contexts in correct global z-order. The same events register it with
+UISystem, which passes it input. The visible flag controls whether the entire
+context is drawn and receives input.
 
 UI events fire from a Widget, bubble upward through _parent references, and
 terminate at WidgetContext.receive_event(), which dispatches via a handler table.
@@ -55,7 +56,7 @@ class WidgetContext(Entity):
 
     :ivar z_index: Global render order in the RenderSystem paint list.
     :vartype z_index: int
-    :ivar visible: When False, paint_context() is skipped by RenderSystem.
+    :ivar visible: When False, the context is not painted and gets no input.
     :vartype visible: bool
     :ivar _root: The root widget of this context's widget subtree.
     :vartype _root: Widget
@@ -200,13 +201,27 @@ class WidgetContext(Entity):
         if self.visible:
             self._root.paint(surface)
 
-    def _on_handle_event(self, event: Any) -> bool:
+    def handle_ui_event(self, event: Any) -> bool:
         """
-        Delegate input event handling to the root widget.
+        Offer an input event to the widget subtree.
+
+        Called by UISystem, which passes input to contexts in the right order.
+        Contexts do not take input from the Entity tree.
 
         :param event: A PyGame event object.
         :type event: pygame.event.Event
         :returns: True if the event was consumed, False otherwise.
         :rtype: bool
         """
-        return self._root.handle_event(event)
+        return self._root.enabled and self._root.handle_event(event)
+
+    def covers_point(self, point: tuple[int, int]) -> bool:
+        """
+        Check whether the widget subtree covers a point.
+
+        :param point: The point, in screen pixels.
+        :type point: tuple[int, int]
+        :returns: True if a visible widget covers it.
+        :rtype: bool
+        """
+        return self._root.visible and self._root.covers_point(point)

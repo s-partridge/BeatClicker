@@ -26,8 +26,10 @@ class Container(Widget):
 
     Event Routing
     -------------
-    Events are routed to enabled children in reverse z-order (highest z-index
-    first). The first child to return True consumes the event.
+    Events are routed to children that are visible and enabled, in reverse
+    z-order (highest z-index first). The first child to return True consumes the
+    event. A mouse button press also stops at the first child that covers the
+    pointer, so that nothing behind it can be clicked.
 
     Instance Variables
     ==================
@@ -96,7 +98,7 @@ class Container(Widget):
 
     def handle_event(self, event: Any) -> bool:
         """
-        Route an event to enabled children in reverse z-order.
+        Route an event to visible, enabled children in reverse z-order.
 
         :param event: A PyGame event object.
         :type event: pygame.event.Event
@@ -108,9 +110,27 @@ class Container(Widget):
 
         # Iterate in reverse z-order (topmost widget first)
         for child in reversed(self._children):
+            if not child.visible:
+                continue
             if child.enabled and child.handle_event(event):
                 return True
+            if event.type == pygame.MOUSEBUTTONDOWN and child.covers_point(event.pos):
+                return True
         return False
+
+    def covers_point(self, point: tuple[int, int]) -> bool:
+        """
+        Check whether any visible child covers a point.
+
+        A container has no visual of its own, so it covers nothing by itself.
+        Subclasses that draw something solid should include it.
+
+        :param point: The point, in screen pixels.
+        :type point: tuple[int, int]
+        :returns: True if a child covers the point.
+        :rtype: bool
+        """
+        return any(child.visible and child.covers_point(point) for child in self._children)
 
 
 def _get_z_index(widget: Widget) -> int:
