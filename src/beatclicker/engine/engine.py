@@ -17,6 +17,7 @@ import gc
 
 import pygame
 
+from beatclicker.engine.asset_folders import AssetFolders
 from beatclicker.engine.system import System
 from beatclicker.engine.game_mode import GameMode
 from beatclicker.engine.systems.chrono import Chrono
@@ -58,6 +59,8 @@ class Engine:
     :vartype chrono: Chrono
     :ivar event_dispatcher: Pub/sub event system for decoupled communication
     :vartype event_dispatcher: EventDispatcher
+    :ivar assets: Folders to search for assets. Games add their own.
+    :vartype assets: AssetFolders
     """
 
     def __init__(self) -> None:
@@ -70,6 +73,7 @@ class Engine:
         self.running: bool = False
         self._systems: dict[int, System] = {}
         self._active_mode: GameMode | None = None
+        self.assets: AssetFolders = AssetFolders()
 
         # Create and register Chrono timing system
         self.chrono = Chrono()

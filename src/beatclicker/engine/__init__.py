@@ -16,6 +16,7 @@ Classes:
     Scaffold: ABC for bootstrapping the engine with game-specific configuration
     Component: Base for composable functionality
     ObjectState: Lifecycle state of components and entities
+    AssetFolders: Ordered list of folders to search for assets
     Widget: ABC for UI elements
     WidgetContext: Entity that owns and renders a Widget subtree
 
@@ -35,6 +36,7 @@ Subpackages:
     math: Math value types (Vec2, Affine2D)
 """
 
+from beatclicker.engine.asset_folders import AssetFolders
 from beatclicker.engine.engine import Engine, engine
 from beatclicker.engine.system import System
 from beatclicker.engine.entity import Entity
@@ -49,6 +51,7 @@ from beatclicker.engine.widgets import Widget
 from beatclicker.engine.widgets.widget_context import WidgetContext
 
 __all__ = [
+    "AssetFolders",
     "Engine",
     "engine",
     "System",
