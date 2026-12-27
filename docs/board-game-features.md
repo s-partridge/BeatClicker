@@ -292,7 +292,7 @@ Attached to a piece's `SceneEntity`. Holds the piece's origin hex, the hexes it 
 
 ### Pathfinding
 
-Breadth-first search for hexes reachable within a movement budget, with per-tile movement costs and blocked tiles. Dice-based movement needs this early. A* for point-to-point paths can follow.
+`find_reachable_hexes` finds every hex within a movement allowance, and the cheapest path to each. The game supplies the rules: what each hex costs to enter, if it can be entered at all, and whether a piece can stop there. A piece can often pass through a hex that it cannot stop on. The engine sets no limit on how many pieces share a hex. A* for point-to-point paths can follow.
 
 ## Other Planned Work
 
@@ -315,7 +315,7 @@ Each step includes tests.
 6. `HexBoard` occupancy, `HexPlacementComponent`, and reachability search.
    Milestone: pieces on the board, with legal moves highlighted.
 7. `TurnSequencer` and `RandomSystem`.
-   Milestone: hot-seat turns with dice-based movement.
+   Milestone: hot-seat turns, with each ship moving up to its speed.
 
 ## Open Questions
 
