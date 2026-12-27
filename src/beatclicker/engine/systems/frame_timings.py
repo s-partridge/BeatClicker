@@ -9,6 +9,7 @@ Classes:
     FrameTimings: Rolling record of recent frames
 """
 
+import math
 from collections import deque
 from dataclasses import dataclass
 from enum import Enum, auto
@@ -150,6 +151,28 @@ class FrameTimings:
         :rtype: float
         """
         return max(self._get_work_times(phases), default=0.0)
+
+    def get_percentile_time(self, percentile: float, *phases: FramePhase) -> float:
+        """
+        Get the time that a percentage of frames did not exceed.
+
+        Shows how slow the slower frames are without depending on a single one,
+        as get_worst_time() does.
+
+        :param percentile: The percentage of frames, from 0 to 100
+        :type percentile: float
+        :param phases: The phases to combine. Defaults to all of them.
+        :type phases: FramePhase
+        :returns: Time in seconds, or 0 if nothing is recorded
+        :rtype: float
+        :raises ValueError: If percentile is not from 0 to 100
+        """
+        if not 0.0 <= percentile <= 100.0:
+            raise ValueError(f"percentile must be from 0 to 100, got {percentile}")
+        times = sorted(self._get_work_times(phases))
+        if not times:
+            return 0.0
+        return times[max(0, math.ceil(len(times) * percentile / 100.0) - 1)]
 
     def _get_work_times(self, phases: tuple[FramePhase, ...]) -> list[float]:
         """

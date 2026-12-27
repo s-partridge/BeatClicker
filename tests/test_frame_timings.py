@@ -67,6 +67,24 @@ class TestFrameTimings:
         assert timings.get_average_time(FramePhase.RENDER) == pytest.approx(0.005)
         assert timings.get_worst_time(FramePhase.RENDER) == pytest.approx(0.009)
 
+    @pytest.mark.parametrize("percentile, expected", [
+        (0.0, 0.001), (10.0, 0.001), (50.0, 0.005), (95.0, 0.010), (100.0, 0.010),
+    ])
+    def test_percentile(self, percentile: float, expected: float) -> None:
+        """Ten frames taking 1 to 10 ms, recorded out of order."""
+        timings = FrameTimings()
+        for milliseconds in [7, 2, 10, 4, 1, 9, 3, 8, 5, 6]:
+            timings.add_frame(0.02, {FramePhase.RENDER: milliseconds / 1000.0})
+        assert timings.get_percentile_time(percentile) == pytest.approx(expected)
+
+    def test_percentile_of_nothing_is_zero(self) -> None:
+        assert FrameTimings().get_percentile_time(95.0) == 0.0
+
+    @pytest.mark.parametrize("percentile", [-1.0, 101.0])
+    def test_rejects_percentile_out_of_range(self, percentile: float) -> None:
+        with pytest.raises(ValueError):
+            FrameTimings().get_percentile_time(percentile)
+
     def test_phases_are_combined_within_each_frame(self) -> None:
         """The worst combined time is one frame's total, not the sum of each phase's worst."""
         timings = FrameTimings()
