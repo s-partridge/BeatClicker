@@ -7,10 +7,12 @@ Classes:
 
 from __future__ import annotations
 
+import math
 from collections import Counter
 from dataclasses import dataclass
 from itertools import groupby
-from typing import Container, Iterable
+from operator import itemgetter
+from typing import Callable, Container, Iterable, Iterator, Sequence, TypeVar
 
 import pygame
 
@@ -25,67 +27,72 @@ from beatclicker.engine.math.vec2 import Vec2
 # An RGB color with components from 0 to 255
 Color = tuple[int, int, int]
 
-# Points in local space or on screen, as (x, y) tuples
-Points = list[tuple[float, float]]
+# An (x, y) point in local space or on screen
+Point = tuple[float, float]
+
+# Picks the points of one polygon or line out of the grid's list of points
+_PointPicker = Callable[[Sequence[Point]], tuple[Point, ...]]
+
+_Item = TypeVar("_Item")
+
+# Most hexes in one chunk. Longer chunks take fewer calls to draw a whole grid.
+# Shorter ones waste less when only a small area is drawn.
+MAX_CHUNK_LENGTH = 16
+
+# Decimal places, in hex sizes, to which corners must match to be the same point
+_CORNER_PRECISION = 6
 
 
 @dataclass(frozen=True, slots=True)
-class _Fill:
+class _Piece:
     """
-    A filled polygon covering neighboring hexes in a strip.
+    A part of the grid that can be skipped when it is out of view.
 
-    :ivar color: The fill color
-    :vartype color: tuple[int, int, int]
-    :ivar first_positions: Positions of the polygon's points on the strip's
-                           first side, in order
-    :vartype first_positions: list[int]
-    :ivar second_positions: Positions of its points on the strip's second
-                            side, in reverse order
-    :vartype second_positions: list[int]
+    :ivar minimum: Smallest x and y of any point, in local space
+    :vartype minimum: Vec2
+    :ivar maximum: Largest x and y of any point, in local space
+    :vartype maximum: Vec2
     """
 
-    color: Color
-    first_positions: list[int]
-    second_positions: list[int]
+    minimum: Vec2
+    maximum: Vec2
 
 
 @dataclass(frozen=True, slots=True)
-class _DrawStrip:
+class _BaseFill(_Piece):
     """
-    A strip and everything drawn for it.
+    An unbroken line of filled hexes, filled with the grid's most common color.
 
-    :ivar strip: The strip, in local space
-    :vartype strip: HexStrip
-    :ivar base_fills: Fills in the grid's most common color, drawn first
-    :vartype base_fills: list[_Fill]
-    :ivar detail_fills: Fills in every other color, drawn over the base fills
-    :vartype detail_fills: list[_Fill]
-    :ivar open_edges: Stretches of the second side with no hexes across them
-    :vartype open_edges: list[slice]
+    :ivar polygon: The whole shape
+    :vartype polygon: _PointPicker
+    :ivar core: Opposite corners of the rectangle between the outermost tips of
+                the line, or None if part of that rectangle must not be filled
+    :vartype core: _PointPicker or None
+    :ivar ends: The shapes left over at either end of the core
+    :vartype ends: tuple[_PointPicker, _PointPicker]
     """
 
-    strip: HexStrip
-    base_fills: list[_Fill]
-    detail_fills: list[_Fill]
-    open_edges: list[slice]
+    polygon: _PointPicker
+    core: _PointPicker | None
+    ends: tuple[_PointPicker, _PointPicker]
 
 
 @dataclass(frozen=True, slots=True)
-class _ScreenStrip:
+class _Chunk(_Piece):
     """
-    A strip that is at least partly on screen.
+    Everything drawn over the base fills for a few neighboring hexes in a line.
 
-    :ivar first_side: Screen points along the strip's first side
-    :vartype first_side: list[tuple[float, float]]
-    :ivar second_side: Screen points along the strip's second side
-    :vartype second_side: list[tuple[float, float]]
-    :ivar source: The strip and everything drawn for it
-    :vartype source: _DrawStrip
+    :ivar fills: Polygons in colors other than the most common one
+    :vartype fills: list[tuple[tuple[int, int, int], _PointPicker]]
+    :ivar outlines: Lines along the edges of the hexes
+    :vartype outlines: list[_PointPicker]
     """
 
-    first_side: Points
-    second_side: Points
-    source: _DrawStrip
+    fills: list[tuple[Color, _PointPicker]]
+    outlines: list[_PointPicker]
+
+
+_PieceType = TypeVar("_PieceType", bound=_Piece)
 
 
 class HexGridDrawComponent(DrawComponent):
@@ -99,52 +106,55 @@ class HexGridDrawComponent(DrawComponent):
     Performance
     ===========
 
-    Drawing is organized around strips (see HexStrip) rather than single
-    hexes, and strips that are entirely off screen are skipped.
+    A large grid that rarely changes should be static (see DrawComponent), so
+    that it is not redrawn every frame.
+
+    Hexes are drawn in chunks, which are short strips of neighbors (see
+    HexStrip). Chunks outside the area being drawn are skipped. Corners shared
+    between hexes are stored and transformed once, and unless the view is
+    rotated, so are the coordinates shared between corners.
 
     The time to fill a polygon depends on its number of points times its
     height, so fills avoid the zigzag sides of strips where they can. The most
     common color is drawn first, under every filled hex. Those fills are free
     to cover parts of neighboring hexes, because the neighbors are either the
-    same color or drawn afterward, so their sides can be straight. Other colors
-    are drawn over them with exact shapes. A grid mostly of one color is
-    therefore cheap, and one with a different color in every hex costs about
-    one polygon per hex.
+    same color or drawn afterward, so their sides can be straight. Unless the
+    view is rotated, they are mostly rectangles, which pygame fills several
+    times faster than polygons. Other colors are drawn over them with exact
+    shapes. A grid mostly of one color is therefore cheap, and one with a
+    different color in every hex costs about one polygon per hex.
 
-    Each strip outlines its first side and the edges between its hexes. Its
-    second side is outlined by the strip next to it, except where there are no
+    Each chunk outlines its first side and the edges between its hexes. Its
+    second side is outlined by the chunks next to it, except where there are no
     hexes.
 
-    Strips are built when the hexes are given, at creation or by set_tiles(),
+    Chunks are built when the hexes are given, at creation or by set_tiles(),
     which takes much longer than drawing them. To change a few hexes of a large
     grid often, draw them with a second, smaller grid on a higher layer.
-
-    The screen positions of strips are kept until the hexes, the
-    local-to-screen transform, or the surface size changes. A moving camera
-    changes the transform every frame, so this only helps a still view.
 
     Instance Variables
     ==================
 
-    :ivar outline_color: Color of hex outlines, or None for no outlines
-    :vartype outline_color: tuple[int, int, int] or None
-    :ivar outline_width: Width of hex outlines in pixels
-    :vartype outline_width: int
+    :ivar _outline_color: Color of hex outlines, or None for no outlines
+    :vartype _outline_color: tuple[int, int, int] or None
+    :ivar _outline_width: Width of hex outlines in pixels
+    :vartype _outline_width: int
     :ivar _layout: Places hexes in the owner's local space
     :vartype _layout: HexLayout
-    :ivar _strips: Every strip and what is drawn for it
-    :vartype _strips: list[_DrawStrip]
-    :ivar _cached_view: Transform and surface size the screen strips were
-                        computed with, or None if they must be recomputed
-    :vartype _cached_view: tuple[Affine2D, tuple[int, int]] or None
-    :ivar _screen_strips: The strips that are on screen
-    :vartype _screen_strips: list[_ScreenStrip]
+    :ivar _base_color: The most common fill color, or None if nothing is filled
+    :vartype _base_color: tuple[int, int, int] or None
+    :ivar _corners: Every hex corner in local space
+    :vartype _corners: _CornerTable
+    :ivar _base_fills: Fills in the most common color, drawn first
+    :vartype _base_fills: list[_BaseFill]
+    :ivar _chunks: Every chunk of hexes
+    :vartype _chunks: list[_Chunk]
     """
 
     def __init__(self, transform: TransformComponent, layout: HexLayout,
                  tiles: Iterable[tuple[HexCoord, Color | None]],
                  outline_color: Color | None = None, outline_width: int = 1,
-                 layer: int = 0) -> None:
+                 layer: int = 0, is_static: bool = False) -> None:
         """
         Initialize the drawable.
 
@@ -162,14 +172,17 @@ class HexGridDrawComponent(DrawComponent):
         :type outline_width: int
         :param layer: Draw order among drawables. Defaults to 0.
         :type layer: int
+        :param is_static: Whether the grid rarely changes. Defaults to False.
+        :type is_static: bool
         """
-        super().__init__(transform, layer)
-        self.outline_color: Color | None = outline_color
-        self.outline_width: int = outline_width
+        super().__init__(transform, layer, is_static)
+        self._outline_color: Color | None = outline_color
+        self._outline_width: int = outline_width
         self._layout: HexLayout = layout
-        self._strips: list[_DrawStrip] = []
-        self._cached_view: tuple[Affine2D, tuple[int, int]] | None = None
-        self._screen_strips: list[_ScreenStrip] = []
+        self._base_color: Color | None = None
+        self._corners: _CornerTable = _CornerTable(layout.size)
+        self._base_fills: list[_BaseFill] = []
+        self._chunks: list[_Chunk] = []
         self.set_tiles(tiles)
 
     def set_tiles(self, tiles: Iterable[tuple[HexCoord, Color | None]]) -> None:
@@ -183,16 +196,17 @@ class HexGridDrawComponent(DrawComponent):
         colors = dict(tiles)
         fill_colors = {coord: color for coord, color in colors.items() if color is not None}
         most_common = Counter(fill_colors.values()).most_common(1)
-        base_color = most_common[0][0] if most_common else None
+        self._base_color = most_common[0][0] if most_common else None
 
-        self._strips = [
-            _DrawStrip(strip,
-                       _get_base_fills(strip, fill_colors, base_color),
-                       _get_detail_fills(strip, fill_colors, base_color),
-                       _get_open_edges(strip.second_neighbors, colors))
-            for strip in build_hex_strips(self._layout, colors)
-        ]
-        self._cached_view = None
+        # Everything drawn refers to corners by index, so that hexes can share
+        # them. Base fills take few calls whatever their length, so they are
+        # not split into chunks.
+        self._corners = _CornerTable(self._layout.size)
+        self._base_fills = [self._build_base_fill(strip, fill_colors)
+                            for strip in build_hex_strips(self._layout, fill_colors)]
+        self._chunks = [self._build_chunk(strip, colors)
+                        for strip in build_hex_strips(self._layout, colors, MAX_CHUNK_LENGTH)]
+        self._mark_changed()
 
     def get_local_bounds(self) -> tuple[Vec2, Vec2]:
         """
@@ -202,149 +216,322 @@ class HexGridDrawComponent(DrawComponent):
         :rtype: tuple[Vec2, Vec2]
         :raises ValueError: If there are no hexes
         """
-        if not self._strips:
+        if not self._chunks:
             raise ValueError("Cannot get the bounds of an empty hex grid")
 
-        strips = [draw_strip.strip for draw_strip in self._strips]
-        minimum = Vec2(min(strip.minimum.x for strip in strips),
-                       min(strip.minimum.y for strip in strips))
-        maximum = Vec2(max(strip.maximum.x for strip in strips),
-                       max(strip.maximum.y for strip in strips))
+        minimum = Vec2(min(chunk.minimum.x for chunk in self._chunks),
+                       min(chunk.minimum.y for chunk in self._chunks))
+        maximum = Vec2(max(chunk.maximum.x for chunk in self._chunks),
+                       max(chunk.maximum.y for chunk in self._chunks))
         return minimum, maximum
+
+    def get_clip_margin(self, world_to_screen: Affine2D) -> int:
+        """
+        Get how far inside the clip area outlines can be inexact.
+
+        :param world_to_screen: The active camera's world-to-screen transform
+        :type world_to_screen: Affine2D
+        :returns: The length of the longest hex edge plus the outline width,
+                  in pixels
+        :rtype: int
+        """
+        if self._outline_color is None:
+            return 0
+        local_to_screen = world_to_screen @ self._transform.local_to_world
+        corners = self._layout.get_corners(HexCoord(0, 0))
+        # Opposite edges of a hex are the same length
+        longest = max(local_to_screen.transform_vector(end - start).get_length()
+                      for start, end in zip(corners[:3], corners[1:4]))
+        return math.ceil(longest) + self._outline_width + 1
+
+    def _build_base_fill(self, strip: HexStrip, filled: Container[HexCoord]) -> _BaseFill:
+        """
+        Prepare the fill under a strip of filled hexes.
+
+        :param strip: The strip
+        :type strip: HexStrip
+        :param filled: The hexes that have a fill color
+        :type filled: Container[HexCoord]
+        :returns: The fill
+        :rtype: _BaseFill
+        """
+        first_side = self._corners.get_indices(strip.first_side)
+        second_side = self._corners.get_indices(strip.second_side)
+        first = [first_side[position]
+                 for position in _get_straightened_positions(strip.first_neighbors, filled)]
+        second = [second_side[position]
+                  for position in _get_straightened_positions(strip.second_neighbors, filled)]
+
+        # The outermost tips are the second point from each end. A side with
+        # nothing but its ends and those tips is straight between them. If
+        # either side has more, the rectangle between the tips would cover part
+        # of a hex that is not filled.
+        is_straight = max(len(first), len(second)) <= 4
+        core = itemgetter(first_side[1], second_side[-2]) if is_straight else None
+        ends = (itemgetter(first_side[0], first_side[1], second_side[1], second_side[0]),
+                itemgetter(first_side[-2], first_side[-1], second_side[-1], second_side[-2]))
+        return _BaseFill(strip.minimum, strip.maximum,
+                         itemgetter(*first, *second[::-1]), core, ends)
+
+    def _build_chunk(self, strip: HexStrip, colors: dict[HexCoord, Color | None]) -> _Chunk:
+        """
+        Prepare everything drawn over the base fills for a strip of hexes.
+
+        :param strip: The strip
+        :type strip: HexStrip
+        :param colors: Every hex in the grid, with its fill color or None
+        :type colors: dict[HexCoord, tuple[int, int, int] or None]
+        :returns: The chunk
+        :rtype: _Chunk
+        """
+        first_side = self._corners.get_indices(strip.first_side)
+        second_side = self._corners.get_indices(strip.second_side)
+
+        fills = []
+        for color, start, end in _get_runs(strip.coords, colors.get):
+            if color is not None and color != self._base_color:
+                positions = slice(2 * start, 2 * end + 1)
+                fills.append((color, itemgetter(*first_side[positions],
+                                                *second_side[positions][::-1])))
+
+        outlines = [itemgetter(*_get_comb(first_side, second_side))]
+        for is_covered, start, end in _get_runs(strip.second_neighbors, colors.__contains__):
+            if not is_covered:
+                # Edge i joins points i and i + 1, so a run of edges has one
+                # more point than it has edges
+                outlines.append(itemgetter(*second_side[start:end + 1]))
+
+        return _Chunk(strip.minimum, strip.maximum, fills, outlines)
 
     def _on_draw(self, surface: pygame.Surface, local_to_screen: Affine2D) -> None:
         """
-        Fill every hex on screen, then outline them.
+        Fill every hex in the surface's clip area, then outline them.
 
         :param surface: The surface to draw onto
         :type surface: pygame.Surface
         :param local_to_screen: Transform from local space to screen pixels
         :type local_to_screen: Affine2D
         """
-        view = (local_to_screen, surface.get_size())
-        if view != self._cached_view:
-            self._screen_strips = self._get_screen_strips(*view)
-            self._cached_view = view
-
-        # Base fills can cover parts of hexes in other strips, so all of them
-        # are drawn before any detail
-        for strip in self._screen_strips:
-            for fill in strip.source.base_fills:
-                _draw_fill(surface, strip, fill)
-        for strip in self._screen_strips:
-            for fill in strip.source.detail_fills:
-                _draw_fill(surface, strip, fill)
-
-        if self.outline_color is None:
+        # A transform that collapses the grid onto a line leaves nothing to see
+        if local_to_screen.get_determinant() == 0.0:
             return
-        for strip in self._screen_strips:
-            pygame.draw.lines(surface, self.outline_color, False,
-                              _get_comb(strip.first_side, strip.second_side), self.outline_width)
-            for edges in strip.source.open_edges:
-                pygame.draw.lines(surface, self.outline_color, False,
-                                  strip.second_side[edges], self.outline_width)
+        chunks = self._get_visible(self._chunks, surface.get_clip(), local_to_screen)
+        if not chunks:
+            return
+        points = self._corners.get_pixels(local_to_screen)
 
-    def _get_screen_strips(self, local_to_screen: Affine2D,
-                           surface_size: tuple[int, int]) -> list[_ScreenStrip]:
+        # Base fills can cover parts of hexes in other lines, so all of them
+        # are drawn before anything else
+        for fill in self._get_visible(self._base_fills, surface.get_clip(), local_to_screen):
+            self._draw_base_fill(surface, fill, points, local_to_screen.is_axis_aligned)
+        for chunk in chunks:
+            for color, pick_points in chunk.fills:
+                pygame.draw.polygon(surface, color, pick_points(points))
+
+        if self._outline_color is None:
+            return
+        for chunk in chunks:
+            for pick_points in chunk.outlines:
+                pygame.draw.lines(surface, self._outline_color, False, pick_points(points),
+                                  self._outline_width)
+
+    def _draw_base_fill(self, surface: pygame.Surface, fill: _BaseFill, points: list[Point],
+                        is_axis_aligned: bool) -> None:
         """
-        Find the strips that are on screen, and their screen positions.
+        Fill a line of hexes with the most common color.
+
+        :param surface: The surface to draw onto
+        :type surface: pygame.Surface
+        :param fill: The fill
+        :type fill: _BaseFill
+        :param points: The grid's points in screen pixels
+        :type points: list[tuple[float, float]]
+        :param is_axis_aligned: Whether the grid's axes line up with the screen's
+        :type is_axis_aligned: bool
+        """
+        if fill.core is None or not is_axis_aligned:
+            pygame.draw.polygon(surface, self._base_color, fill.polygon(points))
+            return
+
+        (x1, y1), (x2, y2) = fill.core(points)
+        # Polygons include the pixels their edges are on, so the rectangle does
+        # too. It is clipped here because fill() draws a rectangle that starts
+        # off the surface at the wrong size.
+        core = pygame.Rect(min(x1, x2), min(y1, y2), abs(x2 - x1) + 1, abs(y2 - y1) + 1)
+        surface.fill(self._base_color, core.clip(surface.get_clip()))
+        for pick_points in fill.ends:
+            pygame.draw.polygon(surface, self._base_color, pick_points(points))
+
+    def _get_visible(self, pieces: list[_PieceType], area: pygame.Rect,
+                     local_to_screen: Affine2D) -> list[_PieceType]:
+        """
+        Find the pieces of the grid that may be visible in an area of the screen.
+
+        :param pieces: The pieces
+        :type pieces: list[_PieceType]
+        :param area: The area, in pixels
+        :type area: pygame.Rect
+        :param local_to_screen: Transform from local space to screen pixels.
+                                Must have an inverse.
+        :type local_to_screen: Affine2D
+        :returns: The pieces that reach the area
+        :rtype: list[_PieceType]
+        """
+        # Comparing in local space takes one transform for the area instead of
+        # one for each piece. Outlines and rounding extend past the hexes.
+        margin = self._outline_width + 1
+        low, high = local_to_screen.inverse().transform_bounds(
+            Vec2(area.left - margin, area.top - margin),
+            Vec2(area.right + margin, area.bottom + margin))
+        return [piece for piece in pieces
+                if piece.maximum.x >= low.x and piece.minimum.x <= high.x
+                and piece.maximum.y >= low.y and piece.minimum.y <= high.y]
+
+
+class _CornerTable:
+    """
+    Every distinct hex corner in a grid, each with an index.
+
+    The corners of a grid line up in columns and rows, so a grid has far fewer
+    distinct x and y values than corners. The table stores each value once, and
+    each corner as a pair of indices.
+
+    Neighboring hexes compute their shared corners from different centers, so
+    the results can differ by a rounding error. Values are matched after
+    rounding.
+
+    :ivar _hex_size: Size of the hexes, which sets the rounding
+    :vartype _hex_size: Vec2
+    :ivar _xs: The distinct x values
+    :vartype _xs: list[float]
+    :ivar _ys: The distinct y values
+    :vartype _ys: list[float]
+    :ivar _corner_xs: Index of each corner's x value
+    :vartype _corner_xs: list[int]
+    :ivar _corner_ys: Index of each corner's y value
+    :vartype _corner_ys: list[int]
+    :ivar _x_indices: Index of each x value, by its rounded value
+    :vartype _x_indices: dict[float, int]
+    :ivar _y_indices: Index of each y value, by its rounded value
+    :vartype _y_indices: dict[float, int]
+    :ivar _corner_indices: Index of each corner, by the indices of its values
+    :vartype _corner_indices: dict[tuple[int, int], int]
+    """
+
+    def __init__(self, hex_size: Vec2) -> None:
+        """
+        Initialize with no corners.
+
+        :param hex_size: Size of the hexes the corners belong to
+        :type hex_size: Vec2
+        """
+        self._hex_size: Vec2 = hex_size
+        self._xs: list[float] = []
+        self._ys: list[float] = []
+        self._corner_xs: list[int] = []
+        self._corner_ys: list[int] = []
+        self._x_indices: dict[float, int] = {}
+        self._y_indices: dict[float, int] = {}
+        self._corner_indices: dict[tuple[int, int], int] = {}
+
+    def get_indices(self, corners: list[Point]) -> list[int]:
+        """
+        Get the index of each corner, adding any that are new.
+
+        :param corners: The corners
+        :type corners: list[tuple[float, float]]
+        :returns: Their indices, in the same order
+        :rtype: list[int]
+        """
+        indices = []
+        for x, y in corners:
+            x_index = _get_value_index(x, self._hex_size.x, self._xs, self._x_indices)
+            y_index = _get_value_index(y, self._hex_size.y, self._ys, self._y_indices)
+            new_index = len(self._corner_xs)
+            index = self._corner_indices.setdefault((x_index, y_index), new_index)
+            if index == new_index:
+                self._corner_xs.append(x_index)
+                self._corner_ys.append(y_index)
+            indices.append(index)
+        return indices
+
+    def get_pixels(self, local_to_screen: Affine2D) -> list[Point]:
+        """
+        Get the screen position of every corner, rounded down to whole pixels.
 
         :param local_to_screen: Transform from local space to screen pixels
         :type local_to_screen: Affine2D
-        :param surface_size: Width and height of the surface in pixels
-        :type surface_size: tuple[int, int]
-        :returns: The strips that are at least partly on screen
-        :rtype: list[_ScreenStrip]
+        :returns: The positions, in index order
+        :rtype: list[tuple[float, float]]
         """
-        width, height = surface_size
-        # Outlines extend past the hexes by up to their width
-        margin = self.outline_width
+        if not local_to_screen.is_axis_aligned:
+            return local_to_screen.transform_points_to_pixels(self._combine(self._xs, self._ys))
 
-        screen_strips = []
-        for draw_strip in self._strips:
-            strip = draw_strip.strip
-            minimum, maximum = local_to_screen.transform_bounds(strip.minimum, strip.maximum)
-            if (maximum.x < -margin or minimum.x > width + margin
-                    or maximum.y < -margin or minimum.y > height + margin):
-                continue
-            screen_strips.append(_ScreenStrip(local_to_screen.transform_points(strip.first_side),
-                                              local_to_screen.transform_points(strip.second_side),
-                                              draw_strip))
-        return screen_strips
+        # Each screen coordinate depends only on the matching local one, so
+        # only the distinct values need to be transformed
+        a, d, tx, ty = local_to_screen.a, local_to_screen.d, local_to_screen.tx, local_to_screen.ty
+        return list(self._combine([(a * x + tx) // 1.0 for x in self._xs],
+                                  [(d * y + ty) // 1.0 for y in self._ys]))
+
+    def _combine(self, xs: list[float], ys: list[float]) -> Iterator[Point]:
+        """
+        Pair up x and y values to make each corner.
+
+        :param xs: A value for each distinct x
+        :type xs: list[float]
+        :param ys: A value for each distinct y
+        :type ys: list[float]
+        :returns: The corners, in index order
+        :rtype: Iterator[tuple[float, float]]
+        """
+        return zip(map(xs.__getitem__, self._corner_xs), map(ys.__getitem__, self._corner_ys))
 
 
-def _draw_fill(surface: pygame.Surface, strip: _ScreenStrip, fill: _Fill) -> None:
+def _get_value_index(value: float, hex_size: float, values: list[float],
+                     indices: dict[float, int]) -> int:
     """
-    Draw one filled polygon.
+    Get the index of a coordinate value, adding it if it is new.
 
-    :param surface: The surface to draw onto
-    :type surface: pygame.Surface
-    :param strip: The strip the fill belongs to
-    :type strip: _ScreenStrip
-    :param fill: The fill
-    :type fill: _Fill
+    :param value: The value
+    :type value: float
+    :param hex_size: Size of the hexes along the value's axis
+    :type hex_size: float
+    :param values: The distinct values so far
+    :type values: list[float]
+    :param indices: Index of each value, by its rounded value
+    :type indices: dict[float, int]
+    :returns: The value's index
+    :rtype: int
     """
-    first_side, second_side = strip.first_side, strip.second_side
-    points = [first_side[position] for position in fill.first_positions]
-    points += [second_side[position] for position in fill.second_positions]
-    pygame.draw.polygon(surface, fill.color, points)
+    index = indices.setdefault(round(value / hex_size, _CORNER_PRECISION), len(values))
+    if index == len(values):
+        values.append(value)
+    return index
 
 
-def _get_base_fills(strip: HexStrip, fill_colors: dict[HexCoord, Color],
-                    base_color: Color | None) -> list[_Fill]:
+def _get_runs(items: Iterable[HexCoord],
+              get_key: Callable[[HexCoord], _Item]) -> list[tuple[_Item, int, int]]:
     """
-    Get the fills to draw under a strip's hexes in the most common color.
+    Group consecutive hexes that have the same key.
 
-    Covers every filled hex, whatever its color, since the others are drawn
-    over it.
-
-    :param strip: The strip
-    :type strip: HexStrip
-    :param fill_colors: The fill color of each hex that has one
-    :type fill_colors: dict[HexCoord, tuple[int, int, int]]
-    :param base_color: The grid's most common color, or None if nothing is filled
-    :type base_color: tuple[int, int, int] or None
-    :returns: One fill for each unbroken stretch of filled hexes
-    :rtype: list[_Fill]
+    :param items: The hexes
+    :type items: Iterable[HexCoord]
+    :param get_key: Returns the key of a hex
+    :type get_key: Callable[[HexCoord], _Item]
+    :returns: Each run's key, the index of its first hex, and the index after
+              its last
+    :rtype: list[tuple[_Item, int, int]]
     """
-    fills = []
+    runs = []
     start = 0
-    for is_filled, coords in groupby(strip.coords, key=fill_colors.__contains__):
-        end = start + len(list(coords))
-        if is_filled:
-            first = _get_straightened_positions(strip.first_neighbors, start, end, fill_colors)
-            second = _get_straightened_positions(strip.second_neighbors, start, end, fill_colors)
-            fills.append(_Fill(base_color, first, second[::-1]))
+    for key, group in groupby(items, key=get_key):
+        end = start + len(list(group))
+        runs.append((key, start, end))
         start = end
-    return fills
+    return runs
 
 
-def _get_detail_fills(strip: HexStrip, fill_colors: dict[HexCoord, Color],
-                      base_color: Color | None) -> list[_Fill]:
-    """
-    Get the fills for a strip's hexes that are not the most common color.
-
-    :param strip: The strip
-    :type strip: HexStrip
-    :param fill_colors: The fill color of each hex that has one
-    :type fill_colors: dict[HexCoord, tuple[int, int, int]]
-    :param base_color: The grid's most common color, or None if nothing is filled
-    :type base_color: tuple[int, int, int] or None
-    :returns: One fill for each stretch of hexes with the same color
-    :rtype: list[_Fill]
-    """
-    fills = []
-    start = 0
-    for color, coords in groupby(strip.coords, key=fill_colors.get):
-        end = start + len(list(coords))
-        if color is not None and color != base_color:
-            positions = list(range(2 * start, 2 * end + 1))
-            fills.append(_Fill(color, positions, positions[::-1]))
-        start = end
-    return fills
-
-
-def _get_straightened_positions(neighbors: list[HexCoord], start: int, end: int,
+def _get_straightened_positions(neighbors: list[HexCoord],
                                 filled: Container[HexCoord]) -> list[int]:
     """
     Get the points needed along one side of a base fill.
@@ -357,70 +544,41 @@ def _get_straightened_positions(neighbors: list[HexCoord], start: int, end: int,
 
     :param neighbors: The hex position across each edge of the side
     :type neighbors: list[HexCoord]
-    :param start: Index in the strip of the first hex to cover
-    :type start: int
-    :param end: Index in the strip after the last hex to cover
-    :type end: int
     :param filled: The hexes that have a fill color
     :type filled: Container[HexCoord]
     :returns: Positions along the side, in order
     :rtype: list[int]
     """
-    # Notches are at even positions, not counting the ends of the stretch. The
+    # Notches are at even positions, not counting the ends of the side. The
     # edge before a notch belongs to the hex across from it.
-    kept_notches = {position for position in range(2 * start + 2, 2 * end, 2)
-                    if neighbors[position - 1] not in filled}
+    end = len(neighbors)
+    kept_notches = [position for position in range(2, end, 2)
+                    if neighbors[position - 1] not in filled]
     # Both ends and the tips beside them are always needed
-    kept = {2 * start, 2 * start + 1, 2 * end - 1, 2 * end}
+    kept = {0, 1, end - 1, end}
     for notch in kept_notches:
         kept.update((notch - 1, notch, notch + 1))
     return sorted(kept)
 
 
-def _get_open_edges(neighbors: list[HexCoord], coords: Container[HexCoord]) -> list[slice]:
-    """
-    Find the stretches of a strip's side that have no hexes across them.
-
-    :param neighbors: The hex position across each edge of the side
-    :type neighbors: list[HexCoord]
-    :param coords: Every hex in the grid
-    :type coords: Container[HexCoord]
-    :returns: Each stretch, as a slice of the side's points
-    :rtype: list[slice]
-    """
-    stretches = []
-    start = 0
-    for is_covered, edges in groupby(neighbors, key=coords.__contains__):
-        end = start + len(list(edges))
-        if not is_covered:
-            # Edge i joins points i and i + 1, so a stretch has one more point
-            # than it has edges
-            stretches.append(slice(start, end + 1))
-        start = end
-    return stretches
-
-
-def _get_comb(first_side: Points, second_side: Points) -> Points:
+def _get_comb(first_side: list[int], second_side: list[int]) -> list[int]:
     """
     Get one path along a strip's first side and every edge across the strip.
 
     The path is shaped like a comb. At each point where hexes meet, it crosses
     to the second side and back before moving on.
 
-    :param first_side: Points along the strip's first side
-    :type first_side: list[tuple[float, float]]
-    :param second_side: Points along the strip's second side
-    :type second_side: list[tuple[float, float]]
-    :returns: The path's points
-    :rtype: list[tuple[float, float]]
+    :param first_side: Indices of the points along the strip's first side
+    :type first_side: list[int]
+    :param second_side: Indices of the points along the strip's second side
+    :type second_side: list[int]
+    :returns: Indices of the path's points
+    :rtype: list[int]
     """
-    # Hexes meet at even points. Each of those contributes three points to the
-    # path, followed by the odd point between it and the next. Assigning whole
-    # slices fills the path without a Python loop over its points.
-    meeting_points = first_side[::2]
-    comb = [(0.0, 0.0)] * (4 * len(meeting_points) - 1)
-    comb[0::4] = meeting_points
-    comb[1::4] = second_side[::2]
-    comb[2::4] = meeting_points
-    comb[3::4] = first_side[1::2]
-    return comb
+    # Hexes meet at even positions
+    path = []
+    for position, index in enumerate(first_side):
+        path.append(index)
+        if position % 2 == 0:
+            path += [second_side[position], index]
+    return path

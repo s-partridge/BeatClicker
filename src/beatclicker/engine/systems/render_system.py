@@ -13,12 +13,14 @@ Classes:
 
 from __future__ import annotations
 
+from itertools import takewhile
 from typing import TYPE_CHECKING
 
 from beatclicker.engine.camera_entity import CameraEntity
 from beatclicker.engine.components.listener import Listener
 from beatclicker.engine.math.vec2 import Vec2
 from beatclicker.engine.system import System
+from beatclicker.engine.systems.backdrop import Backdrop
 
 if TYPE_CHECKING:
     from beatclicker.engine.components.draw_component import DrawComponent
@@ -41,16 +43,24 @@ class RenderSystem(System):
     The Frame
     =========
 
-    1. Clear the surface to the background color.
-    2. Scene pass: visible drawables in layer order, through the camera.
+    1. Backdrop: the background color and the static drawables below every
+       other drawable. These are kept as an image and redrawn only where
+       something changed.
+    2. Scene pass: the remaining visible drawables in layer order, through the
+       camera.
     3. UI pass: visible WidgetContexts in z-order, in screen space.
     4. Present: the WindowSystem shows the finished frame.
+
+    The camera's view is moved to the nearest whole pixel, so that everything
+    in the scene moves together and the backdrop can slide when panning.
 
     Instance Variables
     ==================
 
-    :ivar background_color: Color the surface is cleared to each frame
+    :ivar background_color: Color drawn behind the scene
     :vartype background_color: tuple[int, int, int]
+    :ivar _backdrop: Draws the static drawables
+    :vartype _backdrop: Backdrop
     :ivar _window: The window to draw into and present
     :vartype _window: WindowSystem
     :ivar _camera: The default camera, None before set_up()
@@ -71,14 +81,14 @@ class RenderSystem(System):
 
         :param window: The window to draw into and present
         :type window: WindowSystem
-        :param background_color: Color the surface is cleared to each frame.
-                                 Defaults to black.
+        :param background_color: Color drawn behind the scene. Defaults to black.
         :type background_color: tuple[int, int, int]
         :param name: Human-readable name. Defaults to "RenderSystem".
         :type name: str or None
         """
         super().__init__(name)
         self.background_color: tuple[int, int, int] = background_color
+        self._backdrop: Backdrop = Backdrop()
         self._window: WindowSystem = window
         self._camera: CameraEntity | None = None
         self._listener: Listener | None = None
@@ -103,10 +113,17 @@ class RenderSystem(System):
         Draw and present one frame.
         """
         surface = self._window.surface
-        surface.fill(self.background_color)
+        world_to_screen = self.camera.camera_component.world_to_screen.snap_translation()
 
-        world_to_screen = self.camera.camera_component.world_to_screen
-        for drawable in self._drawables:
+        # The backdrop goes under everything else, so it holds static drawables
+        # only up to the first that is not static
+        static_drawables = list(takewhile(_is_static, self._drawables))
+        if static_drawables:
+            self._backdrop.draw(surface, static_drawables, world_to_screen, self.background_color)
+        else:
+            surface.fill(self.background_color)
+
+        for drawable in self._drawables[len(static_drawables):]:
             drawable.draw(surface, world_to_screen)
 
         for widget_context in self._paint_list:
@@ -144,6 +161,7 @@ class RenderSystem(System):
         if self._camera is not None:
             self._camera.tear_down()
             self._camera = None
+        self._backdrop = Backdrop()
         self._drawables.clear()
         self._paint_list.clear()
         super()._on_tear_down()
@@ -202,6 +220,18 @@ class RenderSystem(System):
         """
         widget_context.z_index = z_index
         self._paint_list.sort(key=_get_z_index)
+
+
+def _is_static(drawable: DrawComponent) -> bool:
+    """
+    Get whether a drawable is static, for selecting the backdrop.
+
+    :param drawable: The drawable
+    :type drawable: DrawComponent
+    :returns: True if the drawable is static
+    :rtype: bool
+    """
+    return drawable.is_static
 
 
 def _get_layer(drawable: DrawComponent) -> int:

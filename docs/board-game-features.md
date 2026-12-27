@@ -120,14 +120,39 @@ Concrete drawables provided by the engine:
 - `HexGridDrawComponent`: fills and outlines a list of hexes, each with its own color, using a `HexLayout`.
 - Shape and sprite drawables as needed. A sprite drawable rasterizes at the camera's current scale and caches the result per zoom level.
 
+### Drawing Performance
+
+Drawing is done by pygame on the CPU, so redrawing a large scene every frame uses up the frame's time quickly. The target is that drawing the board takes at most 5 ms of the 16.7 ms frame, leaving the rest for pieces, UI, and game logic.
+
+**Static drawables.** A drawable that rarely changes, such as the board, is marked static. The rendering System keeps the static drawables on the lowest layers as an image, called the backdrop. A still view only copies the image. Panning slides it and draws the bands that came into view. Zooming, rotating, or changing a static drawable redraws all of it. The cost of a still or panning view therefore barely depends on how much static content there is, so markers and buildings that rarely change should be static too.
+
+To let the image slide, the camera's view is rounded to whole pixels before drawing, and static drawables round their points down to whole pixels. Lines that cross the edge of the area being drawn come out up to a pixel off in pygame, so each area is drawn with a margin, and only its exact middle is kept.
+
+**Batched geometry.** Drawing a hex grid costs mostly the number of calls and points, not the number of hexes. `HexGridDrawComponent` draws lines of hexes instead of single hexes, shares corners between them, and draws its most common color as rectangles underneath everything else.
+
+**Everything else.** Labels and buttons keep an image of their text until it changes. The engine excludes everything loaded at startup from garbage collection, which otherwise causes pauses of up to 10 ms.
+
+Average draw times for Space Game's 2,700-hex board at 1280 x 720, from its `tools/benchmark_board.py`:
+
+| View | Drawing each hex every frame | Now |
+|---|---|---|
+| Whole board, still | 12.0 ms | 0.3 ms |
+| Whole board, panning | 30.5 ms | 1.6 ms |
+| Whole board, zooming | 32.4 ms | 4.8 ms |
+| Close up, still | 23.4 ms | 0.3 ms |
+| Close up, panning | 43.4 ms | 2.9 ms |
+| Close up, zooming | 43.3 ms | 3.0 ms |
+
+If zooming needs to be cheaper, the next steps are to scale the existing image while the zoom is changing, or to draw on the GPU.
+
 ### The Frame
 
 The engine follows the standard game loop: input, update (with the fixed-timestep update), then render. Constitution's notes also plan a late update before render, for things that depend on other objects' final state, such as a camera following an object.
 
 Render is owned by one System, the rendering System, which draws the whole frame in an order written in its own code:
 
-1. Clear.
-2. Scene passes: drawables in layer order, through each camera. One camera for now; Constitution plans a list of camera passes held by the renderer.
+1. Backdrop: the background color and static drawables, from a kept image.
+2. Scene passes: the remaining drawables in layer order, through each camera. One camera for now; Constitution plans a list of camera passes held by the renderer.
 3. UI pass: WidgetContexts in z-order, in screen space.
 4. Present: ask WindowSystem to show the finished frame.
 

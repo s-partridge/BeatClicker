@@ -422,8 +422,8 @@ engine.run()
             ├── EventDispatcher: no-op
             ├── WindowSystem: no-op
             ├── RenderSystem.render():
-            │       ├── Clear the surface
-            │       ├── For each DrawComponent in layer order: draw through the camera
+            │       ├── Backdrop: background and static DrawComponents, from a kept image
+            │       ├── For each other DrawComponent in layer order: draw through the camera
             │       ├── For each WidgetContext in z-order: ctx.paint_context(surface)
             │       │       └── If visible: _root.paint(surface) → cascades through widget tree
             │       └── window.flip()
@@ -538,6 +538,7 @@ src/beatclicker/
 │   └── systems/
 │       ├── chrono.py                 # Timing system
 │       ├── frame_timings.py          # Rolling record of recent frame times
+│       ├── backdrop.py               # Kept image of static drawables, used by RenderSystem
 │       ├── event_dispatcher.py       # Pub/sub event system
 │       ├── window_system.py          # PyGame window, z-sorted paint list, display flip
 │       └── audio_system.py           # FluidSynth wrapper

@@ -219,24 +219,25 @@ def test_repeated_hex_uses_the_last_color() -> None:
     assert surface.get_at((SIZE // 2, SIZE // 2))[:3] == BLUE
 
 
-# --- Skipping strips that are off screen ---
+# --- Skipping hexes outside the area being drawn ---
 
-def test_only_strips_on_screen_are_prepared() -> None:
+def test_only_chunks_in_the_clip_area_are_visible() -> None:
     """
     At 20 pixels per unit, the surface spans 2.5 units either side of center.
     Rows are 1.5 units apart and each is 2 units tall, so only rows -2 through
-    2 reach it.
+    2 reach it. Only rows -2 and -1 reach its top 20 pixels.
     """
     surface = pygame.Surface((SIZE, SIZE))
     grid = make_grid([(HexCoord(0, row), RED) for row in range(-10, 11)])
+    view = make_world_to_screen().world_to_screen
 
-    grid.draw(surface, make_world_to_screen().world_to_screen)
+    assert len(grid._get_visible(grid._chunks, surface.get_clip(), view)) == 5
+    surface.set_clip((0, 0, SIZE, 20))
+    assert len(grid._get_visible(grid._chunks, surface.get_clip(), view)) == 2
 
-    assert len(grid._screen_strips) == 5
 
-
-def test_strip_reaching_the_screen_from_outside_is_drawn() -> None:
-    """The strip's first hex is far off screen to the left."""
+def test_line_of_hexes_reaching_the_screen_from_outside_is_drawn() -> None:
+    """The first hex is far off screen to the left."""
     surface = pygame.Surface((SIZE, SIZE))
     grid = make_grid([(HexCoord(q, 0), RED) for q in range(-50, 1)])
 
@@ -245,43 +246,20 @@ def test_strip_reaching_the_screen_from_outside_is_drawn() -> None:
     assert surface.get_at((SIZE // 2, SIZE // 2))[:3] == RED
 
 
-# --- Caching ---
-
-def test_screen_positions_reused_while_view_is_unchanged() -> None:
+def test_grid_scaled_to_nothing_draws_nothing() -> None:
     surface = pygame.Surface((SIZE, SIZE))
+    grid = make_grid([(HexCoord(0, 0), RED)], outline_color=BLUE)
+    grid.draw(surface, Affine2D.from_scale(Vec2(0.0, 1.0)))
+    assert count_pixels(surface, BLACK) == SIZE * SIZE
+
+
+# --- Marking changes ---
+
+def test_set_tiles_changes_the_appearance() -> None:
     grid = make_grid([(HexCoord(0, 0), RED)])
-    camera = make_world_to_screen()
-
-    grid.draw(surface, camera.world_to_screen)
-    first = grid._screen_strips
-    grid.draw(surface, camera.world_to_screen)
-
-    assert grid._screen_strips is first
-
-
-def test_screen_positions_recomputed_when_view_changes() -> None:
-    surface = pygame.Surface((SIZE, SIZE))
-    grid = make_grid([(HexCoord(0, 0), RED)])
-    camera = make_world_to_screen()
-
-    grid.draw(surface, camera.world_to_screen)
-    first = grid._screen_strips
-    camera.position = Vec2(1.0, 0.0)
-    grid.draw(surface, camera.world_to_screen)
-
-    assert grid._screen_strips is not first
-
-
-def test_larger_surface_shows_strips_that_were_off_screen() -> None:
-    grid = make_grid([(HexCoord(0, 0), RED)])
-    # Places the hex at (150, 50), off the right side of the small surface
-    transform = Affine2D(a=20.0, d=-20.0, tx=150.0, ty=50.0)
-    grid.draw(pygame.Surface((SIZE, SIZE)), transform)
-
-    large_surface = pygame.Surface((2 * SIZE, SIZE))
-    grid.draw(large_surface, transform)
-
-    assert large_surface.get_at((150, 50))[:3] == RED
+    before = grid.appearance
+    grid.set_tiles([(HexCoord(0, 0), BLUE)])
+    assert grid.appearance != before
 
 
 # --- Outline-only hexes and replacing hexes ---

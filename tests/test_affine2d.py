@@ -73,6 +73,17 @@ def test_transform_points_of_nothing_is_empty() -> None:
     assert GENERAL.transform_points([]) == []
 
 
+def test_transform_points_to_pixels_rounds_down() -> None:
+    """Rounds toward negative infinity on both sides of zero."""
+    points = Affine2D(tx=0.5).transform_points_to_pixels([(1.0, 2.9), (-1.0, -2.9)])
+    assert points == [(1.0, 2.0), (-1.0, -3.0)]
+
+
+def test_snap_translation_rounds_only_the_translation() -> None:
+    snapped = Affine2D(a=1.5, b=0.2, c=0.3, d=2.5, tx=3.7, ty=-1.2).snap_translation()
+    assert snapped == Affine2D(a=1.5, b=0.2, c=0.3, d=2.5, tx=4.0, ty=-1.0)
+
+
 def test_transform_bounds_orders_mirrored_corners() -> None:
     """Negating y, as the camera does, swaps which corner has the smallest y."""
     transform = Affine2D(a=2.0, d=-1.0, tx=10.0)

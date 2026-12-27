@@ -86,7 +86,8 @@ class HexStrip:
     maximum: Vec2
 
 
-def build_hex_strips(layout: HexLayout, coords: Iterable[HexCoord]) -> list[HexStrip]:
+def build_hex_strips(layout: HexLayout, coords: Iterable[HexCoord],
+                     max_length: int | None = None) -> list[HexStrip]:
     """
     Group hexes into the longest possible strips.
 
@@ -94,6 +95,9 @@ def build_hex_strips(layout: HexLayout, coords: Iterable[HexCoord]) -> list[HexS
     :type layout: HexLayout
     :param coords: The hexes. Duplicates are ignored.
     :type coords: Iterable[HexCoord]
+    :param max_length: Most hexes in one strip, or None for no limit. Longer
+                       lines are split. Defaults to None.
+    :type max_length: int or None
     :returns: Strips ordered by row, then left to right (pointy-top), or by
               column, then top to bottom (flat-top)
     :rtype: list[HexStrip]
@@ -106,7 +110,7 @@ def build_hex_strips(layout: HexLayout, coords: Iterable[HexCoord]) -> list[HexS
     # a new one
     groups: list[list[HexCoord]] = []
     for coord in sorted(set(coords), key=get_sort_key):
-        if groups and coord == groups[-1][-1] + step:
+        if groups and coord == groups[-1][-1] + step and len(groups[-1]) != max_length:
             groups[-1].append(coord)
         else:
             groups.append([coord])

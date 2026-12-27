@@ -48,6 +48,11 @@ def test_gap_splits_a_strip() -> None:
     ]
 
 
+def test_long_lines_are_split_at_the_maximum_length() -> None:
+    strips = build_hex_strips(POINTY, [HexCoord(q, 0) for q in range(7)], max_length=3)
+    assert [len(strip.coords) for strip in strips] == [3, 3, 1]
+
+
 def test_duplicate_hexes_are_ignored() -> None:
     strips = build_hex_strips(POINTY, [HexCoord(0, 0), HexCoord(0, 0)])
     assert [strip.coords for strip in strips] == [[HexCoord(0, 0)]]

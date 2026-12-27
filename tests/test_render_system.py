@@ -33,8 +33,9 @@ class RecordingDrawable(DrawComponent):
     """Drawable that records each draw and the transform it received."""
 
     def __init__(self, label: str, log: list[str], layer: int = 0,
-                 transform: TransformComponent | None = None) -> None:
-        super().__init__(transform if transform is not None else TransformComponent(), layer)
+                 transform: TransformComponent | None = None, is_static: bool = False) -> None:
+        super().__init__(transform if transform is not None else TransformComponent(), layer,
+                         is_static)
         self.label = label
         self.log = log
         self.last_transform: Affine2D | None = None
@@ -143,6 +144,41 @@ def test_torn_down_drawable_is_removed(render_system: RenderSystem, log: list[st
     render_system.render()
 
     assert log == ["flip"]
+
+
+# --- Static drawables ---
+
+def test_static_drawable_is_drawn_once(render_system: RenderSystem, log: list[str]) -> None:
+    RecordingDrawable("board", log, layer=0, is_static=True).set_up()
+    RecordingDrawable("piece", log, layer=1).set_up()
+
+    render_system.render()
+    render_system.render()
+
+    assert log == ["board", "piece", "flip", "piece", "flip"]
+
+
+def test_static_drawable_above_a_moving_one_is_drawn_every_frame(render_system: RenderSystem,
+                                                                 log: list[str]) -> None:
+    """Keeping it in the image under everything else would change the draw order."""
+    RecordingDrawable("piece", log, layer=0).set_up()
+    RecordingDrawable("frame", log, layer=1, is_static=True).set_up()
+
+    render_system.render()
+    render_system.render()
+
+    assert log == ["piece", "frame", "flip", "piece", "frame", "flip"]
+
+
+def test_view_is_snapped_to_whole_pixels(render_system: RenderSystem, log: list[str]) -> None:
+    """The camera puts the origin at (100.3, 50.4), which snaps to (100, 50)."""
+    drawable = RecordingDrawable("piece", log)
+    drawable.set_up()
+    render_system.camera.camera_component.position = Vec2(-0.3, 0.4)
+
+    render_system.render()
+
+    assert drawable.last_transform.transform_point(Vec2()) == Vec2(100.0, 50.0)
 
 
 # --- UI pass ---

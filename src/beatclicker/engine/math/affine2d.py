@@ -12,7 +12,7 @@ Classes:
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Iterable
 
 from beatclicker.engine.math.vec2 import Vec2
@@ -139,6 +139,19 @@ class Affine2D:
                    c=sine * scale.x, d=cosine * scale.y,
                    tx=translation.x, ty=translation.y)
 
+    @property
+    def is_axis_aligned(self) -> bool:
+        """
+        Get whether horizontal and vertical lines stay horizontal and vertical.
+
+        If so, each output coordinate depends only on the matching input
+        coordinate, and rectangles stay rectangles.
+
+        :returns: True if the transform only scales, mirrors, and translates
+        :rtype: bool
+        """
+        return self.b == 0.0 and self.c == 0.0
+
     def transform_point(self, point: Vec2) -> Vec2:
         """
         Apply this transform to a point, including translation.
@@ -182,6 +195,33 @@ class Affine2D:
         # Local variables are faster to read than instance variables
         a, b, c, d, tx, ty = self.a, self.b, self.c, self.d, self.tx, self.ty
         return [(a * x + b * y + tx, c * x + d * y + ty) for x, y in points]
+
+    def transform_points_to_pixels(self, points: Iterable[tuple[float, float]]
+                                   ) -> list[tuple[float, float]]:
+        """
+        Apply this transform to many points, rounding down to whole pixels.
+
+        Geometry rounded this way keeps exactly the same shape when the
+        transform's translation changes by whole pixels. pygame's own rounding
+        does not: it rounds toward zero, so points left of or above the surface
+        round the other way.
+
+        :param points: The points, as (x, y) tuples
+        :type points: Iterable[tuple[float, float]]
+        :returns: The transformed points, in the same order
+        :rtype: list[tuple[float, float]]
+        """
+        a, b, c, d, tx, ty = self.a, self.b, self.c, self.d, self.tx, self.ty
+        return [((a * x + b * y + tx) // 1.0, (c * x + d * y + ty) // 1.0) for x, y in points]
+
+    def snap_translation(self) -> Affine2D:
+        """
+        Get this transform with its translation rounded to whole units.
+
+        :returns: The transform, moved by up to half a unit along each axis
+        :rtype: Affine2D
+        """
+        return replace(self, tx=float(round(self.tx)), ty=float(round(self.ty)))
 
     def transform_bounds(self, minimum: Vec2, maximum: Vec2) -> tuple[Vec2, Vec2]:
         """
