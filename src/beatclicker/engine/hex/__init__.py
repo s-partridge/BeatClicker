@@ -15,8 +15,10 @@ Classes:
     HexOrientation: Pointy-top or flat-top orientation
     OffsetConvention: Offset layout description and axial conversion
     HexLayout: Conversion between hexes and world points
+    HexStrip: An unbroken line of hexes and the points along its sides
 
 Functions:
+    build_hex_strips: Group hexes into strips
     get_hexes_in_radius: All hexes within a distance of a center hex
     get_ring: All hexes at exactly a distance from a center hex
 """
@@ -30,13 +32,16 @@ from beatclicker.engine.hex.hex_coord import (
 from beatclicker.engine.hex.layout import HexLayout
 from beatclicker.engine.hex.offset import OffsetConvention
 from beatclicker.engine.hex.orientation import HexOrientation
+from beatclicker.engine.hex.strip import HexStrip, build_hex_strips
 
 __all__ = [
     "HEX_DIRECTIONS",
     "HexCoord",
     "HexLayout",
     "HexOrientation",
+    "HexStrip",
     "OffsetConvention",
+    "build_hex_strips",
     "get_hexes_in_radius",
     "get_ring",
 ]

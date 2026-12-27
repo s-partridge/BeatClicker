@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import Iterable
 
 from beatclicker.engine.math.vec2 import Vec2
 
@@ -164,6 +165,39 @@ class Affine2D:
         """
         return Vec2(self.a * vector.x + self.b * vector.y,
                     self.c * vector.x + self.d * vector.y)
+
+    def transform_points(self, points: Iterable[tuple[float, float]]) -> list[tuple[float, float]]:
+        """
+        Apply this transform to many points at once, including translation.
+
+        Takes and returns plain (x, y) tuples instead of Vec2s. Creating a
+        Vec2 and calling a function for every point is too slow for geometry
+        that is transformed every frame.
+
+        :param points: The points, as (x, y) tuples
+        :type points: Iterable[tuple[float, float]]
+        :returns: The transformed points, in the same order
+        :rtype: list[tuple[float, float]]
+        """
+        # Local variables are faster to read than instance variables
+        a, b, c, d, tx, ty = self.a, self.b, self.c, self.d, self.tx, self.ty
+        return [(a * x + b * y + tx, c * x + d * y + ty) for x, y in points]
+
+    def transform_bounds(self, minimum: Vec2, maximum: Vec2) -> tuple[Vec2, Vec2]:
+        """
+        Get the smallest axis-aligned rectangle containing a transformed rectangle.
+
+        :param minimum: Corner of the rectangle with the smallest x and y
+        :type minimum: Vec2
+        :param maximum: Corner of the rectangle with the largest x and y
+        :type maximum: Vec2
+        :returns: (minimum, maximum) corners after the transform
+        :rtype: tuple[Vec2, Vec2]
+        """
+        corners = self.transform_points([(minimum.x, minimum.y), (maximum.x, minimum.y),
+                                         (maximum.x, maximum.y), (minimum.x, maximum.y)])
+        xs, ys = zip(*corners)
+        return Vec2(min(xs), min(ys)), Vec2(max(xs), max(ys))
 
     def get_determinant(self) -> float:
         """

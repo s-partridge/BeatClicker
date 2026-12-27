@@ -61,6 +61,34 @@ def test_scale_scales_each_axis() -> None:
     assert scale.transform_point(Vec2(1.0, 1.0)) == Vec2(2.0, 3.0)
 
 
+# --- Batches and bounds ---
+
+def test_transform_points_matches_transform_point() -> None:
+    points = [point.to_tuple() for point in SAMPLE_POINTS]
+    expected = [GENERAL.transform_point(point).to_tuple() for point in SAMPLE_POINTS]
+    assert GENERAL.transform_points(points) == expected
+
+
+def test_transform_points_of_nothing_is_empty() -> None:
+    assert GENERAL.transform_points([]) == []
+
+
+def test_transform_bounds_orders_mirrored_corners() -> None:
+    """Negating y, as the camera does, swaps which corner has the smallest y."""
+    transform = Affine2D(a=2.0, d=-1.0, tx=10.0)
+    minimum, maximum = transform.transform_bounds(Vec2(1.0, 2.0), Vec2(3.0, 5.0))
+    assert_points_close(minimum, Vec2(12.0, -5.0))
+    assert_points_close(maximum, Vec2(16.0, -2.0))
+
+
+def test_transform_bounds_contains_a_rotated_rectangle() -> None:
+    """A 2 x 2 square turned an eighth of a turn is 2 * sqrt(2) across."""
+    rotation = Affine2D.from_rotation(math.pi / 4.0)
+    minimum, maximum = rotation.transform_bounds(Vec2(-1.0, -1.0), Vec2(1.0, 1.0))
+    assert_points_close(minimum, Vec2(-math.sqrt(2.0), -math.sqrt(2.0)))
+    assert_points_close(maximum, Vec2(math.sqrt(2.0), math.sqrt(2.0)))
+
+
 # --- Composition ---
 
 def test_compose_scales_then_rotates_then_translates() -> None:

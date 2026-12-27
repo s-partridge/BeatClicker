@@ -8,14 +8,16 @@ import pytest
 from beatclicker.engine.components.camera_component import CameraComponent
 from beatclicker.engine.components.hex_grid_draw_component import HexGridDrawComponent
 from beatclicker.engine.components.transform_component import TransformComponent
-from beatclicker.engine.hex import HexCoord, HexLayout, HexOrientation
-from beatclicker.engine.math import Vec2
+from beatclicker.engine.hex import HexCoord, HexLayout, HexOrientation, get_hexes_in_radius
+from beatclicker.engine.math import Affine2D, Vec2
 
 SQRT3 = math.sqrt(3.0)
 UNIT_LAYOUT = HexLayout(HexOrientation.POINTY, Vec2(1.0, 1.0))
 
 SIZE = 100
+LARGE_SIZE = 400
 RED = (255, 0, 0)
+GREEN = (0, 255, 0)
 BLUE = (0, 0, 255)
 BLACK = (0, 0, 0)
 
@@ -33,6 +35,11 @@ def make_world_to_screen() -> CameraComponent:
     return CameraComponent(zoom=20.0, viewport_size=Vec2(SIZE, SIZE))
 
 
+def make_large_camera() -> CameraComponent:
+    """Create a camera for a larger surface that fits a radius-3 grid at any rotation."""
+    return CameraComponent(zoom=30.0, viewport_size=Vec2(LARGE_SIZE, LARGE_SIZE))
+
+
 def count_pixels(surface: pygame.Surface, color: tuple[int, int, int]) -> int:
     """Count the pixels of an exact color."""
     total = 0
@@ -41,6 +48,17 @@ def count_pixels(surface: pygame.Surface, color: tuple[int, int, int]) -> int:
             if surface.get_at((x, y))[:3] == color:
                 total += 1
     return total
+
+
+def has_color_near(surface: pygame.Surface, point: Vec2, color: tuple[int, int, int]) -> bool:
+    """
+    Check for a color within a pixel of a point. pygame truncates coordinates
+    to whole pixels, so a line can be drawn slightly off its exact position.
+    """
+    center_x, center_y = round(point.x), round(point.y)
+    return any(surface.get_at((x, y))[:3] == color
+               for x in range(center_x - 1, center_x + 2)
+               for y in range(center_y - 1, center_y + 2))
 
 
 # --- Bounds ---
@@ -106,6 +124,127 @@ def test_invisible_grid_draws_nothing() -> None:
     assert count_pixels(surface, RED) == 0
 
 
+# --- Drawing many hexes ---
+
+# Colors chosen so that neighbors in a strip sometimes match and sometimes do
+# not, with some hexes left unfilled
+MIXED_COLORS = [RED, RED, BLUE, None, GREEN]
+
+
+@pytest.mark.parametrize("orientation", list(HexOrientation))
+@pytest.mark.parametrize("rotation", [0.0, 0.4])
+def test_every_hex_has_its_own_color(orientation: HexOrientation, rotation: float) -> None:
+    layout = HexLayout(orientation, Vec2(1.0, 1.0))
+    hexes = get_hexes_in_radius(HexCoord(0, 0), 3)
+    tiles = [(coord, MIXED_COLORS[index % len(MIXED_COLORS)])
+             for index, coord in enumerate(hexes)]
+    transform = TransformComponent(rotation=rotation)
+    camera = make_large_camera()
+    surface = pygame.Surface((LARGE_SIZE, LARGE_SIZE))
+
+    HexGridDrawComponent(transform, layout, tiles).draw(surface, camera.world_to_screen)
+
+    local_to_screen = camera.world_to_screen @ transform.local_to_world
+    for coord, color in tiles:
+        center = local_to_screen.transform_point(layout.hex_to_point(coord))
+        expected = color if color is not None else BLACK
+        assert surface.get_at((round(center.x), round(center.y)))[:3] == expected
+
+
+@pytest.mark.parametrize("orientation", list(HexOrientation))
+def test_every_edge_is_outlined(orientation: HexOrientation) -> None:
+    layout = HexLayout(orientation, Vec2(1.0, 1.0))
+    hexes = get_hexes_in_radius(HexCoord(0, 0), 2)
+    camera = make_large_camera()
+    surface = pygame.Surface((LARGE_SIZE, LARGE_SIZE))
+    grid = HexGridDrawComponent(TransformComponent(), layout, [(coord, RED) for coord in hexes],
+                                outline_color=BLUE, outline_width=3)
+
+    grid.draw(surface, camera.world_to_screen)
+
+    for coord in hexes:
+        corners = layout.get_corners(coord)
+        for index, corner in enumerate(corners):
+            middle = (corner + corners[(index + 1) % 6]) / 2.0
+            assert has_color_near(surface, camera.world_to_screen.transform_point(middle), BLUE)
+
+
+def test_no_gaps_between_filled_hexes() -> None:
+    """Every pixel of a grid larger than the surface is filled."""
+    surface = pygame.Surface((SIZE, SIZE))
+    colors = [RED, BLUE]
+    grid = make_grid([(coord, colors[index % 2])
+                      for index, coord in enumerate(get_hexes_in_radius(HexCoord(0, 0), 6))])
+
+    grid.draw(surface, make_world_to_screen().world_to_screen)
+
+    assert count_pixels(surface, BLACK) == 0
+
+
+@pytest.mark.parametrize("orientation", list(HexOrientation))
+def test_fills_stay_inside_their_hexes(orientation: HexOrientation) -> None:
+    """
+    A mostly red grid with a blue hex, an unfilled hex, and a missing hex. Every
+    pixel must have the color of the hex it is in, so red, which is drawn with
+    simplified shapes, must not spill into the gaps or past the grid's edge.
+    """
+    layout = HexLayout(orientation, Vec2(1.0, 1.0))
+    colors = {coord: RED for coord in get_hexes_in_radius(HexCoord(0, 0), 3)}
+    colors[HexCoord(1, 0)] = BLUE
+    colors[HexCoord(-1, 0)] = None
+    del colors[HexCoord(0, 2)]
+    camera = make_large_camera()
+    surface = pygame.Surface((LARGE_SIZE, LARGE_SIZE))
+
+    HexGridDrawComponent(TransformComponent(), layout, colors.items()).draw(
+        surface, camera.world_to_screen)
+
+    for x in range(0, LARGE_SIZE, 3):
+        for y in range(0, LARGE_SIZE, 3):
+            # Skip pixels near an edge, where rounding decides which hex wins
+            nearby_hexes = {
+                layout.point_to_hex(camera.screen_to_world.transform_point(Vec2(x + dx, y + dy)))
+                for dx in (-2.0, 2.0) for dy in (-2.0, 2.0)}
+            if len(nearby_hexes) == 1:
+                expected = colors.get(nearby_hexes.pop()) or BLACK
+                assert surface.get_at((x, y))[:3] == expected
+
+
+def test_repeated_hex_uses_the_last_color() -> None:
+    surface = pygame.Surface((SIZE, SIZE))
+    grid = make_grid([(HexCoord(0, 0), RED), (HexCoord(0, 0), BLUE)])
+
+    grid.draw(surface, make_world_to_screen().world_to_screen)
+
+    assert surface.get_at((SIZE // 2, SIZE // 2))[:3] == BLUE
+
+
+# --- Skipping strips that are off screen ---
+
+def test_only_strips_on_screen_are_prepared() -> None:
+    """
+    At 20 pixels per unit, the surface spans 2.5 units either side of center.
+    Rows are 1.5 units apart and each is 2 units tall, so only rows -2 through
+    2 reach it.
+    """
+    surface = pygame.Surface((SIZE, SIZE))
+    grid = make_grid([(HexCoord(0, row), RED) for row in range(-10, 11)])
+
+    grid.draw(surface, make_world_to_screen().world_to_screen)
+
+    assert len(grid._screen_strips) == 5
+
+
+def test_strip_reaching_the_screen_from_outside_is_drawn() -> None:
+    """The strip's first hex is far off screen to the left."""
+    surface = pygame.Surface((SIZE, SIZE))
+    grid = make_grid([(HexCoord(q, 0), RED) for q in range(-50, 1)])
+
+    grid.draw(surface, make_world_to_screen().world_to_screen)
+
+    assert surface.get_at((SIZE // 2, SIZE // 2))[:3] == RED
+
+
 # --- Caching ---
 
 def test_screen_positions_reused_while_view_is_unchanged() -> None:
@@ -114,10 +253,10 @@ def test_screen_positions_reused_while_view_is_unchanged() -> None:
     camera = make_world_to_screen()
 
     grid.draw(surface, camera.world_to_screen)
-    first = grid._screen_polygons
+    first = grid._screen_strips
     grid.draw(surface, camera.world_to_screen)
 
-    assert grid._screen_polygons is first
+    assert grid._screen_strips is first
 
 
 def test_screen_positions_recomputed_when_view_changes() -> None:
@@ -126,11 +265,23 @@ def test_screen_positions_recomputed_when_view_changes() -> None:
     camera = make_world_to_screen()
 
     grid.draw(surface, camera.world_to_screen)
-    first = grid._screen_polygons
+    first = grid._screen_strips
     camera.position = Vec2(1.0, 0.0)
     grid.draw(surface, camera.world_to_screen)
 
-    assert grid._screen_polygons is not first
+    assert grid._screen_strips is not first
+
+
+def test_larger_surface_shows_strips_that_were_off_screen() -> None:
+    grid = make_grid([(HexCoord(0, 0), RED)])
+    # Places the hex at (150, 50), off the right side of the small surface
+    transform = Affine2D(a=20.0, d=-20.0, tx=150.0, ty=50.0)
+    grid.draw(pygame.Surface((SIZE, SIZE)), transform)
+
+    large_surface = pygame.Surface((2 * SIZE, SIZE))
+    grid.draw(large_surface, transform)
+
+    assert large_surface.get_at((150, 50))[:3] == RED
 
 
 # --- Outline-only hexes and replacing hexes ---
