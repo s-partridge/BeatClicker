@@ -284,15 +284,17 @@ A successful load produces the file's settings, its tile and stamp definitions, 
 
 ### HexBoard
 
-A `SceneEntity` that owns a loaded board and a `HexLayout`, draws itself through a `HexGridDrawComponent`, and keeps an occupancy index from hexes to the entities on them. It publishes `piece_placed`, `piece_moved`, and `piece_removed`.
+A `SceneEntity` that divides a set of hexes into places. A `BoardPlace` is somewhere a piece can be. It usually covers one hex, but a group of hexes, such as a planet, can form one place together. Each place lists the pieces in it, with no limit on how many. The board does not draw itself; the game adds a `HexGridDrawComponent`.
+
+The board publishes no events yet. They can be added when something needs to listen for them.
 
 ### HexPlacementComponent
 
-Attached to a piece's `SceneEntity`. Holds the piece's origin hex, the hexes it covers relative to that origin, and a reference to the board. Moving the piece updates the board's occupancy index and sets the piece's transform position from the board's layout.
+Attached to a piece's `SceneEntity`. Where a piece is belongs to the piece, so the component decides it, and moves the piece's transform to match. The list of pieces in each place is only a lookup in the other direction: the place does not own the pieces, and only the component changes the list. The component adds the piece when it is set up and removes it when it is torn down, so a destroyed piece does not stay behind on the board.
 
 ### Pathfinding
 
-`find_reachable_hexes` finds every hex within a movement allowance, and the cheapest path to each. The game supplies the rules: what each hex costs to enter, if it can be entered at all, and whether a piece can stop there. A piece can often pass through a hex that it cannot stop on. The engine sets no limit on how many pieces share a hex. A* for point-to-point paths can follow.
+`find_reachable_hexes` finds every hex within a movement allowance, and the cheapest path to each. The game supplies the rules: what each hex costs to enter, if it can be entered at all, whether a piece can stop there, and whether it must. A piece can often pass through a hex that it cannot stop on. A move can set off from several hexes, for a piece in a place that covers them. The engine sets no limit on how many pieces share a hex. A* for point-to-point paths can follow.
 
 ## Other Planned Work
 
