@@ -13,6 +13,8 @@ Entry Point:
     engine: Module-level Engine singleton
 """
 
+import gc
+
 import pygame
 
 from beatclicker.engine.system import System
@@ -173,6 +175,13 @@ class Engine:
         if self._active_mode is not None:
             self._active_mode.enter()
 
+        # Python's garbage collector periodically checks every object, which
+        # pauses the game for longer the more has been loaded. What is loaded
+        # now stays in use, so leave it out of those checks. Objects created
+        # later are still collected.
+        gc.collect()
+        gc.freeze()
+
         self.running = True
 
         while self.running:
@@ -186,6 +195,7 @@ class Engine:
             with self.chrono.measure(FramePhase.RENDER):
                 self._render()
 
+        gc.unfreeze()
         self.tear_down()
 
     def tear_down(self) -> None:
