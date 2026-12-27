@@ -2,7 +2,7 @@
 
 import pytest
 
-from beatclicker.engine.hexmap import parse_color
+from beatclicker.engine.hexmap import parse_color, parse_image_width
 
 
 @pytest.mark.parametrize("value, expected", [
@@ -20,3 +20,15 @@ def test_parse_color(value: str, expected: tuple[int, int, int]) -> None:
 def test_malformed_color(value: str) -> None:
     with pytest.raises(ValueError):
         parse_color(value)
+
+
+@pytest.mark.parametrize("value, expected", [("20", 20.0), ("2.5", 2.5), ("0.25", 0.25)])
+def test_parse_image_width(value: str, expected: float) -> None:
+    assert parse_image_width(value) == expected
+
+
+@pytest.mark.parametrize("value", ["", "0", "0.0", "-3", "+3", "wide", "1e3", "nan", "inf", ".5",
+                                   "5.", "1 2"])
+def test_malformed_image_width(value: str) -> None:
+    with pytest.raises(ValueError):
+        parse_image_width(value)

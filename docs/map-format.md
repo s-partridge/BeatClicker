@@ -79,6 +79,10 @@ A property is written on its own line in a tile or stamp block, as `property nam
 
 Property values are text and may contain any characters. A block may set each property only once. This spec defines a few property names, such as `color`, in the sections on tiles and stamps. Any other property name is allowed, and its meaning is up to the game.
 
+### Images
+
+An image is named by its path inside an asset folder, with forward slashes, such as `textures/starfield.png`. The program that loads the map decides where its asset folders are. A name does not depend on where the map file is, and cannot be an absolute path or contain `..`.
+
 ### Flags
 
 A flag is a single word with no value, such as `noclip`. A flag is written on its own line in a stamp block, as `flag name`. Writing a flag turns its setting on; leaving it out keeps the default.
@@ -107,8 +111,11 @@ Properties with meanings defined by the format:
 
 | Property | Meaning |
 |---|---|
-| `color` | Display color, written `#RRGGBB` |
-| `image` | Path to an image drawn in the hex, clipped to the hex's shape. Not yet implemented. |
+| `color` | Display color, written `#RRGGBB`. Used where the tile's image is not drawn. |
+| `image` | Name of an image drawn in the hex, clipped to the hex's shape. See [Images](#images). |
+| `image_width` | Width of the tile's image, in hex widths: a number greater than 0, such as `20` or `2.5`. The image keeps its proportions, and repeats across the grid, continuing from each hex to the next. Without `image_width`, each hex has its own copy of the image. |
+
+Not yet implemented: a tile's `image` without `image_width`.
 
 ## Stamps
 
@@ -147,7 +154,7 @@ Properties with meanings defined by the format:
 
 | Property | Meaning |
 |---|---|
-| `image` | Path to an image covering the whole stamp, clipped to the stamp's shape. Not yet implemented. |
+| `image` | Name of an image covering the whole stamp, clipped to the stamp's shape. See [Images](#images). Not yet implemented. |
 
 ### Grid
 
@@ -299,4 +306,3 @@ The map is space everywhere, with a planet centered on column 3, row 1, and an a
 ## Open Questions
 
 - Properties for a single placement, such as naming one particular asteroid. A grid cell holds only a code, so these would need a separate way to refer to a placement.
-- What `image` paths are relative to. Paths are relative, but the reference point is undecided: the folder containing the file, or a folder chosen by the game.

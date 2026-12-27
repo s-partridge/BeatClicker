@@ -1,5 +1,5 @@
 """
-Drawable for a set of colored hexes.
+Drawable for a set of hexes filled with colors or textures.
 
 Classes:
     HexGridDrawComponent: DrawComponent that fills and outlines hexes
@@ -15,6 +15,7 @@ from operator import itemgetter
 from typing import Callable, Container, Iterable, Iterator, Sequence, TypeVar
 
 import pygame
+import pygame.gfxdraw
 
 from beatclicker.engine.components.draw_component import DrawComponent
 from beatclicker.engine.components.transform_component import TransformComponent
@@ -23,9 +24,13 @@ from beatclicker.engine.hex.layout import HexLayout
 from beatclicker.engine.hex.strip import HexStrip, build_hex_strips
 from beatclicker.engine.math.affine2d import Affine2D
 from beatclicker.engine.math.vec2 import Vec2
+from beatclicker.engine.repeating_texture import RepeatingTexture
 
 # An RGB color with components from 0 to 255
 Color = tuple[int, int, int]
+
+# What a hex is filled with
+Paint = Color | RepeatingTexture
 
 # An (x, y) point in local space or on screen
 Point = tuple[float, float]
@@ -61,7 +66,7 @@ class _Piece:
 @dataclass(frozen=True, slots=True)
 class _BaseFill(_Piece):
     """
-    An unbroken line of filled hexes, filled with the grid's most common color.
+    An unbroken line of filled hexes, filled with the grid's most common paint.
 
     :ivar polygon: The whole shape
     :vartype polygon: _PointPicker
@@ -82,13 +87,13 @@ class _Chunk(_Piece):
     """
     Everything drawn over the base fills for a few neighboring hexes in a line.
 
-    :ivar fills: Polygons in colors other than the most common one
-    :vartype fills: list[tuple[tuple[int, int, int], _PointPicker]]
+    :ivar fills: Polygons in paints other than the most common one
+    :vartype fills: list[tuple[Paint, _PointPicker]]
     :ivar outlines: Lines along the edges of the hexes
     :vartype outlines: list[_PointPicker]
     """
 
-    fills: list[tuple[Color, _PointPicker]]
+    fills: list[tuple[Paint, _PointPicker]]
     outlines: list[_PointPicker]
 
 
@@ -99,9 +104,10 @@ class HexGridDrawComponent(DrawComponent):
     """
     DrawComponent that fills and outlines a set of hexes.
 
-    Each hex has its own fill color, or None to draw only its outline. The
-    layout places the hexes in the owner's local space, and the owner's
-    transform places them in the world.
+    Each hex has its own paint, which is a color or a RepeatingTexture, or None
+    to draw only its outline. A texture continues from hex to hex, wherever the
+    same RepeatingTexture is used. The layout places the hexes in the owner's
+    local space, and the owner's transform places them in the world.
 
     Performance
     ===========
@@ -116,13 +122,18 @@ class HexGridDrawComponent(DrawComponent):
 
     The time to fill a polygon depends on its number of points times its
     height, so fills avoid the zigzag sides of strips where they can. The most
-    common color is drawn first, under every filled hex. Those fills are free
-    to cover parts of neighboring hexes, because the neighbors are either the
-    same color or drawn afterward, so their sides can be straight. Unless the
-    view is rotated, they are mostly rectangles, which pygame fills several
-    times faster than polygons. Other colors are drawn over them with exact
-    shapes. A grid mostly of one color is therefore cheap, and one with a
+    common paint is drawn first, under every filled hex. Those fills are free
+    to cover parts of neighboring hexes, because the neighbors either have the
+    same paint or are drawn afterward, so their sides can be straight. Unless
+    the view is rotated, they are mostly rectangles, which pygame fills several
+    times faster than polygons. Other paints are drawn over them with exact
+    shapes. A grid mostly of one paint is therefore cheap, and one with a
     different color in every hex costs about one polygon per hex.
+
+    Each texture in view is first drawn over a layer the size of the area being
+    drawn, and hexes are filled from the layer. The cost of a layer does not
+    depend on how many hexes use it, so this suits a few textures that each
+    cover many hexes.
 
     Each chunk outlines its first side and the edges between its hexes. Its
     second side is outlined by the chunks next to it, except where there are no
@@ -141,18 +152,21 @@ class HexGridDrawComponent(DrawComponent):
     :vartype _outline_width: int
     :ivar _layout: Places hexes in the owner's local space
     :vartype _layout: HexLayout
-    :ivar _base_color: The most common fill color, or None if nothing is filled
-    :vartype _base_color: tuple[int, int, int] or None
+    :ivar _base_paint: The most common paint, or None if nothing is filled
+    :vartype _base_paint: Paint or None
     :ivar _corners: Every hex corner in local space
     :vartype _corners: _CornerTable
-    :ivar _base_fills: Fills in the most common color, drawn first
+    :ivar _base_fills: Fills in the most common paint, drawn first
     :vartype _base_fills: list[_BaseFill]
     :ivar _chunks: Every chunk of hexes
     :vartype _chunks: list[_Chunk]
+    :ivar _texture_layers: Each texture drawn so far, laid out for the last
+                           view it was drawn in
+    :vartype _texture_layers: dict[RepeatingTexture, pygame.Surface]
     """
 
     def __init__(self, transform: TransformComponent, layout: HexLayout,
-                 tiles: Iterable[tuple[HexCoord, Color | None]],
+                 tiles: Iterable[tuple[HexCoord, Paint | None]],
                  outline_color: Color | None = None, outline_width: int = 1,
                  layer: int = 0, is_static: bool = False) -> None:
         """
@@ -162,9 +176,9 @@ class HexGridDrawComponent(DrawComponent):
         :type transform: TransformComponent
         :param layout: Places hexes in the owner's local space
         :type layout: HexLayout
-        :param tiles: Each hex to draw, with its fill color, or None to draw
-                      only its outline. If a hex is repeated, the last is used.
-        :type tiles: Iterable[tuple[HexCoord, tuple[int, int, int] or None]]
+        :param tiles: Each hex to draw, with its paint, or None to draw only its
+                      outline. If a hex is repeated, the last is used.
+        :type tiles: Iterable[tuple[HexCoord, Paint or None]]
         :param outline_color: Color of hex outlines, or None for no outlines.
                               Defaults to None.
         :type outline_color: tuple[int, int, int] or None
@@ -179,33 +193,35 @@ class HexGridDrawComponent(DrawComponent):
         self._outline_color: Color | None = outline_color
         self._outline_width: int = outline_width
         self._layout: HexLayout = layout
-        self._base_color: Color | None = None
+        self._base_paint: Paint | None = None
         self._corners: _CornerTable = _CornerTable(layout.size)
         self._base_fills: list[_BaseFill] = []
         self._chunks: list[_Chunk] = []
+        self._texture_layers: dict[RepeatingTexture, pygame.Surface] = {}
         self.set_tiles(tiles)
 
-    def set_tiles(self, tiles: Iterable[tuple[HexCoord, Color | None]]) -> None:
+    def set_tiles(self, tiles: Iterable[tuple[HexCoord, Paint | None]]) -> None:
         """
         Replace the hexes drawn.
 
-        :param tiles: Each hex to draw, with its fill color, or None to draw
-                      only its outline. If a hex is repeated, the last is used.
-        :type tiles: Iterable[tuple[HexCoord, tuple[int, int, int] or None]]
+        :param tiles: Each hex to draw, with its paint, or None to draw only its
+                      outline. If a hex is repeated, the last is used.
+        :type tiles: Iterable[tuple[HexCoord, Paint or None]]
         """
-        colors = dict(tiles)
-        fill_colors = {coord: color for coord, color in colors.items() if color is not None}
-        most_common = Counter(fill_colors.values()).most_common(1)
-        self._base_color = most_common[0][0] if most_common else None
+        paints = dict(tiles)
+        filled = {coord: paint for coord, paint in paints.items() if paint is not None}
+        most_common = Counter(filled.values()).most_common(1)
+        self._base_paint = most_common[0][0] if most_common else None
 
         # Everything drawn refers to corners by index, so that hexes can share
         # them. Base fills take few calls whatever their length, so they are
         # not split into chunks.
         self._corners = _CornerTable(self._layout.size)
-        self._base_fills = [self._build_base_fill(strip, fill_colors)
-                            for strip in build_hex_strips(self._layout, fill_colors)]
-        self._chunks = [self._build_chunk(strip, colors)
-                        for strip in build_hex_strips(self._layout, colors, MAX_CHUNK_LENGTH)]
+        self._base_fills = [self._build_base_fill(strip, filled)
+                            for strip in build_hex_strips(self._layout, filled)]
+        self._chunks = [self._build_chunk(strip, paints)
+                        for strip in build_hex_strips(self._layout, paints, MAX_CHUNK_LENGTH)]
+        self._texture_layers.clear()
         self._mark_changed()
 
     def get_local_bounds(self) -> tuple[Vec2, Vec2]:
@@ -250,7 +266,7 @@ class HexGridDrawComponent(DrawComponent):
 
         :param strip: The strip
         :type strip: HexStrip
-        :param filled: The hexes that have a fill color
+        :param filled: The hexes that have a paint
         :type filled: Container[HexCoord]
         :returns: The fill
         :rtype: _BaseFill
@@ -273,14 +289,14 @@ class HexGridDrawComponent(DrawComponent):
         return _BaseFill(strip.minimum, strip.maximum,
                          itemgetter(*first, *second[::-1]), core, ends)
 
-    def _build_chunk(self, strip: HexStrip, colors: dict[HexCoord, Color | None]) -> _Chunk:
+    def _build_chunk(self, strip: HexStrip, paints: dict[HexCoord, Paint | None]) -> _Chunk:
         """
         Prepare everything drawn over the base fills for a strip of hexes.
 
         :param strip: The strip
         :type strip: HexStrip
-        :param colors: Every hex in the grid, with its fill color or None
-        :type colors: dict[HexCoord, tuple[int, int, int] or None]
+        :param paints: Every hex in the grid, with its paint or None
+        :type paints: dict[HexCoord, Paint or None]
         :returns: The chunk
         :rtype: _Chunk
         """
@@ -288,14 +304,14 @@ class HexGridDrawComponent(DrawComponent):
         second_side = self._corners.get_indices(strip.second_side)
 
         fills = []
-        for color, start, end in _get_runs(strip.coords, colors.get):
-            if color is not None and color != self._base_color:
+        for paint, start, end in _get_runs(strip.coords, paints.get):
+            if paint is not None and paint != self._base_paint:
                 positions = slice(2 * start, 2 * end + 1)
-                fills.append((color, itemgetter(*first_side[positions],
+                fills.append((paint, itemgetter(*first_side[positions],
                                                 *second_side[positions][::-1])))
 
         outlines = [itemgetter(*_get_comb(first_side, second_side))]
-        for is_covered, start, end in _get_runs(strip.second_neighbors, colors.__contains__):
+        for is_covered, start, end in _get_runs(strip.second_neighbors, paints.__contains__):
             if not is_covered:
                 # Edge i joins points i and i + 1, so a run of edges has one
                 # more point than it has edges
@@ -320,13 +336,19 @@ class HexGridDrawComponent(DrawComponent):
             return
         points = self._corners.get_pixels(local_to_screen)
 
+        paints = {paint for chunk in chunks for paint, _ in chunk.fills}
+        paints.add(self._base_paint)
+        for paint in paints:
+            if isinstance(paint, RepeatingTexture):
+                self._lay_out_texture(paint, surface, local_to_screen)
+
         # Base fills can cover parts of hexes in other lines, so all of them
         # are drawn before anything else
         for fill in self._get_visible(self._base_fills, surface.get_clip(), local_to_screen):
             self._draw_base_fill(surface, fill, points, local_to_screen.is_axis_aligned)
         for chunk in chunks:
-            for color, pick_points in chunk.fills:
-                pygame.draw.polygon(surface, color, pick_points(points))
+            for paint, pick_points in chunk.fills:
+                self._draw_polygon(surface, paint, pick_points(points))
 
         if self._outline_color is None:
             return
@@ -338,7 +360,7 @@ class HexGridDrawComponent(DrawComponent):
     def _draw_base_fill(self, surface: pygame.Surface, fill: _BaseFill, points: list[Point],
                         is_axis_aligned: bool) -> None:
         """
-        Fill a line of hexes with the most common color.
+        Fill a line of hexes with the most common paint.
 
         :param surface: The surface to draw onto
         :type surface: pygame.Surface
@@ -350,7 +372,7 @@ class HexGridDrawComponent(DrawComponent):
         :type is_axis_aligned: bool
         """
         if fill.core is None or not is_axis_aligned:
-            pygame.draw.polygon(surface, self._base_color, fill.polygon(points))
+            self._draw_polygon(surface, self._base_paint, fill.polygon(points))
             return
 
         (x1, y1), (x2, y2) = fill.core(points)
@@ -358,9 +380,58 @@ class HexGridDrawComponent(DrawComponent):
         # too. It is clipped here because fill() draws a rectangle that starts
         # off the surface at the wrong size.
         core = pygame.Rect(min(x1, x2), min(y1, y2), abs(x2 - x1) + 1, abs(y2 - y1) + 1)
-        surface.fill(self._base_color, core.clip(surface.get_clip()))
+        core = core.clip(surface.get_clip())
+        if isinstance(self._base_paint, RepeatingTexture):
+            surface.blit(self._texture_layers[self._base_paint], core, core)
+        else:
+            surface.fill(self._base_paint, core)
         for pick_points in fill.ends:
-            pygame.draw.polygon(surface, self._base_color, pick_points(points))
+            self._draw_polygon(surface, self._base_paint, pick_points(points))
+
+    def _draw_polygon(self, surface: pygame.Surface, paint: Paint,
+                      points: Sequence[Point]) -> None:
+        """
+        Fill a polygon. A texture must already be laid out for the view.
+
+        :param surface: The surface to draw onto
+        :type surface: pygame.Surface
+        :param paint: What to fill it with
+        :type paint: Paint
+        :param points: The polygon's corners in screen pixels
+        :type points: Sequence[tuple[float, float]]
+        """
+        if not isinstance(paint, RepeatingTexture):
+            pygame.draw.polygon(surface, paint, points)
+            return
+
+        # textured_polygon() raises an error if no part of the polygon is in
+        # the clip area
+        clip = surface.get_clip()
+        xs, ys = zip(*points)
+        if (max(xs) < clip.left or min(xs) >= clip.right
+                or max(ys) < clip.top or min(ys) >= clip.bottom):
+            return
+        # The layer lines up with the surface, so it needs no offset
+        pygame.gfxdraw.textured_polygon(surface, points, self._texture_layers[paint], 0, 0)
+
+    def _lay_out_texture(self, texture: RepeatingTexture, surface: pygame.Surface,
+                         local_to_screen: Affine2D) -> None:
+        """
+        Draw a texture over its layer, ready to fill hexes from.
+
+        :param texture: The texture
+        :type texture: RepeatingTexture
+        :param surface: The surface the hexes will be drawn onto
+        :type surface: pygame.Surface
+        :param local_to_screen: Transform from local space to screen pixels
+        :type local_to_screen: Affine2D
+        """
+        layer = self._texture_layers.get(texture)
+        if layer is None or layer.get_size() != surface.get_size():
+            layer = pygame.Surface(surface.get_size(), 0, surface)
+            self._texture_layers[texture] = layer
+        layer.set_clip(surface.get_clip())
+        texture.cover(layer, local_to_screen)
 
     def _get_visible(self, pieces: list[_PieceType], area: pygame.Rect,
                      local_to_screen: Affine2D) -> list[_PieceType]:
@@ -544,7 +615,7 @@ def _get_straightened_positions(neighbors: list[HexCoord],
 
     :param neighbors: The hex position across each edge of the side
     :type neighbors: list[HexCoord]
-    :param filled: The hexes that have a fill color
+    :param filled: The hexes that have a paint
     :type filled: Container[HexCoord]
     :returns: Positions along the side, in order
     :rtype: list[int]

@@ -25,6 +25,7 @@ Functions:
     validate_hexmap: Check a read document and index its definitions by code
     build_hexmap: Build a validated document into a HexMap
     parse_color: Convert a color property value to an RGB tuple
+    parse_image_width: Convert an image_width property value to a number
 """
 
 from beatclicker.engine.hexmap.builder import build_hexmap
@@ -38,7 +39,7 @@ from beatclicker.engine.hexmap.definitions import (
 from beatclicker.engine.hexmap.errors import HexMapError
 from beatclicker.engine.hexmap.hexmap import BoardHex, HexMap, MapObject
 from beatclicker.engine.hexmap.loader import load_hexmap, load_hexmap_file
-from beatclicker.engine.hexmap.properties import parse_color
+from beatclicker.engine.hexmap.properties import parse_color, parse_image_width
 from beatclicker.engine.hexmap.reader import read_hexmap
 from beatclicker.engine.hexmap.validation import validate_hexmap
 
@@ -56,6 +57,7 @@ __all__ = [
     "load_hexmap",
     "load_hexmap_file",
     "parse_color",
+    "parse_image_width",
     "read_hexmap",
     "validate_hexmap",
 ]
