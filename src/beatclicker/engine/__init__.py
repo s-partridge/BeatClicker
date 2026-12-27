@@ -28,7 +28,8 @@ Subpackages:
         AudioSystem)
     components: Composable functionality (Broadcaster, Listener, TransformComponent,
         CameraComponent, DrawComponent, HexGridDrawComponent)
-    controllers: Concrete controllers (QuitController)
+    controllers: Concrete controllers (CameraController, QuitController,
+        VisibilityController)
     hex: Hex grid math (HexCoord, OffsetConvention, HexLayout)
     hexmap: Hex map file loading
     math: Math value types (Vec2, Affine2D)

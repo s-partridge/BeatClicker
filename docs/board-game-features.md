@@ -242,7 +242,7 @@ Breadth-first search for hexes reachable within a movement budget, with per-tile
 
 Engine work that is not part of the board-game steps below.
 
-- **Frame rate counter.** A UI overlay showing the frames per second, from Chrono's frame timing. A toggle action shows and hides it, such as F3 bound to `toggle_fps`. It belongs in the engine, since any game can use it.
+- **Frame timing and overlay.** Done. Chrono measures the time each frame spends on events, fixed update, update, and render, and keeps about a second of recent frames in a `FrameTimings`. Work time is the performance measure: with the frame rate capped, frames per second only drops once a frame's work no longer fits in its budget. `FrameStatsContext` shows the frame rate, the average and worst update and draw times, and the share of the frame budget used. A `VisibilityController` shows and hides it with an action, such as F3 bound to `toggle_frame_stats`.
 
 ## Implementation Order
 

@@ -546,6 +546,7 @@ src/beatclicker/
 │       ├── container.py              # Widget subtype - owns children
 │       ├── readonly_view.py          # Widget subtype - display only
 │       ├── widget_context.py         # WidgetContext - Entity that owns a Widget subtree
+│       ├── frame_stats_context.py    # FrameStatsContext - performance overlay
 │       └── widgets.py                # Concrete widgets: Label, Panel, Button
 │
 ├── core/                             # GAME-SPECIFIC: SCAFFOLD + MODE + ENTITIES + STATE + DATA
