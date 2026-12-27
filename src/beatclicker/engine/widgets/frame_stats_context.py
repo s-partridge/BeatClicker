@@ -43,7 +43,7 @@ class FrameStatsContext(WidgetContext):
     WidgetContext that displays Chrono's frame timings.
 
     Shows the frame rate, then the average and worst time per frame spent
-    updating and drawing. The last row is all of a frame's work, including
+    updating, drawing, and showing the finished frame. The last row is all of a frame's work, including
     input events, with the share of the frame budget it uses. The share is
     left out when the frame rate is uncapped, since there is no budget.
 
@@ -65,6 +65,8 @@ class FrameStatsContext(WidgetContext):
     :vartype _update_labels: tuple[Label, Label]
     :ivar _draw_labels: Average and worst draw time text
     :vartype _draw_labels: tuple[Label, Label]
+    :ivar _present_labels: Average and worst time showing the frame, as text
+    :vartype _present_labels: tuple[Label, Label]
     :ivar _work_labels: Average work time and budget share text
     :vartype _work_labels: tuple[Label, Label]
     """
@@ -84,8 +86,9 @@ class FrameStatsContext(WidgetContext):
         :param name: Human-readable name. Defaults to class name.
         :type name: str or None
         """
-        # One row for the frame rate and one for each of update, draw, and work
-        panel = Panel(position, PANEL_WIDTH, 4 * ROW_HEIGHT + 2 * PANEL_PADDING)
+        # One row for the frame rate and one for each of update, draw, present,
+        # and work
+        panel = Panel(position, PANEL_WIDTH, 5 * ROW_HEIGHT + 2 * PANEL_PADDING)
         super().__init__(root=panel, z_index=Z_FRAME_STATS, name=name)
         self.visible = visible
         self._chrono: Chrono = chrono
@@ -96,7 +99,8 @@ class FrameStatsContext(WidgetContext):
         self._fps_label: Label = _add_label(panel, NAME_COLUMN, 0)
         self._update_labels: tuple[Label, Label] = _add_row(panel, 1, "Update")
         self._draw_labels: tuple[Label, Label] = _add_row(panel, 2, "Draw")
-        self._work_labels: tuple[Label, Label] = _add_row(panel, 3, "Work")
+        self._present_labels: tuple[Label, Label] = _add_row(panel, 3, "Present")
+        self._work_labels: tuple[Label, Label] = _add_row(panel, 4, "Work")
 
     def _on_update(self, dt: float) -> None:
         """
@@ -126,6 +130,7 @@ class FrameStatsContext(WidgetContext):
 
         self._show_phases(self._update_labels, FramePhase.FIXED_UPDATE, FramePhase.UPDATE)
         self._show_phases(self._draw_labels, FramePhase.RENDER)
+        self._show_phases(self._present_labels, FramePhase.PRESENT)
 
         work_label, share_label = self._work_labels
         work_time = timings.get_average_time()

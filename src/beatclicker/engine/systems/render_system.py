@@ -21,6 +21,7 @@ from beatclicker.engine.components.listener import Listener
 from beatclicker.engine.math.vec2 import Vec2
 from beatclicker.engine.system import System
 from beatclicker.engine.systems.backdrop import Backdrop
+from beatclicker.engine.systems.frame_timings import FramePhase
 
 if TYPE_CHECKING:
     from beatclicker.engine.components.draw_component import DrawComponent
@@ -129,7 +130,9 @@ class RenderSystem(System):
         for widget_context in self._paint_list:
             widget_context.paint_context(surface)
 
-        self._window.flip()
+        from beatclicker.engine import engine
+        with engine.chrono.measure(FramePhase.PRESENT):
+            self._window.flip()
 
     def _on_set_up(self) -> None:
         """

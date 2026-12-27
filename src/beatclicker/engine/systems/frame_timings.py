@@ -18,12 +18,17 @@ from enum import Enum, auto
 class FramePhase(Enum):
     """
     A phase of the main loop that is timed separately.
+
+    PRESENT is the part of rendering that shows the finished frame in the
+    window. It is not included in RENDER. How long it takes depends on the
+    operating system, and may include waiting for the display.
     """
 
     EVENTS = auto()
     FIXED_UPDATE = auto()
     UPDATE = auto()
     RENDER = auto()
+    PRESENT = auto()
 
 
 @dataclass(frozen=True)

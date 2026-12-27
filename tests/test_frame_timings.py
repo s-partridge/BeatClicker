@@ -165,6 +165,24 @@ class TestChronoTiming:
         chrono.tick()
         assert chrono.timings.get_average_time(FramePhase.UPDATE) == pytest.approx(0.006)
 
+    def test_nested_phase_counts_only_toward_itself(self, chrono: Chrono,
+                                                    fake_time: FakeTime) -> None:
+        with chrono.measure(FramePhase.RENDER):
+            fake_time.advance(0.002)
+            for _ in range(2):
+                with chrono.measure(FramePhase.PRESENT):
+                    fake_time.advance(0.005)
+            fake_time.advance(0.001)
+        with chrono.measure(FramePhase.UPDATE):
+            fake_time.advance(0.004)
+        chrono.tick()
+
+        timings = chrono.timings
+        assert timings.get_average_time(FramePhase.RENDER) == pytest.approx(0.003)
+        assert timings.get_average_time(FramePhase.PRESENT) == pytest.approx(0.010)
+        assert timings.get_average_time(FramePhase.UPDATE) == pytest.approx(0.004)
+        assert timings.get_average_time() == pytest.approx(0.017)
+
     def test_each_frame_is_measured_separately(self, chrono: Chrono,
                                                fake_time: FakeTime) -> None:
         for render_time in [0.002, 0.008]:
@@ -232,5 +250,6 @@ def test_engine_measures_every_phase(monkeypatch: pytest.MonkeyPatch) -> None:
     engine.run()
 
     assert engine.chrono.timings.frame_count == 2
-    for phase in FramePhase:
+    # Presenting is measured by the RenderSystem, which this engine does not have
+    for phase in set(FramePhase) - {FramePhase.PRESENT}:
         assert engine.chrono.timings.get_average_time(phase) == pytest.approx(0.001)

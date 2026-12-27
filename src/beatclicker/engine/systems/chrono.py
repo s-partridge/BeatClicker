@@ -69,6 +69,9 @@ class Chrono(System):
     :vartype _last_tick: float
     :ivar _phase_times: Seconds spent in each phase of the current frame
     :vartype _phase_times: dict[FramePhase, float]
+    :ivar _nested_time: Seconds spent in phases measured inside the one being
+                        measured now
+    :vartype _nested_time: float
     :ivar _fixed_dt: Fixed sub-step size in seconds, or None if disabled
     :vartype _fixed_dt: float or None
     :ivar _time_scale: Fixed sub-steps to run per frame when enabled
@@ -96,6 +99,7 @@ class Chrono(System):
         self._clock: pygame.time.Clock | None = None
         self._last_tick: float = 0.0
         self._phase_times: dict[FramePhase, float] = {}
+        self._nested_time: float = 0.0
         self._fixed_dt: float | None = None
         self._time_scale: int = 1
 
@@ -147,15 +151,26 @@ class Chrono(System):
         """
         Count the time spent in a with block toward a phase of this frame.
 
+        One phase may be measured inside another. The time then counts only
+        toward the inner one, so the phases of a frame always add up to its
+        whole work time.
+
         :param phase: The phase to add the time to
         :type phase: FramePhase
         """
+        # While this block runs, _nested_time collects the time of blocks
+        # inside it. Afterward, this whole block is nested time for the block
+        # around it, if there is one.
+        outer_nested_time = self._nested_time
+        self._nested_time = 0.0
         start = self._time_source()
         try:
             yield
         finally:
             elapsed = self._time_source() - start
-            self._phase_times[phase] = self._phase_times.get(phase, 0.0) + elapsed
+            own_time = elapsed - self._nested_time
+            self._phase_times[phase] = self._phase_times.get(phase, 0.0) + own_time
+            self._nested_time = outer_nested_time + elapsed
 
     def enable_fixed_step(self, fixed_dt: float) -> None:
         """
