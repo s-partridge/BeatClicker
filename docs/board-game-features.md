@@ -314,7 +314,7 @@ Each step includes tests.
    Milestone: Space Game draws its board from a map file.
 5. `InputSystem`, `Controller`, `QuitController`, `MotionComponent`, and `CameraController`. Done.
    Milestone: pan and zoom the board; clicking selects a hex; ESC quits through the input system.
-6. `HexBoard` occupancy, `HexPlacementComponent`, and reachability search.
+6. `HexBoard` occupancy, `HexPlacementComponent`, and reachability search. Done.
    Milestone: pieces on the board, with legal moves highlighted.
 7. `TurnSequencer` and `RandomSystem`.
    Milestone: hot-seat turns, with each ship moving up to its speed.
