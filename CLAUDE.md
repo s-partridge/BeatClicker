@@ -2,8 +2,6 @@
 
 ## Testing Policy
 
-NEVER attempt to run tests or verification commands more than once. If the first attempt fails or produces unexpected output, stop and ask the user. Do not iterate on command variations.
-
 Do NOT write inline Python scripts (`poetry run python -c "..."`) for verification. This is throwaway code and a waste of time. To verify code works, either:
 1. Trust the code
 2. Run the actual game
