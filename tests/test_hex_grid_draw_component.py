@@ -169,6 +169,34 @@ def test_every_edge_is_outlined(orientation: HexOrientation) -> None:
             assert has_color_near(surface, camera.world_to_screen.transform_point(middle), BLUE)
 
 
+def test_translucent_outlines_blend_evenly_with_what_is_under_them() -> None:
+    """
+    Half-opaque blue over red, and over the black background of the unfilled
+    hex, including where the lines of neighboring hexes overlap. Everything else
+    must be left alone.
+    """
+    surface = pygame.Surface((LARGE_SIZE, LARGE_SIZE))
+    tiles = [(coord, RED) for coord in get_hexes_in_radius(HexCoord(0, 0), 1)]
+    grid = HexGridDrawComponent(TransformComponent(), UNIT_LAYOUT, [*tiles, (HexCoord(2, 0), None)],
+                                outline_color=BLUE, outline_width=3, outline_opacity=0.5)
+
+    grid.draw(surface, make_large_camera().world_to_screen)
+
+    pixels = pygame.image.tobytes(surface, "RGB")
+    colors = {tuple(pixels[index:index + 3]) for index in range(0, len(pixels), 3)}
+    expected = [BLACK, RED, (127, 0, 128), (0, 0, 128)]
+    for color in colors:
+        assert any(max(abs(a - b) for a, b in zip(color, other)) <= 2 for other in expected), color
+    for other in expected:
+        assert any(max(abs(a - b) for a, b in zip(color, other)) <= 2 for color in colors), other
+
+
+@pytest.mark.parametrize("opacity", [-0.1, 1.1])
+def test_rejects_opacity_out_of_range(opacity: float) -> None:
+    with pytest.raises(ValueError):
+        HexGridDrawComponent(TransformComponent(), UNIT_LAYOUT, [], outline_opacity=opacity)
+
+
 def test_no_gaps_between_filled_hexes() -> None:
     """Every pixel of a grid larger than the surface is filled."""
     surface = pygame.Surface((SIZE, SIZE))

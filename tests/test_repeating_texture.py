@@ -200,7 +200,7 @@ def test_panning_a_textured_grid_matches_a_full_redraw() -> None:
              for index, coord in enumerate(get_hexes_in_radius(HexCoord(0, 0), 20))]
     grid = HexGridDrawComponent(TransformComponent(Vec2(0.3, -0.7)),
                                 HexLayout(HexOrientation.POINTY, Vec2(1.0, 1.0)), tiles,
-                                outline_color=WHITE, is_static=True)
+                                outline_color=WHITE, outline_opacity=0.4, is_static=True)
     camera = CameraComponent(zoom=9.3, viewport_size=Vec2(*SIZE))
     backdrop = Backdrop()
     for step in [Vec2(0.4, 0.0), Vec2(-1.1, -0.3), Vec2(2.5, 3.1), Vec2(-4.0, 1.0)] * 3:

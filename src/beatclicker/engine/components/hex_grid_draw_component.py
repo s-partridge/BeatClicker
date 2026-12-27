@@ -150,6 +150,11 @@ class HexGridDrawComponent(DrawComponent):
     :vartype _outline_color: tuple[int, int, int] or None
     :ivar _outline_width: Width of hex outlines in pixels
     :vartype _outline_width: int
+    :ivar _outline_opacity: How much outlines hide what is under them, from 0 to 1
+    :vartype _outline_opacity: float
+    :ivar _outline_layer: Where translucent outlines are drawn before being
+                          blended, or None before they are first drawn
+    :vartype _outline_layer: pygame.Surface or None
     :ivar _layout: Places hexes in the owner's local space
     :vartype _layout: HexLayout
     :ivar _base_paint: The most common paint, or None if nothing is filled
@@ -168,7 +173,7 @@ class HexGridDrawComponent(DrawComponent):
     def __init__(self, transform: TransformComponent, layout: HexLayout,
                  tiles: Iterable[tuple[HexCoord, Paint | None]],
                  outline_color: Color | None = None, outline_width: int = 1,
-                 layer: int = 0, is_static: bool = False) -> None:
+                 outline_opacity: float = 1.0, layer: int = 0, is_static: bool = False) -> None:
         """
         Initialize the drawable.
 
@@ -184,14 +189,23 @@ class HexGridDrawComponent(DrawComponent):
         :type outline_color: tuple[int, int, int] or None
         :param outline_width: Width of hex outlines in pixels. Defaults to 1.
         :type outline_width: int
+        :param outline_opacity: How much outlines hide what is under them, from
+                                0 for not at all to 1 for completely. Anything
+                                less than 1 is slower to draw. Defaults to 1.
+        :type outline_opacity: float
         :param layer: Draw order among drawables. Defaults to 0.
         :type layer: int
         :param is_static: Whether the grid rarely changes. Defaults to False.
         :type is_static: bool
+        :raises ValueError: If outline_opacity is not between 0 and 1
         """
         super().__init__(transform, layer, is_static)
+        if not 0.0 <= outline_opacity <= 1.0:
+            raise ValueError(f"Outline opacity must be from 0 to 1, got {outline_opacity}")
         self._outline_color: Color | None = outline_color
         self._outline_width: int = outline_width
+        self._outline_opacity: float = outline_opacity
+        self._outline_layer: pygame.Surface | None = None
         self._layout: HexLayout = layout
         self._base_paint: Paint | None = None
         self._corners: _CornerTable = _CornerTable(layout.size)
@@ -352,10 +366,40 @@ class HexGridDrawComponent(DrawComponent):
 
         if self._outline_color is None:
             return
+        if self._outline_opacity >= 1.0:
+            self._draw_outlines(surface, self._outline_color, chunks, points)
+            return
+
+        # pygame's lines replace pixels instead of blending with them, so
+        # translucent ones are drawn on a transparent layer, which is then
+        # blended with the surface. This also keeps the opacity even where
+        # lines overlap.
+        clip = surface.get_clip()
+        if self._outline_layer is None or self._outline_layer.get_size() != surface.get_size():
+            self._outline_layer = pygame.Surface(surface.get_size(), pygame.SRCALPHA, 32)
+        self._outline_layer.set_clip(clip)
+        self._outline_layer.fill((0, 0, 0, 0))
+        color = (*self._outline_color, round(255 * self._outline_opacity))
+        self._draw_outlines(self._outline_layer, color, chunks, points)
+        surface.blit(self._outline_layer, clip, clip)
+
+    def _draw_outlines(self, surface: pygame.Surface, color: tuple[int, ...],
+                       chunks: list[_Chunk], points: list[Point]) -> None:
+        """
+        Draw the outlines of every hex in some chunks.
+
+        :param surface: The surface to draw onto
+        :type surface: pygame.Surface
+        :param color: The color, with alpha if the surface has it
+        :type color: tuple[int, ...]
+        :param chunks: The chunks
+        :type chunks: list[_Chunk]
+        :param points: The grid's points in screen pixels
+        :type points: list[tuple[float, float]]
+        """
         for chunk in chunks:
             for pick_points in chunk.outlines:
-                pygame.draw.lines(surface, self._outline_color, False, pick_points(points),
-                                  self._outline_width)
+                pygame.draw.lines(surface, color, False, pick_points(points), self._outline_width)
 
     def _draw_base_fill(self, surface: pygame.Surface, fill: _BaseFill, points: list[Point],
                         is_axis_aligned: bool) -> None:

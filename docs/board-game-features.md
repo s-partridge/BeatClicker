@@ -124,7 +124,7 @@ Concrete drawables provided by the engine:
 
 Drawing is done by pygame on the CPU, so redrawing a large scene every frame uses up the frame's time quickly. The target is that drawing the board takes at most 5 ms of the 16.7 ms frame, leaving the rest for pieces, UI, and game logic.
 
-**Static drawables.** A drawable that rarely changes, such as the board, is marked static. The rendering System keeps the static drawables on the lowest layers as an image, called the backdrop. A still view only copies the image. Panning slides it and draws the bands that came into view. Zooming, rotating, or changing a static drawable redraws all of it. The cost of a still or panning view therefore barely depends on how much static content there is, so markers and buildings that rarely change should be static too.
+**Static drawables.** A drawable that rarely changes, such as the board, is marked static. The rendering System keeps the static drawables on the lowest layers as an image, called the backdrop. A still view only copies the image. Panning slides it and draws the bands that came into view. Zooming stretches it, and redraws it after every 10% of zoom and when the zoom stops, so the view is slightly soft only while it zooms. Rotating, or changing a static drawable, redraws all of it. The cost of a still or panning view therefore barely depends on how much static content there is, so markers and buildings that rarely change should be static too.
 
 To let the image slide, the camera's view is rounded to whole pixels before drawing, and static drawables round their points down to whole pixels. Lines that cross the edge of the area being drawn come out up to a pixel off in pygame, so each area is drawn with a margin, and only its exact middle is kept.
 
@@ -134,18 +134,16 @@ To let the image slide, the camera's view is rounded to whole pixels before draw
 
 Average draw times for Space Game's 2,700-hex board at 1280 x 720, from its `tools/benchmark_board.py`:
 
-| View | Drawing each hex every frame | Now |
+| View | Plain colors, drawing each hex every frame | Now, with the starfield and translucent outlines |
 |---|---|---|
-| Whole board, still | 12.0 ms | 0.3 ms |
-| Whole board, panning | 30.5 ms | 1.6 ms |
-| Whole board, zooming | 32.4 ms | 4.8 ms |
-| Close up, still | 23.4 ms | 0.3 ms |
-| Close up, panning | 43.4 ms | 2.9 ms |
-| Close up, zooming | 43.3 ms | 3.0 ms |
+| Whole board, still | 12.0 ms | 0.4 ms |
+| Whole board, panning | 30.5 ms | 1.9 ms |
+| Whole board, zooming | 32.4 ms | 5.3 ms |
+| Close up, still | 23.4 ms | 0.4 ms |
+| Close up, panning | 43.4 ms | 4.7 ms |
+| Close up, zooming | 43.3 ms | 5.4 ms |
 
-These are with every hex filled with a color. With the starfield texture filling space, still and panning views stay under 5 ms, but zooming takes about 8 ms with the whole board in view and 10 ms close up, because the texture is rescaled and the whole view redrawn every frame. This is over the target.
-
-If zooming needs to be cheaper, the next steps are to scale the existing image while the zoom is changing, or to draw on the GPU.
+Frames that redraw the whole image take 13 to 20 ms. While zooming, that is one frame in every several. Most of the time in the other zooming frames is spent stretching the image. If either needs to be cheaper, the next step is to draw on the GPU.
 
 ### Asset Folders
 
