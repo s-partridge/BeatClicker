@@ -35,6 +35,10 @@ EXTRA_FRACTION = 0.05
 # pixels
 SCRATCH_HEADROOM = 200
 
+# The same, for the surface that images are stretched onto. Stretched images
+# extend past the screen by no more than a few pixels.
+STRETCHED_HEADROOM = 16
+
 
 @dataclass
 class _KeptImage:
@@ -98,6 +102,9 @@ class Backdrop:
     :ivar _scratch: Where areas are drawn before being copied to an image, or
                     None before the first draw
     :vartype _scratch: pygame.Surface or None
+    :ivar _stretched: Where images are stretched before being copied to the
+                      surface, or None before the first time
+    :vartype _stretched: pygame.Surface or None
     :ivar _last_view: The view of the last frame
     :vartype _last_view: Affine2D
     """
@@ -113,6 +120,7 @@ class Backdrop:
         self._spare_surfaces: list[pygame.Surface] = []
         self._extra: tuple[int, int] = (0, 0)
         self._scratch: pygame.Surface | None = None
+        self._stretched: pygame.Surface | None = None
         self._last_view: Affine2D = Affine2D.identity()
 
     def draw(self, surface: pygame.Surface, drawables: Sequence[DrawComponent],
@@ -343,22 +351,24 @@ class Backdrop:
             surface.blit(self._image.surface, (0, 0), (*self._extra, *surface.get_size()))
             return
 
-        if not _covers(self._image, view, self._extra, surface.get_size()):
-            surface.fill(background_color)
+        whole_surface = surface.get_rect()
+        covered = self._draw_stretched(surface, whole_surface, self._image, view, is_smooth=True)
+        for area in _get_uncovered_areas(whole_surface, covered):
+            surface.fill(background_color, area)
             if self._wide_image is not None:
                 # This shows only at the edges and only while moving quickly, so
                 # it uses the faster and rougher kind of scaling
-                self._draw_stretched(surface, self._wide_image, view, is_smooth=False)
-        self._draw_stretched(surface, self._image, view, is_smooth=True)
+                self._draw_stretched(surface, area, self._wide_image, view, is_smooth=False)
 
-    def _draw_stretched(self, surface: pygame.Surface, image: _KeptImage, view: Affine2D,
-                        is_smooth: bool) -> None:
+    def _draw_stretched(self, surface: pygame.Surface, target_area: pygame.Rect,
+                        image: _KeptImage, view: Affine2D, is_smooth: bool) -> pygame.Rect:
         """
-        Draw the part of an image that lands on a surface, stretched to match a
-        view.
+        Fill an area of a surface from an image, stretched to match a view.
 
         :param surface: The surface
         :type surface: pygame.Surface
+        :param target_area: The area of the surface to fill
+        :type target_area: pygame.Rect
         :param image: The image
         :type image: _KeptImage
         :param view: Transform from world points to pixels of an image that
@@ -366,21 +376,36 @@ class Backdrop:
         :type view: Affine2D
         :param is_smooth: Whether to scale smoothly, which is slower
         :type is_smooth: bool
+        :returns: The part of the area that the image covered. It may be empty.
+        :rtype: pygame.Rect
         """
-        area = _get_visible_area(image, view, self._extra, surface.get_size())
-        area = area.clip(image.surface.get_rect())
-        if area.width == 0 or area.height == 0:
-            return
+        nothing = pygame.Rect(target_area.topleft, (0, 0))
+        source_area = _get_visible_area(image, view, self._extra, target_area)
+        source_area = source_area.clip(image.surface.get_rect())
+        if source_area.width == 0 or source_area.height == 0:
+            return nothing
 
         stretch, offset = _get_placement(image, view, self._extra)
-        left, top = round(area.left * stretch + offset.x), round(area.top * stretch + offset.y)
-        right = round(area.right * stretch + offset.x)
-        bottom = round(area.bottom * stretch + offset.y)
-        if right <= left or bottom <= top:
-            return
+        left = round(source_area.left * stretch + offset.x)
+        top = round(source_area.top * stretch + offset.y)
+        width = round(source_area.right * stretch + offset.x) - left
+        height = round(source_area.bottom * stretch + offset.y) - top
+        if width <= 0 or height <= 0:
+            return nothing
+
+        # Scaling into part of a surface that is kept avoids creating one the
+        # size of the screen every frame
+        if (self._stretched is None or self._stretched.get_width() < width
+                or self._stretched.get_height() < height):
+            self._stretched = pygame.Surface((width + STRETCHED_HEADROOM,
+                                              height + STRETCHED_HEADROOM), 0, surface)
+        scaled = self._stretched.subsurface((0, 0, width, height))
         scale = pygame.transform.smoothscale if is_smooth else pygame.transform.scale
-        surface.blit(scale(image.surface.subsurface(area), (right - left, bottom - top)),
-                     (left, top))
+        scale(image.surface.subsurface(source_area), (width, height), scaled)
+
+        covered = pygame.Rect(left, top, width, height).clip(target_area)
+        surface.blit(scaled, covered, covered.move(-left, -top))
+        return covered
 
 
 def _get_placement(image: _KeptImage, view: Affine2D,
@@ -405,10 +430,10 @@ def _get_placement(image: _KeptImage, view: Affine2D,
 
 
 def _get_visible_area(image: _KeptImage, view: Affine2D, extra: tuple[int, int],
-                      surface_size: tuple[int, int]) -> pygame.Rect:
+                      target_area: pygame.Rect) -> pygame.Rect:
     """
-    Get the area of an image that would cover the surface when stretched to
-    match a view. It may extend past the image.
+    Get the area of an image that would cover an area of the surface when
+    stretched to match a view. It may extend past the image.
 
     :param image: The image
     :type image: _KeptImage
@@ -417,15 +442,16 @@ def _get_visible_area(image: _KeptImage, view: Affine2D, extra: tuple[int, int],
     :type view: Affine2D
     :param extra: How far images extend past the surface's left and top
     :type extra: tuple[int, int]
-    :param surface_size: Width and height of the surface
-    :type surface_size: tuple[int, int]
+    :param target_area: The area of the surface
+    :type target_area: pygame.Rect
     :returns: The area, in pixels of the image
     :rtype: pygame.Rect
     """
     stretch, offset = _get_placement(image, view, extra)
-    left, top = math.floor(-offset.x / stretch), math.floor(-offset.y / stretch)
-    right = math.ceil((surface_size[0] - offset.x) / stretch)
-    bottom = math.ceil((surface_size[1] - offset.y) / stretch)
+    left = math.floor((target_area.left - offset.x) / stretch)
+    top = math.floor((target_area.top - offset.y) / stretch)
+    right = math.ceil((target_area.right - offset.x) / stretch)
+    bottom = math.ceil((target_area.bottom - offset.y) / stretch)
     return pygame.Rect(left, top, right - left, bottom - top)
 
 
@@ -446,7 +472,7 @@ def _covers(image: _KeptImage, view: Affine2D, extra: tuple[int, int],
     :returns: True if it reaches every edge of the surface
     :rtype: bool
     """
-    area = _get_visible_area(image, view, extra, surface_size)
+    area = _get_visible_area(image, view, extra, pygame.Rect((0, 0), surface_size))
     return bool(image.surface.get_rect().contains(area))
 
 

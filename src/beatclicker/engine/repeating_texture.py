@@ -63,6 +63,10 @@ class RepeatingTexture:
     :vartype _copy_size: tuple[float, float] or None
     :ivar _blocks: Scaled blocks, by column and row within a copy, and by size
     :vartype _blocks: dict[tuple[int, int, tuple[int, int]], pygame.Surface]
+    :ivar _used_surfaces: The surfaces that the blocks are part of
+    :vartype _used_surfaces: list[pygame.Surface]
+    :ivar _spare_surfaces: Surfaces left over from discarded blocks
+    :vartype _spare_surfaces: list[pygame.Surface]
     """
 
     def __init__(self, image: pygame.Surface, width: float) -> None:
@@ -85,6 +89,8 @@ class RepeatingTexture:
         self._pixel_format: tuple | None = None
         self._copy_size: tuple[float, float] | None = None
         self._blocks: dict[tuple[int, int, tuple[int, int]], pygame.Surface] = {}
+        self._used_surfaces: list[pygame.Surface] = []
+        self._spare_surfaces: list[pygame.Surface] = []
 
     def cover(self, surface: pygame.Surface, local_to_screen: Affine2D) -> None:
         """
@@ -103,7 +109,7 @@ class RepeatingTexture:
         scale_y = math.hypot(local_to_screen.b, local_to_screen.d)
         copy_size = (max(1.0, self.width * scale_x), max(1.0, self.height * scale_y))
         if copy_size != self._copy_size:
-            self._blocks.clear()
+            self._clear_blocks()
             self._copy_size = copy_size
 
         clip = surface.get_clip()
@@ -124,7 +130,8 @@ class RepeatingTexture:
         if pixel_format == self._pixel_format:
             return
         self._pixel_format = pixel_format
-        self._blocks.clear()
+        self._clear_blocks()
+        self._spare_surfaces.clear()
 
         level = pygame.Surface(self._image.get_size(), 0, surface)
         level.blit(self._image, (0, 0))
@@ -160,9 +167,26 @@ class RepeatingTexture:
             left, right = _divide(level.get_width(), _count_blocks(width), column)
             top, bottom = _divide(level.get_height(), _count_blocks(height), row)
             source = level.subsurface((left, top, max(1, right - left), max(1, bottom - top)))
-            block = pygame.transform.smoothscale(source, size)
+
+            # Blocks are replaced whenever the scale changes, so their surfaces
+            # are reused. One is large enough for a block of any size.
+            if self._spare_surfaces:
+                block_surface = self._spare_surfaces.pop()
+            else:
+                block_surface = pygame.Surface((MAX_BLOCK_SIZE + 1, MAX_BLOCK_SIZE + 1), 0, level)
+            self._used_surfaces.append(block_surface)
+            block = block_surface.subsurface((0, 0, *size))
+            pygame.transform.smoothscale(source, size, block)
             self._blocks[key] = block
         return block
+
+    def _clear_blocks(self) -> None:
+        """
+        Discard every scaled block, keeping their surfaces for new ones.
+        """
+        self._blocks.clear()
+        self._spare_surfaces += self._used_surfaces
+        self._used_surfaces.clear()
 
 
 def _count_blocks(copy_length: float) -> int:

@@ -136,15 +136,17 @@ Average draw times for Space Game's 2,700-hex board at 1280 x 720, from its `too
 
 | View | Plain colors, drawing each hex every frame | Now, with the starfield and translucent outlines |
 |---|---|---|
-| Whole board, still | 12.0 ms | 0.4 ms |
-| Whole board, panning | 30.5 ms | 1.9 ms |
-| Whole board, zooming | 32.4 ms | 6.4 ms |
-| Zooming in and out rapidly | not measured | 6.8 ms |
-| Close up, still | 23.4 ms | 0.4 ms |
-| Close up, panning | 43.4 ms | 3.8 ms |
-| Close up, zooming | 43.3 ms | 6.3 ms |
+| Whole board, still | 12.0 ms | 0.6 ms |
+| Whole board, panning | 30.5 ms | 2.4 ms |
+| Whole board, zooming | 32.4 ms | 5.0 ms |
+| Zooming in and out rapidly | not measured | 5.5 ms |
+| Close up, still | 23.4 ms | 0.6 ms |
+| Close up, panning | 43.4 ms | 4.2 ms |
+| Close up, zooming | 43.3 ms | 4.7 ms |
 
-While zooming, 95% of frames take less than about 11 ms, and the slowest take 13 to 15 ms. Drawing each new image all at once instead had a lower average for slow zooming, about 5 ms, but reached 30 ms when zooming rapidly. About half of a zooming frame is spent stretching the image. If that needs to be cheaper, the next step is to draw on the GPU.
+The current times are from a real window (`--window`), and the original ones are not, which makes the current ones slightly higher in comparison. Showing the finished frame takes about 0.6 ms more.
+
+While zooming, 95% of frames take less than about 9 ms, and the slowest take 9 to 14 ms. Single slow frames come from several kinds of work landing on the same frame, which averages hide; the benchmark's `--slowest` option shows them. Creating screen-sized surfaces is slow enough to matter, so surfaces used while zooming are kept and reused. About half of a zooming frame is spent stretching the image. If that needs to be cheaper, the next step is to draw on the GPU.
 
 ### Asset Folders
 
