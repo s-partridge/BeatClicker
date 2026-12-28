@@ -67,6 +67,22 @@ class PolygonDrawComponent(DrawComponent):
         self._outline_color: tuple[int, int, int] | None = outline_color
         self._outline_width: int = outline_width
 
+    @property
+    def color(self) -> tuple[int, int, int]:
+        """
+        Get or set the fill color.
+
+        :returns: The color
+        :rtype: tuple[int, int, int]
+        """
+        return self._color
+
+    @color.setter
+    def color(self, color: tuple[int, int, int]) -> None:
+        if color != self._color:
+            self._color = color
+            self._mark_changed()
+
     def _on_draw(self, surface: pygame.Surface, local_to_screen: Affine2D) -> None:
         """
         Fill the polygon, then outline it.
