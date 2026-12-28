@@ -265,12 +265,11 @@ A `Controller` that possesses a `CameraEntity` and moves it through a `MotionCom
 
 `TurnSequencer` is an `Entity` that tracks turn order. It is an entity rather than a System because it is session state and should be torn down with its GameMode.
 
-- It holds an ordered list of participants and an ordered list of phase names per turn, both defined by the game.
-- It tracks the current participant, current phase, and round number.
-- `start()`, `advance_phase()`, and `end_turn()` move it forward.
-- It publishes `round_started`, `turn_started`, `phase_started`, `phase_ended`, `turn_ended`, and `round_ended` through a Broadcaster.
+- It holds an ordered list of participants, defined by the game, and tracks the current one and the round number.
+- `end_turn()` moves it forward, and publishes `turn_changed`.
+- It contains no rules. Round limits are implemented by checking the round number when the turn changes.
 
-The sequencer contains no rules. The game decides when a phase is complete and calls `advance_phase()`. Round limits are implemented by listening for `round_ended`.
+Phases within a turn are not built, because no game needs them yet. They can be added as an ordered list of names, with a function to move to the next one.
 
 ## 6. Random Number Streams
 
@@ -331,8 +330,9 @@ Each step includes tests.
    Milestone: pan and zoom the board; clicking selects a hex; ESC quits through the input system.
 6. `HexBoard` occupancy, `HexPlacementComponent`, and reachability search. Done.
    Milestone: pieces on the board, with legal moves highlighted.
-7. `TurnSequencer` and `RandomSystem`.
+7. `UISystem` and `TurnSequencer`. Done.
    Milestone: hot-seat turns, with each ship moving up to its speed.
+8. `RandomSystem`, when a game needs dice. Space Game uses them only for combat.
 
 ## Open Questions
 
