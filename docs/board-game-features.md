@@ -195,7 +195,7 @@ The UI paint list moves from WindowSystem to the rendering System. WidgetContext
 
 Several things can be under the pointer at once. A click goes to the first of these that is there:
 
-1. The UI. Not done yet; see [Input Priority](#input-priority-open).
+1. The UI. See [Input Priority](#input-priority).
 2. Entities with a `HitboxComponent`, such as ships and buildings.
 3. The hex, and the place it belongs to.
 
@@ -223,9 +223,14 @@ ESC is not special. It is bound to a `quit` action like any other control, and a
 
 BeatClicker gets the compatibility change this requires: it registers the InputSystem, binds ESC to `quit`, and adds a `QuitController`.
 
-### Input Priority (Open)
+### Input Priority
 
-The engine passes each event to Systems before the GameMode, so the InputSystem sees clicks before any UI widget does. Once a game has UI over the board, a click on a button should not also act on the board beneath it; UI should get the first chance at input. Neither game needs this yet, and the design is undecided.
+The UI gets the first chance at input, through `UISystem`, which must be registered before the InputSystem. What the UI uses goes no further. WidgetContexts no longer take input from the entity tree, which offered it in the wrong order.
+
+- **From the top down.** Contexts are offered input in the reverse of their paint order. Hidden ones are skipped.
+- **Covering.** A widget says whether it covers a point. A press on something that covers the pointer stops there, even if the widget has no use for it, such as the background of a panel. Nothing behind it can be clicked, whether that is another panel or the game.
+- **Whoever gets the press gets the rest.** Movement and the release go to the same side as the press, wherever the pointer goes. The game never sees the release of a press it did not get, and a drag in the game is not interrupted by passing over a panel.
+- **The wheel** belongs to whatever is under the pointer.
 
 ### Controller
 
