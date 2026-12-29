@@ -2,55 +2,64 @@
 
 import pytest
 
-from beatclicker.engine import engine
-from beatclicker.engine.turn_sequencer import TURN_CHANGED_CHANNEL, TurnSequencer
+from beatclicker.engine.turn_sequencer import TurnPhase, TurnSequencer
+
+MOVE = TurnPhase("move")
+BUILD = TurnPhase("build")
+PRODUCE = TurnPhase("produce", has_turns=False)
 
 
-# --- TurnSequencer ---
+def record_steps(sequencer: TurnSequencer[str], count: int) -> list[tuple[int, str, str | None]]:
+    """Record the round, the phase, and whose turn it is, while advancing."""
+    steps = []
+    for _ in range(count):
+        steps.append((sequencer.round_number, sequencer.phase.name, sequencer.current))
+        sequencer.advance()
+    return steps
 
-class TestTurnSequencer:
+
+# --- Turns ---
+
+class TestTurns:
     def test_starts_with_the_first_participant(self) -> None:
         sequencer = TurnSequencer(["red", "blue"])
         assert sequencer.current == "red"
         assert sequencer.round_number == 1
 
     def test_round_ends_after_everyone_has_had_a_turn(self) -> None:
-        sequencer = TurnSequencer(["red", "blue", "green"])
-        turns = []
-        for _ in range(7):
-            turns.append((sequencer.current, sequencer.round_number))
-            sequencer.end_turn()
-        assert turns == [("red", 1), ("blue", 1), ("green", 1),
-                         ("red", 2), ("blue", 2), ("green", 2), ("red", 3)]
-
-    def test_next_is_whoever_becomes_current(self) -> None:
-        sequencer = TurnSequencer(["red", "blue", "green"])
-        for _ in range(4):
-            expected = sequencer.next
-            sequencer.end_turn()
-            assert sequencer.current == expected
+        steps = record_steps(TurnSequencer(["red", "blue", "green"]), 7)
+        assert [(current, round_number) for round_number, _, current in steps] == [
+            ("red", 1), ("blue", 1), ("green", 1), ("red", 2), ("blue", 2), ("green", 2),
+            ("red", 3)]
 
     def test_single_participant_has_every_turn(self) -> None:
         sequencer = TurnSequencer(["red"])
-        sequencer.end_turn()
+        sequencer.advance()
         assert (sequencer.current, sequencer.round_number) == ("red", 2)
 
     def test_needs_a_participant(self) -> None:
         with pytest.raises(ValueError):
             TurnSequencer([])
 
-    def test_publishes_after_the_turn_has_changed(self) -> None:
-        sequencer = TurnSequencer(["red", "blue"])
-        seen = []
 
-        def on_turn_changed() -> None:
-            seen.append(sequencer.current)
+# --- Phases ---
 
-        subscription = engine.event_dispatcher.subscribe(TURN_CHANGED_CHANNEL, on_turn_changed)
-        sequencer.set_up()
-        assert seen == []
-        sequencer.end_turn()
-        sequencer.end_turn()
-        sequencer.tear_down()
-        engine.event_dispatcher.unsubscribe(TURN_CHANGED_CHANNEL, subscription)
-        assert seen == ["blue", "red"]
+class TestPhases:
+    def test_everyone_has_a_turn_in_each_phase(self) -> None:
+        assert record_steps(TurnSequencer(["red", "blue"], [MOVE, BUILD]), 5) == [
+            (1, "move", "red"), (1, "move", "blue"),
+            (1, "build", "red"), (1, "build", "blue"),
+            (2, "move", "red")]
+
+    def test_nobody_acts_in_a_phase_without_turns(self) -> None:
+        assert record_steps(TurnSequencer(["red", "blue"], [MOVE, PRODUCE]), 4) == [
+            (1, "move", "red"), (1, "move", "blue"), (1, "produce", None), (2, "move", "red")]
+
+    def test_phases_without_turns_can_be_anywhere(self) -> None:
+        assert record_steps(TurnSequencer(["red", "blue"], [PRODUCE, MOVE, PRODUCE, BUILD]), 7) == [
+            (1, "produce", None), (1, "move", "red"), (1, "move", "blue"), (1, "produce", None),
+            (1, "build", "red"), (1, "build", "blue"), (2, "produce", None)]
+
+    def test_needs_a_phase(self) -> None:
+        with pytest.raises(ValueError):
+            TurnSequencer(["red"], [])

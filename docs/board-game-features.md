@@ -241,7 +241,7 @@ An `Entity` base class that receives actions and acts on a target it possesses. 
 
 Games subclass `Controller` for human players and, later, AI players.
 
-For a hot-seat game, each player has a controller, and the turn sequencer enables only the current player's controller. Camera panning and zooming use a separate controller that possesses the camera entity and stays enabled for everyone.
+For a hot-seat game, one controller serves every player, and possesses whichever participant's turn it is. Camera panning and zooming use a separate controller that possesses the camera entity all the time.
 
 ### Motion
 
@@ -265,11 +265,11 @@ A `Controller` that possesses a `CameraEntity` and moves it through a `MotionCom
 
 `TurnSequencer` is an `Entity` that tracks turn order. It is an entity rather than a System because it is session state and should be torn down with its GameMode.
 
-- It holds an ordered list of participants, defined by the game, and tracks the current one and the round number.
-- `end_turn()` moves it forward, and publishes `turn_changed`.
-- It contains no rules. Round limits are implemented by checking the round number when the turn changes.
-
-Phases within a turn are not built, because no game needs them yet. They can be added as an ordered list of names, with a function to move to the next one.
+- It holds an ordered list of participants and an ordered list of phases, both defined by the game. It tracks the round, the phase, and whose turn it is.
+- Every participant takes a turn in each phase before the next phase begins. A phase can also have no turns. It is then a single step in which nobody acts, such as for income that everyone receives at once.
+- `advance()` moves it to the next turn, phase, or round.
+- It contains no rules. What is allowed in a phase, what happens in one without turns, and any limit on rounds are up to the game.
+- It announces nothing. A game usually has to get things ready before anyone hears that a turn has started, so the game does the announcing.
 
 ## 6. Random Number Streams
 

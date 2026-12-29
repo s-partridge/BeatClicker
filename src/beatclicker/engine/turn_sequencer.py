@@ -2,64 +2,93 @@
 Turn order for turn-based games.
 
 Classes:
-    TurnSequencer: Entity that tracks whose turn it is
+    TurnPhase: A part of a round
+    TurnSequencer: Entity that tracks the round, the phase, and whose turn it is
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Generic, Sequence, TypeVar
 
-from beatclicker.engine.components.broadcaster import Broadcaster
 from beatclicker.engine.entity import Entity
-
-# Channel a change of turn is published on, with no arguments
-TURN_CHANGED_CHANNEL = "turn_changed"
 
 ParticipantType = TypeVar("ParticipantType")
 
 
+@dataclass(frozen=True)
+class TurnPhase:
+    """
+    A part of a round.
+
+    :ivar name: The phase's name
+    :vartype name: str
+    :ivar has_turns: Whether each participant takes a turn in it. If not, it is
+                     a single step in which nobody acts, for things that happen
+                     by themselves.
+    :vartype has_turns: bool
+    """
+
+    name: str
+    has_turns: bool = True
+
+
+# The only phase of a game that does not divide its rounds
+_WHOLE_ROUND = TurnPhase("round")
+
+
 class TurnSequencer(Entity, Generic[ParticipantType]):
     """
-    Entity that tracks whose turn it is.
+    Entity that tracks the round, the phase, and whose turn it is.
 
-    Participants take turns in a fixed order. A round is one turn for each of
-    them. What a participant is, and what can happen in a turn, is up to the
-    game.
+    A round has one or more phases, always in the same order. In each phase,
+    participants take turns in a fixed order, unless the phase has no turns. What
+    a participant is, and what can happen in a phase, is up to the game.
 
-    The first participant's turn has begun when the sequencer is created. Each
-    later change of turn is published on TURN_CHANGED_CHANNEL, after the
-    sequencer has moved on.
+    The sequencer only keeps track. It does not announce when something changes,
+    because a game usually has to get things ready first.
 
     Instance Variables
     ==================
 
     :ivar _participants: Who takes turns, in order
     :vartype _participants: tuple[ParticipantType, ...]
-    :ivar _index: Whose turn it is, as an index into the participants
-    :vartype _index: int
+    :ivar _phases: The phases of a round, in order
+    :vartype _phases: tuple[TurnPhase, ...]
+    :ivar _turn_index: Whose turn it is, as an index into the participants. 0
+                       during a phase without turns.
+    :vartype _turn_index: int
+    :ivar _phase_index: The current phase, as an index into the phases
+    :vartype _phase_index: int
     :ivar _round_number: The current round, counted from 1
     :vartype _round_number: int
-    :ivar _broadcaster: Publishes changes, None before set up
-    :vartype _broadcaster: Broadcaster or None
     """
 
-    def __init__(self, participants: Sequence[ParticipantType], name: str | None = None) -> None:
+    def __init__(self, participants: Sequence[ParticipantType],
+                 phases: Sequence[TurnPhase] = (_WHOLE_ROUND,),
+                 name: str | None = None) -> None:
         """
-        Initialize the sequencer at the first participant's turn in round 1.
+        Initialize the sequencer at the start of the first phase of round 1.
 
         :param participants: Who takes turns, in order
         :type participants: Sequence[ParticipantType]
+        :param phases: The phases of a round, in order. Defaults to a single one
+                       with turns.
+        :type phases: Sequence[TurnPhase]
         :param name: Human-readable name. Defaults to class name.
         :type name: str or None
-        :raises ValueError: If there are no participants
+        :raises ValueError: If there are no participants or no phases
         """
         super().__init__(name=name)
         if not participants:
             raise ValueError("A TurnSequencer needs at least one participant")
+        if not phases:
+            raise ValueError("A TurnSequencer needs at least one phase")
         self._participants: tuple[ParticipantType, ...] = tuple(participants)
-        self._index: int = 0
+        self._phases: tuple[TurnPhase, ...] = tuple(phases)
+        self._turn_index: int = 0
+        self._phase_index: int = 0
         self._round_number: int = 1
-        self._broadcaster: Broadcaster | None = None
 
     @property
     def participants(self) -> tuple[ParticipantType, ...]:
@@ -72,27 +101,24 @@ class TurnSequencer(Entity, Generic[ParticipantType]):
         return self._participants
 
     @property
-    def current(self) -> ParticipantType:
+    def current(self) -> ParticipantType | None:
         """
         Get whose turn it is.
 
-        :returns: The participant
-        :rtype: ParticipantType
+        :returns: The participant, or None during a phase without turns
+        :rtype: ParticipantType or None
         """
-        return self._participants[self._index]
+        return self._participants[self._turn_index] if self.phase.has_turns else None
 
     @property
-    def next(self) -> ParticipantType:
+    def phase(self) -> TurnPhase:
         """
-        Get whose turn comes after the current one.
+        Get the current phase.
 
-        Use this to get things ready for the next turn before ending this one,
-        so that they are ready when the change is published.
-
-        :returns: The participant
-        :rtype: ParticipantType
+        :returns: The phase
+        :rtype: TurnPhase
         """
-        return self._participants[(self._index + 1) % len(self._participants)]
+        return self._phases[self._phase_index]
 
     @property
     def round_number(self) -> int:
@@ -104,28 +130,18 @@ class TurnSequencer(Entity, Generic[ParticipantType]):
         """
         return self._round_number
 
-    def end_turn(self) -> None:
+    def advance(self) -> None:
         """
-        End the current turn and begin the next one.
+        Move on to the next turn.
+
+        After the last turn of a phase, or from a phase without turns, move on to
+        the next phase. After the last phase, a new round begins.
         """
-        self._index = (self._index + 1) % len(self._participants)
-        if self._index == 0:
+        if self.phase.has_turns and self._turn_index + 1 < len(self._participants):
+            self._turn_index += 1
+            return
+
+        self._turn_index = 0
+        self._phase_index = (self._phase_index + 1) % len(self._phases)
+        if self._phase_index == 0:
             self._round_number += 1
-        if self._broadcaster is not None:
-            self._broadcaster.publish(TURN_CHANGED_CHANNEL)
-
-    def _on_set_up(self) -> None:
-        """
-        Create the broadcaster.
-        """
-        super()._on_set_up()
-        from beatclicker.engine import engine
-        self._broadcaster = Broadcaster(engine.event_dispatcher)
-        self.add_component(self._broadcaster)
-
-    def _on_tear_down(self) -> None:
-        """
-        Stop publishing.
-        """
-        self._broadcaster = None
-        super()._on_tear_down()
