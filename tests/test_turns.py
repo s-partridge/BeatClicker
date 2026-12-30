@@ -8,13 +8,20 @@ MOVE = TurnPhase("move")
 BUILD = TurnPhase("build")
 PRODUCE = TurnPhase("produce", has_turns=False)
 
+# Phases whose turns go around until everyone has passed
+SINGLE = TurnPhase("single", actions_per_turn=1)
+DOUBLE = TurnPhase("double", actions_per_turn=2)
+
 
 def record_steps(sequencer: TurnSequencer[str], count: int) -> list[tuple[int, str, str | None]]:
-    """Record the round, the phase, and whose turn it is, while advancing."""
+    """Record the round, the phase, and whose turn it is, while passing every turn."""
     steps = []
     for _ in range(count):
         steps.append((sequencer.round_number, sequencer.phase.name, sequencer.current))
-        sequencer.advance()
+        if sequencer.phase.has_turns:
+            sequencer.pass_turn()
+        else:
+            sequencer.end_phase()
     return steps
 
 
@@ -34,7 +41,7 @@ class TestTurns:
 
     def test_single_participant_has_every_turn(self) -> None:
         sequencer = TurnSequencer(["red"])
-        sequencer.advance()
+        sequencer.pass_turn()
         assert (sequencer.current, sequencer.round_number) == ("red", 2)
 
     def test_needs_a_participant(self) -> None:
@@ -63,3 +70,79 @@ class TestPhases:
     def test_needs_a_phase(self) -> None:
         with pytest.raises(ValueError):
             TurnSequencer(["red"], [])
+
+    def test_phase_without_turns_can_only_be_ended(self) -> None:
+        sequencer = TurnSequencer(["red"], [PRODUCE, MOVE])
+        assert sequencer.actions_left == 0
+        for function in (sequencer.record_action, sequencer.end_turn, sequencer.pass_turn):
+            with pytest.raises(RuntimeError):
+                function()
+        sequencer.end_phase()
+        assert sequencer.phase is MOVE
+
+    def test_phase_with_turns_cannot_be_ended(self) -> None:
+        with pytest.raises(RuntimeError):
+            TurnSequencer(["red"], [MOVE]).end_phase()
+
+
+# --- Actions ---
+
+class TestActions:
+    def test_turns_go_around_until_everyone_has_passed(self) -> None:
+        sequencer = TurnSequencer(["red", "blue", "green"], [SINGLE, BUILD])
+        turns = []
+        for has_passed in (False, True, False, False, True, True):
+            turns.append(sequencer.current)
+            if has_passed:
+                sequencer.pass_turn()
+            else:
+                sequencer.record_action()
+                sequencer.end_turn()
+        assert turns == ["red", "blue", "green", "red", "green", "red"]
+        assert (sequencer.phase, sequencer.current) == (BUILD, "red")
+
+    def test_actions_are_counted_in_each_turn(self) -> None:
+        sequencer = TurnSequencer(["red", "blue"], [DOUBLE])
+        assert (sequencer.actions_left, sequencer.has_acted) == (2, False)
+        sequencer.record_action()
+        assert (sequencer.actions_left, sequencer.has_acted) == (1, True)
+        sequencer.record_action()
+        assert sequencer.actions_left == 0
+        with pytest.raises(RuntimeError):
+            sequencer.record_action()
+        assert sequencer.current == "red"
+        sequencer.end_turn()
+        assert (sequencer.current, sequencer.actions_left, sequencer.has_acted) == (
+            "blue", 2, False)
+
+    def test_last_participant_has_no_limit(self) -> None:
+        sequencer = TurnSequencer(["red", "blue"], [SINGLE, BUILD])
+        sequencer.pass_turn()
+        for _ in range(5):
+            assert sequencer.actions_left is None
+            sequencer.record_action()
+        # Ending the turn does not end the phase, because blue has not passed
+        sequencer.end_turn()
+        assert (sequencer.phase, sequencer.current, sequencer.has_acted) == (
+            SINGLE, "blue", False)
+        sequencer.pass_turn()
+        assert sequencer.phase is BUILD
+
+    def test_ending_a_turn_without_a_limit_is_the_same_as_passing(self) -> None:
+        sequencer = TurnSequencer(["red", "blue"], [BUILD, SINGLE])
+        assert sequencer.actions_left is None
+        sequencer.record_action()
+        sequencer.end_turn()
+        assert (sequencer.phase, sequencer.current) == (BUILD, "blue")
+        sequencer.end_turn()
+        assert (sequencer.phase, sequencer.current) == (SINGLE, "red")
+
+    def test_everyone_is_back_in_the_next_phase(self) -> None:
+        sequencer = TurnSequencer(["red", "blue"], [SINGLE])
+        sequencer.pass_turn()
+        sequencer.pass_turn()
+        assert (sequencer.round_number, sequencer.current, sequencer.actions_left) == (2, "red", 1)
+
+    def test_turn_needs_an_action(self) -> None:
+        with pytest.raises(ValueError):
+            TurnPhase("empty", actions_per_turn=0)

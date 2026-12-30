@@ -270,16 +270,13 @@ A `Controller` that possesses a `CameraEntity` and moves it through a `MotionCom
 `TurnSequencer` is an `Entity` that tracks turn order. It is an entity rather than a System because it is session state and should be torn down with its GameMode.
 
 - It holds an ordered list of participants and an ordered list of phases, both defined by the game. It tracks the round, the phase, and whose turn it is.
-- Every participant takes a turn in each phase before the next phase begins. A phase can also have no turns. It is then a single step in which nobody acts, such as for income that everyone receives at once.
-- `advance()` moves it to the next turn, phase, or round.
+- Every participant takes a turn in each phase before the next phase begins. A phase can also have no turns. Nobody acts in it, such as for income that everyone receives at once.
 - It contains no rules. What is allowed in a phase, what happens in one without turns, and any limit on rounds are up to the game.
 - It announces nothing. A game usually has to get things ready before anyone hears that a turn has started, so the game does the announcing.
 
-### Limited Actions (Planned)
+### Limited Actions
 
-A phase can limit how many actions a turn has. Turns then go around within the phase until every participant has passed. `TurnPhase` gets `actions_per_turn`, which is None for no limit. In a phase without a limit, each participant has one turn, as now.
-
-`TurnSequencer` additionally stores how many actions the current turn has used, and who has passed in this phase. Both are cleared when the phase changes.
+A phase can limit how many actions a turn has, with `TurnPhase.actions_per_turn`. Turns then go around within the phase until every participant has passed. In a phase without a limit, each participant has one turn.
 
 | Member | What it does |
 |---|---|
@@ -290,9 +287,8 @@ A phase can limit how many actions a turn has. Turns then go around within the p
 | `pass_turn()` | Marks the participant as done with the phase, then moves on. After the last one, the next phase begins. |
 | `end_phase()` | Moves on from a phase without turns |
 
-- The last three replace `advance()`, which could not tell ending a turn from passing.
 - A turn never ends by itself, even with no actions left.
-- With `rotates_first`, a setting of the sequencer, a different participant goes first in each round. Who that is follows from the round number, so it is not stored.
+- **Planned:** with `rotates_first`, a setting of the sequencer, a different participant goes first in each round. Who that is follows from the round number, so it is not stored.
 
 ## 6. Random Number Streams
 
