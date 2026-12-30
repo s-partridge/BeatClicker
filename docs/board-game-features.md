@@ -324,9 +324,9 @@ Engine work that is not part of the board-game steps below.
 
 - **Hover highlighting.** Show what a click would pick while the pointer is over it. `PickingSystem` can already find it. `InputSystem` does not publish pointer movement unless a button is held, so it needs an action for that.
 
-- **Actions per turn.** Let `TurnSequencer` limit how many actions a turn has, to any number or to none. Turns then go around within a phase until every participant has run out of actions or passed.
+- **Actions per turn.** Let `TurnSequencer` limit how many actions a turn has, to any number or to none. Turns then go around within a phase until every participant has passed.
 
-  The limit is part of a `TurnPhase`. The game tells the sequencer about each action, and the turn moves on by itself after the last one. A participant who passes gets no more turns in that phase. The sequencer does not know what counts as an action, or whether anyone has run out. The game does, and passes for him. As a setting, the first participant can change each round.
+  The limit is part of a `TurnPhase`. The game decides what counts as an action, and tells the sequencer about each one. The sequencer says how many are left, but a turn never ends by itself. Ending a turn without having acted is passing, and a participant who passes gets no more turns in that phase. Without a limit, each participant has one turn, as now. As a setting, the first participant can change each round.
 
 - **Default font.** pygame's default font joins the dot of a lowercase i to its stem at sizes 18 and 20, which makes it look like a capital. Buttons use size 20 by default. The engine should have a font of its own.
 
