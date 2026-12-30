@@ -105,7 +105,8 @@ class HexBoard(SceneEntity):
     find_reachable() can search it.
 
     The board does not draw itself. Add a HexGridDrawComponent with the same
-    layout for that.
+    layout for that. To point out some of its places, give the lines from
+    get_border() or get_hex_outlines() to a LineDrawComponent.
 
     Instance Variables
     ==================
@@ -114,6 +115,9 @@ class HexBoard(SceneEntity):
     :vartype layout: HexLayout
     :ivar _places: The place each hex belongs to
     :vartype _places: dict[HexCoord, BoardPlace]
+    :ivar _across: What is across each of a hex's six edges, ordered by
+                   direction: a place, or None where the board ends
+    :vartype _across: dict[HexCoord, tuple[BoardPlace or None, ...]]
     """
 
     def __init__(self, layout: HexLayout, hexes: Iterable[HexCoord],
@@ -137,6 +141,7 @@ class HexBoard(SceneEntity):
         super().__init__(name=name)
         self.layout: HexLayout = layout
         self._places: dict[HexCoord, BoardPlace] = {}
+        self._across: dict[HexCoord, tuple[BoardPlace | None, ...]] = {}
 
         all_hexes = frozenset(hexes)
         for kind, group in groups:
@@ -184,6 +189,66 @@ class HexBoard(SceneEntity):
         coord = self.layout.point_to_hex(local_point)
         return coord if coord in self._places else None
 
+    def get_border(self, places: Iterable[BoardPlace]) -> list[list[Vec2]]:
+        """
+        Get the lines around the outside of some places.
+
+        :param places: The places. They do not have to be next to each other.
+        :type places: Iterable[BoardPlace]
+        :returns: One closed line for each separate group of places, and one for
+                  each hole in a group. Each ends at the point where it starts.
+                  Points are in the board's local space.
+        :rtype: list[list[Vec2]]
+        """
+        included = dict.fromkeys(places)
+        # The edges that have something else across them. A dict keeps them in
+        # order.
+        remaining = dict.fromkeys(
+            (coord, direction) for place in included for coord in place.hexes
+            for direction, across in enumerate(self._across[coord]) if across not in included)
+
+        lines = []
+        while remaining:
+            edge = start = next(iter(remaining))
+            line = []
+            while True:
+                del remaining[edge]
+                coord, direction = edge
+                line.append(self.layout.get_edge_ends(coord)[direction])
+                # Three hexes meet at the end of the edge: this one, the one
+                # across the edge, and the one across this hex's next edge. If
+                # the last one is not included, the border follows this hex
+                # around the corner. If it is, the border continues along it.
+                turn = (direction + 1) % 6
+                if self._across[coord][turn] not in included:
+                    edge = coord, turn
+                else:
+                    edge = coord.get_neighbor(turn), (direction - 1) % 6
+                if edge == start:
+                    break
+            line.append(line[0])
+            lines.append(line)
+        return lines
+
+    def get_hex_outlines(self, places: Iterable[BoardPlace]) -> list[list[Vec2]]:
+        """
+        Get the lines around every hex of some places, including the outside.
+
+        :param places: The places. They do not have to be next to each other.
+        :type places: Iterable[BoardPlace]
+        :returns: The lines. Points are in the board's local space.
+        :rtype: list[list[Vec2]]
+        """
+        included = dict.fromkeys(places)
+        lines = self.get_border(included)
+        for place in included:
+            for coord in place.hexes:
+                # Three edges in a row. The other three belong to the neighbors
+                # on that side, or to the border.
+                ends = self.layout.get_edge_ends(coord)
+                lines.append([ends[5], ends[0], ends[1], ends[2]])
+        return lines
+
     def _add_place(self, hexes: frozenset[HexCoord], kind: str) -> None:
         """
         Make a place that covers some hexes.
@@ -202,12 +267,16 @@ class HexBoard(SceneEntity):
 
     def _link_places(self) -> None:
         """
-        Give every place its neighbors. Every place must exist already.
+        Find what is across every edge, and give every place its neighbors.
+
+        Every place must exist already.
         """
+        for coord in self._places:
+            self._across[coord] = tuple(map(self._places.get, coord.get_neighbors()))
+
         for place in self.places:
             # Two places can touch along several edges. A dict keeps one of each,
             # in order.
-            beside = (self._places.get(neighbor) for coord in place.hexes
-                      for neighbor in coord.get_neighbors())
+            beside = (other for coord in place.hexes for other in self._across[coord])
             place.neighbors = tuple(dict.fromkeys(
                 other for other in beside if other is not None and other is not place))

@@ -201,3 +201,23 @@ class HexLayout:
         center = self.hex_to_point(coord)
         return [Vec2(center.x + x, center.y + y)
                 for x, y in _get_corner_offsets(self.orientation, self.size)]
+
+    def get_edge_ends(self, coord: HexCoord) -> list[Vec2]:
+        """
+        Get the corner at the clockwise end of each of a hex's edges.
+
+        Each edge starts where the one before it ends, so together these are all
+        six corners.
+
+        :param coord: The hex
+        :type coord: HexCoord
+        :returns: The corners, ordered by the direction that each edge faces
+        :rtype: list[Vec2]
+        """
+        corners = self.get_corners(coord)
+        # On a pointy-top hex, direction 0 is right, and that edge ends at the
+        # first corner, on the lower right. On a flat-top hex, direction 0 is
+        # lower right, and that edge ends at the second corner.
+        if self.orientation is HexOrientation.POINTY:
+            return corners
+        return [*corners[1:], corners[0]]

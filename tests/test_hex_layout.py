@@ -149,6 +149,18 @@ def test_corners_are_clockwise(layout: HexLayout) -> None:
     assert get_signed_area(layout.get_corners(HexCoord(0, 0))) < 0
 
 
+@pytest.mark.parametrize("layout", ALL_LAYOUTS)
+def test_edge_ends_follow_the_directions(layout: HexLayout) -> None:
+    """The middle of an edge is halfway to the neighbor in its direction."""
+    coord = HexCoord(1, -2)
+    ends = layout.get_edge_ends(coord)
+    center = layout.hex_to_point(coord)
+    for direction in range(6):
+        middle = (ends[direction - 1] + ends[direction]) / 2.0
+        neighbor = layout.hex_to_point(coord.get_neighbor(direction))
+        assert_points_close(middle, (center + neighbor) / 2.0)
+
+
 # --- Grid orientation in the world ---
 
 @pytest.mark.parametrize("layout", ALL_LAYOUTS)

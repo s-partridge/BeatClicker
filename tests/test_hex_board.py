@@ -1,5 +1,6 @@
 """Tests for HexBoard and HexPlacementComponent."""
 
+from collections import Counter
 from typing import Iterable
 
 import pytest
@@ -117,6 +118,75 @@ class TestNeighbors:
         for place in board.places:
             assert place not in place.neighbors
             assert all(place in neighbor.neighbors for neighbor in place.neighbors)
+
+
+# --- Borders ---
+
+FLAT_LAYOUT = HexLayout(HexOrientation.FLAT, Vec2(1.0, 1.0))
+
+# An unordered pair of points, rounded so that hexes agree on their shared corners
+Edge = frozenset[tuple[float, float]]
+
+
+def get_edge(start: Vec2, end: Vec2) -> Edge:
+    """Make an edge that does not depend on the order of its ends."""
+    return frozenset((round(point.x, 6), round(point.y, 6)) for point in (start, end))
+
+
+def get_edges(lines: list[list[Vec2]]) -> list[Edge]:
+    """Get every edge along some lines, including any that are repeated."""
+    return [get_edge(start, end) for line in lines for start, end in zip(line, line[1:])]
+
+
+def count_hex_edges(layout: HexLayout, coords: Iterable[HexCoord]) -> Counter[Edge]:
+    """Count how many of some hexes have each edge."""
+    edges: Counter[Edge] = Counter()
+    for coord in coords:
+        corners = layout.get_corners(coord)
+        edges.update(get_edge(corners[index - 1], corners[index]) for index in range(6))
+    return edges
+
+
+# Hexes to find the border of, and how many separate lines it has
+AREAS = {
+    "nothing": ([], 0),
+    "one hex": ([HexCoord(-1, 3)], 1),
+    "two hexes": ([HexCoord(-1, 3), HexCoord(-2, 3)], 1),
+    "planet": (PLANET, 1),
+    "filled circle": (get_hexes_in_radius(HexCoord(-2, 1), 2), 1),
+    "ring with a hole": (get_ring(HexCoord(-2, 1), 1), 2),
+    "separate hexes": ([HexCoord(-4, 0), HexCoord(-4, 4), HexCoord(0, 4)], 3),
+    "hexes joined by an edge between them": ([HexCoord(-1, 3), HexCoord(-2, 5)], 2),
+    "edge of the board": ([HexCoord(5, 0), HexCoord(5, -1), HexCoord(4, 1)], 1),
+    "whole board": (HEXES, 1),
+}
+
+
+@pytest.mark.parametrize("layout", [LAYOUT, FLAT_LAYOUT])
+@pytest.mark.parametrize("coords, line_count", AREAS.values(), ids=AREAS)
+class TestBorders:
+    @pytest.fixture
+    def board(self, layout: HexLayout) -> HexBoard:
+        return HexBoard(layout, HEXES, [("planet", PLANET)])
+
+    @pytest.fixture
+    def places(self, board: HexBoard, coords: list[HexCoord]) -> list[BoardPlace]:
+        return list(dict.fromkeys(board.get_place(coord) for coord in coords))
+
+    def test_border_is_every_edge_that_only_one_hex_has(
+            self, board: HexBoard, layout: HexLayout, places: list[BoardPlace],
+            line_count: int) -> None:
+        border = board.get_border(places)
+        counts = count_hex_edges(layout, get_hexes(places))
+        assert sorted(get_edges(border), key=sorted) == sorted(
+            (edge for edge, count in counts.items() if count == 1), key=sorted)
+        assert len(border) == line_count
+        assert all(line[0] == line[-1] for line in border)
+
+    def test_hex_outlines_have_every_edge(self, board: HexBoard, layout: HexLayout,
+                                          places: list[BoardPlace], line_count: int) -> None:
+        outlines = board.get_hex_outlines(places)
+        assert set(get_edges(outlines)) == set(count_hex_edges(layout, get_hexes(places)))
 
 
 # --- Searching ---

@@ -118,6 +118,7 @@ Each drawable has a `layer` for ordering.
 Concrete drawables provided by the engine:
 
 - `HexGridDrawComponent`: fills and outlines a list of hexes, each with its own color, using a `HexLayout`.
+- `LineDrawComponent`: draws lines in one color, such as the outlines of places from a `HexBoard`.
 - Shape and sprite drawables as needed. A sprite drawable rasterizes at the camera's current scale and caches the result per zoom level.
 
 ### Drawing Performance
@@ -299,6 +300,8 @@ A successful load produces the file's settings, its tile and stamp definitions, 
 A `SceneEntity` that divides a set of hexes into places. A `BoardPlace` is somewhere a piece can be. It usually covers one hex, but a group of hexes, such as a planet, can form one place together. Each place lists the pieces in it, with no limit on how many. The board does not draw itself; the game adds a `HexGridDrawComponent`.
 
 The places form a graph. Each one refers to the places next to it, which are found once, when the board is created. A place is one node whatever its size, so a planet that covers 19 hexes is a single step with 18 neighbors.
+
+The board also keeps what is across each of a hex's six edges, in order of direction. That is enough to outline any set of places without looking at coordinates: an edge belongs to the border if whatever is across it is not in the set. `get_border` follows those edges to make one closed line for each separate area, and one for each hole. `get_hex_outlines` adds the edges between the hexes.
 
 The board publishes no events yet. They can be added when something needs to listen for them.
 
