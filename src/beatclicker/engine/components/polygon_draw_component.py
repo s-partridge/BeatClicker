@@ -7,6 +7,8 @@ Classes:
 
 from __future__ import annotations
 
+import math
+from functools import lru_cache
 from typing import Sequence
 
 import pygame
@@ -22,7 +24,8 @@ class PolygonDrawComponent(DrawComponent):
     DrawComponent that fills and outlines a polygon.
 
     The points are in the owner's local space, so the polygon moves, turns, and
-    scales with its owner. It is not drawn when it is off screen.
+    scales with its owner. It is not drawn when it is off screen. The outline goes
+    around the outside of the polygon.
 
     Instance Variables
     ==================
@@ -99,7 +102,7 @@ class PolygonDrawComponent(DrawComponent):
 
     def _on_draw(self, surface: pygame.Surface, local_to_screen: Affine2D) -> None:
         """
-        Fill the polygon, then outline it.
+        Draw the outline, then the fill inside it.
 
         :param surface: The surface to draw onto
         :type surface: pygame.Surface
@@ -114,6 +117,33 @@ class PolygonDrawComponent(DrawComponent):
                 or max(ys) < clip.top - margin or min(ys) > clip.bottom + margin):
             return
 
-        pygame.draw.polygon(surface, self._color, points)
+        # pygame rounds the edges of a filled polygon differently from the lines of
+        # an outlined one, so a fill sticks out past its own outline in places.
+        # Filling the same shape in the outline color, moved a little each way,
+        # makes an outline that always matches.
         if self._outline_color is not None:
-            pygame.draw.polygon(surface, self._outline_color, points, self._outline_width)
+            for dx, dy in _get_outline_offsets(self._outline_width):
+                pygame.draw.polygon(surface, self._outline_color,
+                                    [(x + dx, y + dy) for x, y in points])
+        pygame.draw.polygon(surface, self._color, points)
+
+
+@lru_cache(maxsize=None)
+def _get_outline_offsets(width: int) -> tuple[tuple[int, int], ...]:
+    """
+    Get how far to move a shape, each way, so that copies of it form an outline.
+
+    :param width: Width of the outline in pixels
+    :type width: int
+    :returns: (x, y) offsets in pixels, up to the width away
+    :rtype: tuple[tuple[int, int], ...]
+    """
+    offsets = []
+    for distance in range(1, width + 1):
+        offsets += [(distance, 0), (-distance, 0), (0, distance), (0, -distance)]
+        # Diagonal copies round the corners of a wide outline. At one pixel, they
+        # make no visible difference, and take as long to draw as the others.
+        if distance > 1:
+            diagonal = round(distance * math.sqrt(0.5))
+            offsets += [(x, y) for x in (-diagonal, diagonal) for y in (-diagonal, diagonal)]
+    return tuple(offsets)

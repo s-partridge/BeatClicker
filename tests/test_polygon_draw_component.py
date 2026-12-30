@@ -43,19 +43,42 @@ def test_turns_with_its_owner() -> None:
 def test_outline_is_drawn_around_the_fill() -> None:
     surface = draw(TransformComponent(), outline_color=BLUE, outline_width=2)
     assert surface.get_at((50, 50))[:3] == RED
-    assert surface.get_at((30, 50))[:3] == BLUE
+    assert surface.get_at((30, 50))[:3] == RED
+    assert surface.get_at((29, 50))[:3] == surface.get_at((28, 50))[:3] == BLUE
+    assert surface.get_at((27, 50))[:3] == BLACK
+
+
+# Slanted sides, which is where a fill and an outline can disagree by a pixel
+ARROW = [Vec2(0.0, 3.3), Vec2(1.7, -2.6), Vec2(0.0, -1.1), Vec2(-1.7, -2.6)]
+
+
+@pytest.mark.parametrize("rotation", [0.0, 0.4, 1.3, 2.9])
+@pytest.mark.parametrize("width", [1, 2, 3])
+def test_fill_never_reaches_past_the_outline(rotation: float, width: int) -> None:
+    """Every pixel beside the fill is part of the fill or the outline."""
+    surface = pygame.Surface((SIZE, SIZE))
+    camera = CameraComponent(zoom=10.0, viewport_size=Vec2(SIZE, SIZE))
+    drawing = PolygonDrawComponent(TransformComponent(rotation=rotation), ARROW, RED,
+                                   outline_color=BLUE, outline_width=width)
+    drawing.draw(surface, camera.world_to_screen)
+    filled = [(x, y) for x in range(SIZE) for y in range(SIZE)
+              if surface.get_at((x, y))[:3] == RED]
+    assert filled
+    for x, y in filled:
+        for beside in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]:
+            assert surface.get_at(beside)[:3] != BLACK
 
 
 def test_outline_can_be_replaced_and_removed() -> None:
     drawing = PolygonDrawComponent(TransformComponent(), BAR, RED)
     camera = CameraComponent(zoom=10.0, viewport_size=Vec2(SIZE, SIZE))
-    surface = pygame.Surface((SIZE, SIZE))
-    for color, expected in [(BLUE, BLUE), (None, RED)]:
+    for color, expected in [(BLUE, BLUE), (None, BLACK)]:
         before = drawing.appearance
         drawing.set_outline(color, 2)
         assert drawing.appearance != before
+        surface = pygame.Surface((SIZE, SIZE))
         drawing.draw(surface, camera.world_to_screen)
-        assert surface.get_at((30, 50))[:3] == expected
+        assert surface.get_at((29, 50))[:3] == expected
 
 
 def test_off_screen_polygon_draws_nothing() -> None:
