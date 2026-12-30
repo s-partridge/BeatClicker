@@ -119,6 +119,7 @@ Concrete drawables provided by the engine:
 
 - `HexGridDrawComponent`: fills and outlines a list of hexes, each with its own color, using a `HexLayout`.
 - `LineDrawComponent`: draws lines in one color, such as the outlines of places from a `HexBoard`.
+- `AreaDrawComponent`: tints the areas inside closed lines, such as the borders of places from a `HexBoard`, with one translucent color.
 - Shape and sprite drawables as needed. A sprite drawable rasterizes at the camera's current scale and caches the result per zoom level.
 
 ### Drawing Performance
