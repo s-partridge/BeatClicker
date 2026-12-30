@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from functools import lru_cache
 
 from beatclicker.engine.hex.hex_coord import HexCoord
 from beatclicker.engine.hex.orientation import HexOrientation
@@ -85,6 +86,32 @@ _ORIENTATION_MATRICES: dict[HexOrientation, _OrientationMatrix] = {
         start_angle=0.0,
     ),
 }
+
+
+@lru_cache(maxsize=None)
+def _get_corner_offsets(orientation: HexOrientation, size: Vec2) -> tuple[tuple[float, float], ...]:
+    """
+    Get the world offsets from a hex's center to its corners.
+
+    These are the same for every hex, so each combination is calculated once. A
+    game only has a few.
+
+    :param orientation: Orientation of the hexes
+    :type orientation: HexOrientation
+    :param size: Center-to-corner distance along x and y, in world units
+    :type size: Vec2
+    :returns: (x, y) offsets in clockwise order, matching the grid's direction
+              order
+    :rtype: tuple[tuple[float, float], ...]
+    """
+    # Corners lie one size from the center, 60 degrees apart, starting at the
+    # orientation's start angle. The angles are measured in grid space, where
+    # increasing angle runs clockwise as displayed. Negating the grid-space y
+    # offset places each corner in the world without changing where it appears,
+    # so the order stays clockwise.
+    start_angle = _ORIENTATION_MATRICES[orientation].start_angle
+    angles = [2.0 * math.pi * (start_angle + corner) / 6.0 for corner in range(6)]
+    return tuple((size.x * math.cos(angle), -size.y * math.sin(angle)) for angle in angles)
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,16 +198,6 @@ class HexLayout:
                   direction order
         :rtype: list[Vec2]
         """
-        matrix = _ORIENTATION_MATRICES[self.orientation]
-        # Corners lie one size from the center, 60 degrees apart, starting at
-        # the orientation's start angle. The angles are measured in grid space,
-        # where increasing angle runs clockwise as displayed. Negating the
-        # grid-space y offset places each corner in the world without changing
-        # where it appears, so the order stays clockwise.
         center = self.hex_to_point(coord)
-        corners = []
-        for corner in range(6):
-            angle = 2.0 * math.pi * (matrix.start_angle + corner) / 6.0
-            corners.append(Vec2(center.x + self.size.x * math.cos(angle),
-                                center.y - self.size.y * math.sin(angle)))
-        return corners
+        return [Vec2(center.x + x, center.y + y)
+                for x, y in _get_corner_offsets(self.orientation, self.size)]
