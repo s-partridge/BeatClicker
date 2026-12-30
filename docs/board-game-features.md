@@ -213,7 +213,9 @@ Several things can be under the pointer at once. A click goes to the first of th
 
 A System that maps raw input to named actions using a binding table (keys, mouse buttons, and the mouse wheel to action names). The game supplies the bindings; the engine gives no input a built-in meaning. Gameplay reads actions instead of keys.
 
-The system publishes each action through the EventDispatcher as it happens: pressed, released, moved while held (for drags), or triggered (for the wheel). Pointer actions carry the screen position, drags carry the movement, and the wheel carries its direction. The system also tracks which actions are held, for continuous input.
+The system publishes each action through the EventDispatcher as it happens: pressed, released, moved while held (for drags), or triggered (for the wheel and for clicks). Pointer actions carry the screen position, drags carry the movement, and the wheel carries its direction. The system also tracks which actions are held, for continuous input.
+
+Recognizing gestures is part of input, so that gameplay does not have to tell them apart. A mouse button can be bound to one action for holding it and another for clicking it, such as panning and giving an order. It counts as a click if the pointer has moved no more than 5 pixels when the button comes up. Until then it could still become a drag, so the click is published on release.
 
 The system takes only bound input. Unbound input passes through untouched, so it still reaches anything else that handles events.
 

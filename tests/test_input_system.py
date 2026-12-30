@@ -150,6 +150,62 @@ class TestPointer:
         assert recorder.actions == []
 
 
+# --- Clicks ---
+
+class TestClicks:
+    """Button 3 pans while it is dragged, and moves something when it is clicked."""
+
+    @pytest.fixture(autouse=True)
+    def bind_both(self, input_system: InputSystem) -> None:
+        input_system.bind_mouse_button(3, "pan")
+        input_system.bind_mouse_click(3, "move")
+
+    def test_click_is_published_when_the_button_comes_up(
+            self, input_system: InputSystem, recorder: ActionRecorder) -> None:
+        assert input_system.handle_event(button_down(3, (100, 100))) is True
+        assert recorder.get_phases() == [("pan", ActionPhase.PRESSED)]
+        assert input_system.handle_event(button_up(3, (102, 101))) is True
+        assert recorder.get_phases()[1:] == [("pan", ActionPhase.RELEASED),
+                                             ("move", ActionPhase.TRIGGERED)]
+        assert recorder.actions[-1].position == Vec2(102, 101)
+
+    def test_shaky_click_is_still_a_click(self, input_system: InputSystem,
+                                          recorder: ActionRecorder) -> None:
+        input_system.handle_event(button_down(3, (100, 100)))
+        input_system.handle_event(motion((103, 104), (3, 4)))
+        input_system.handle_event(button_up(3, (103, 104)))
+        assert ("move", ActionPhase.TRIGGERED) in recorder.get_phases()
+
+    def test_drag_is_not_a_click_even_if_it_comes_back(self, input_system: InputSystem,
+                                                       recorder: ActionRecorder) -> None:
+        input_system.handle_event(button_down(3, (100, 100)))
+        input_system.handle_event(motion((140, 100), (40, 0)))
+        input_system.handle_event(motion((100, 100), (-40, 0)))
+        input_system.handle_event(button_up(3, (100, 100)))
+        assert recorder.get_phases() == [
+            ("pan", ActionPhase.PRESSED), ("pan", ActionPhase.MOVED),
+            ("pan", ActionPhase.MOVED), ("pan", ActionPhase.RELEASED)]
+
+    def test_release_far_away_without_motion_is_not_a_click(
+            self, input_system: InputSystem, recorder: ActionRecorder) -> None:
+        input_system.handle_event(button_down(3, (100, 100)))
+        input_system.handle_event(button_up(3, (200, 100)))
+        assert ("move", ActionPhase.TRIGGERED) not in recorder.get_phases()
+
+    def test_release_without_press_is_not_a_click(self, input_system: InputSystem,
+                                                  recorder: ActionRecorder) -> None:
+        """Such as when the UI took the press."""
+        input_system.handle_event(button_up(3, (100, 100)))
+        assert recorder.actions == []
+
+    def test_button_can_be_bound_only_to_clicks(self, input_system: InputSystem,
+                                                recorder: ActionRecorder) -> None:
+        input_system.bind_mouse_click(5, "menu")
+        assert input_system.handle_event(button_down(5, (10, 10))) is True
+        assert input_system.handle_event(button_up(5, (10, 10))) is True
+        assert recorder.get_phases() == [("menu", ActionPhase.TRIGGERED)]
+
+
 # --- The wheel ---
 
 class TestWheel:

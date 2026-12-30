@@ -16,6 +16,7 @@ Classes:
 
 Constants:
     INPUT_ACTION_CHANNEL: Channel InputAction events are published on
+    CLICK_DISTANCE: How far the pointer can move during a click
 """
 
 from __future__ import annotations
@@ -35,6 +36,10 @@ if TYPE_CHECKING:
 # Channel InputAction events are published on, as the keyword argument "action"
 INPUT_ACTION_CHANNEL = "input_action"
 
+# How far the pointer can move between pressing and releasing a mouse button, in
+# pixels, for it to count as a click and not a drag
+CLICK_DISTANCE = 5.0
+
 # Identifies one physical input that can hold an action: ("key", key code) or
 # ("button", mouse button number)
 _Source = tuple[str, int]
@@ -47,7 +52,7 @@ class ActionPhase(Enum):
     PRESSED: a bound key or button went down, and the action became held.
     RELEASED: the last bound key or button holding the action went up.
     MOVED: the pointer moved while the action was held by a mouse button.
-    TRIGGERED: the bound mouse wheel turned.
+    TRIGGERED: the bound mouse wheel turned, or a bound button was clicked.
     """
 
     PRESSED = auto()
@@ -86,6 +91,11 @@ class InputSystem(System):
     of them is down: PRESSED is published when the first goes down, and
     RELEASED when the last comes up.
 
+    A mouse button can also be bound to a second action for clicks, such as to
+    pan while it is dragged and do something else when it is clicked. The click is
+    published when the button comes up, because until then it could still become a
+    drag. The action that the button holds is published either way.
+
     Instance Variables
     ==================
 
@@ -93,6 +103,10 @@ class InputSystem(System):
     :vartype _key_bindings: dict[int, str]
     :ivar _button_bindings: Action names by mouse button number
     :vartype _button_bindings: dict[int, str]
+    :ivar _click_bindings: Action names for clicks, by mouse button number
+    :vartype _click_bindings: dict[int, str]
+    :ivar _click_starts: Where each button that could still be clicked went down
+    :vartype _click_starts: dict[int, Vec2]
     :ivar _wheel_action: Action name bound to the mouse wheel, if any
     :vartype _wheel_action: str or None
     :ivar _held_sources: For each held action, the inputs holding it
@@ -113,6 +127,8 @@ class InputSystem(System):
         super().__init__(name)
         self._key_bindings: dict[int, str] = {}
         self._button_bindings: dict[int, str] = {}
+        self._click_bindings: dict[int, str] = {}
+        self._click_starts: dict[int, Vec2] = {}
         self._wheel_action: str | None = None
         self._held_sources: dict[str, set[_Source]] = {}
         self._pointer: Vec2 = Vec2()
@@ -151,6 +167,20 @@ class InputSystem(System):
         """
         self._button_bindings[button] = action
 
+    def bind_mouse_click(self, button: int, action: str) -> None:
+        """
+        Bind clicking a mouse button to an action, replacing any earlier
+        binding for clicking it.
+
+        This is separate from what the button holds, so one button can have both.
+
+        :param button: A pygame mouse button number: 1 left, 2 middle, 3 right
+        :type button: int
+        :param action: The action's name
+        :type action: str
+        """
+        self._click_bindings[button] = action
+
     def bind_wheel(self, action: str) -> None:
         """
         Bind the mouse wheel to an action, replacing any earlier binding.
@@ -188,10 +218,15 @@ class InputSystem(System):
         if event.type == pygame.KEYUP:
             return self._release(self._key_bindings.get(event.key), ("key", event.key))
         if event.type == pygame.MOUSEBUTTONDOWN:
-            return self._press(self._button_bindings.get(event.button), ("button", event.button))
+            is_held = self._press(self._button_bindings.get(event.button),
+                                  ("button", event.button))
+            return self._start_click(event.button) or is_held
         if event.type == pygame.MOUSEBUTTONUP:
-            return self._release(self._button_bindings.get(event.button), ("button", event.button))
+            was_held = self._release(self._button_bindings.get(event.button),
+                                     ("button", event.button))
+            return self._finish_click(event.button) or was_held
         if event.type == pygame.MOUSEMOTION:
+            self._rule_out_clicks()
             return self._move(Vec2(float(event.rel[0]), float(event.rel[1])))
         if event.type == pygame.MOUSEWHEEL and self._wheel_action is not None:
             self._publish(self._wheel_action, ActionPhase.TRIGGERED,
@@ -212,6 +247,7 @@ class InputSystem(System):
         Forget held actions and the EventDispatcher.
         """
         self._held_sources.clear()
+        self._click_starts.clear()
         self._dispatcher = None
         super()._on_tear_down()
 
@@ -273,6 +309,45 @@ class InputSystem(System):
         for action in dragged:
             self._publish(action, ActionPhase.MOVED, delta)
         return bool(dragged)
+
+    def _start_click(self, button: int) -> bool:
+        """
+        Remember where a button went down, in case it becomes a click.
+
+        :param button: The mouse button number
+        :type button: int
+        :returns: True if clicking the button is bound
+        :rtype: bool
+        """
+        if button not in self._click_bindings:
+            return False
+        self._click_starts[button] = self._pointer
+        return True
+
+    def _rule_out_clicks(self) -> None:
+        """
+        Forget every button that the pointer has moved too far for.
+
+        It stays a drag even if the pointer comes back.
+        """
+        self._click_starts = {
+            button: start for button, start in self._click_starts.items()
+            if start.distance_to(self._pointer) <= CLICK_DISTANCE}
+
+    def _finish_click(self, button: int) -> bool:
+        """
+        Publish TRIGGERED for a button that came up, if it was clicked.
+
+        :param button: The mouse button number
+        :type button: int
+        :returns: True if clicking the button is bound
+        :rtype: bool
+        """
+        # The button can come up somewhere that no motion was reported for
+        self._rule_out_clicks()
+        if self._click_starts.pop(button, None) is not None:
+            self._publish(self._click_bindings[button], ActionPhase.TRIGGERED)
+        return button in self._click_bindings
 
     def _publish(self, action: str, phase: ActionPhase, delta: Vec2 = Vec2()) -> None:
         """
