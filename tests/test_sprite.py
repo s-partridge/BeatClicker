@@ -116,6 +116,27 @@ def test_size_must_be_positive() -> None:
         Sprite(pygame.Surface((4, 4)), Vec2(1.0, 0.0))
 
 
+# --- Scaling ---
+
+@pytest.mark.parametrize("size, expected", [
+    ((4, 4), (16, 16)), ((9, 9), (32, 32)), ((8, 60), (128, 128)), ((100, 100), (256, 256)),
+    ((300, 300), (256, 256))])
+def test_shrinks_the_smallest_copy_that_is_at_least_twice_as_large(
+        size: tuple[int, int], expected: tuple[int, int]) -> None:
+    sprite = Sprite(pygame.Surface((256, 256)), Vec2(1.0, 1.0))
+    assert sprite._find_level(size).get_size() == expected
+    assert sprite.get_image(size).get_size() == size
+
+
+@pytest.mark.parametrize("side", [7, 20, 50, 90])
+def test_small_images_stay_solid(side: int) -> None:
+    """Halving the original repeatedly must not make it translucent or darker."""
+    image = pygame.Surface((512, 512), pygame.SRCALPHA, 32)
+    image.fill(WHITE)
+    middle = Sprite(image, Vec2(1.0, 1.0)).get_image((side, side)).get_at((side // 2, side // 2))
+    assert tuple(middle) == pytest.approx((255, 255, 255, 255), abs=3)
+
+
 # --- Keeping images ---
 
 def test_same_request_gets_the_same_image() -> None:

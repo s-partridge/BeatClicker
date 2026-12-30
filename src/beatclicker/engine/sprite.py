@@ -19,6 +19,9 @@ from beatclicker.engine.math.vec2 import Vec2
 # smooths its edges, so it should be at least twice as large as it is ever drawn.
 PAINTED_SIZE = 256
 
+# Shortest side of the smallest copy of an original that is kept, in pixels
+SMALLEST_LEVEL = 16
+
 # How many finished images a sprite keeps. Zooming makes one for each size.
 MAX_FINISHED_IMAGES = 64
 
@@ -49,10 +52,12 @@ class Sprite:
     :vartype size: Vec2
     :ivar center: Where the middle of the image is, in local space
     :vartype center: Vec2
-    :ivar _original: The image that the others are made from, with its colors
-                     already multiplied by its alpha. Otherwise, the colors of
-                     transparent pixels would show at the edges when it is scaled.
-    :vartype _original: pygame.Surface
+    :ivar _levels: The original image, then copies that are each half as large as
+                   the one before. Finished images are made from the smallest one
+                   that is large enough, because shrinking a large image is slow.
+                   Their colors are already multiplied by their alpha. Otherwise,
+                   the colors of transparent pixels would show at the edges.
+    :vartype _levels: list[pygame.Surface]
     :ivar _finished: Finished images by what was asked for, most recently used last
     :vartype _finished: OrderedDict[tuple, pygame.Surface]
     """
@@ -76,7 +81,11 @@ class Sprite:
         self.center: Vec2 = center
         original = pygame.Surface(image.get_size(), pygame.SRCALPHA, 32)
         original.blit(image, (0, 0))
-        self._original: pygame.Surface = original.premul_alpha()
+        self._levels: list[pygame.Surface] = [original.premul_alpha()]
+        while min(self._levels[-1].get_size()) >= 2 * SMALLEST_LEVEL:
+            width, height = self._levels[-1].get_size()
+            self._levels.append(
+                pygame.transform.smoothscale(self._levels[-1], (width // 2, height // 2)))
         self._finished: OrderedDict[tuple, pygame.Surface] = OrderedDict()
 
     @classmethod
@@ -146,7 +155,7 @@ class Sprite:
             self._finished.move_to_end(key)
             return image
 
-        image = pygame.transform.smoothscale(self._original, size)
+        image = pygame.transform.smoothscale(self._find_level(size), size)
         if angle != 0:
             image = pygame.transform.rotozoom(image, angle, 1.0)
         if color != WHITE:
@@ -157,6 +166,22 @@ class Sprite:
         if len(self._finished) > MAX_FINISHED_IMAGES:
             self._finished.popitem(last=False)
         return image
+
+    def _find_level(self, size: tuple[int, int]) -> pygame.Surface:
+        """
+        Find the smallest copy of the original that is large enough to shrink.
+
+        :param size: Width and height to shrink it to, in pixels
+        :type size: tuple[int, int]
+        :returns: A copy at least twice as large each way, so that it stays sharp,
+                  or the original if none is
+        :rtype: pygame.Surface
+        """
+        for level in reversed(self._levels):
+            width, height = level.get_size()
+            if width >= 2 * size[0] and height >= 2 * size[1]:
+                return level
+        return self._levels[0]
 
 
 def _add_outline(image: pygame.Surface, color: tuple[int, int, int],
