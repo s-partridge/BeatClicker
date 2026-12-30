@@ -275,6 +275,25 @@ A `Controller` that possesses a `CameraEntity` and moves it through a `MotionCom
 - It contains no rules. What is allowed in a phase, what happens in one without turns, and any limit on rounds are up to the game.
 - It announces nothing. A game usually has to get things ready before anyone hears that a turn has started, so the game does the announcing.
 
+### Limited Actions (Planned)
+
+A phase can limit how many actions a turn has. Turns then go around within the phase until every participant has passed. `TurnPhase` gets `actions_per_turn`, which is None for no limit. In a phase without a limit, each participant has one turn, as now.
+
+`TurnSequencer` additionally stores how many actions the current turn has used, and who has passed in this phase. Both are cleared when the phase changes.
+
+| Member | What it does |
+|---|---|
+| `actions_left` | How many actions the turn has left, or None for no limit. The last participant who has not passed has no limit. |
+| `has_acted` | Whether the current turn has used any |
+| `record_action()` | Counts one action. The game calls it, because only the game knows what an action is. |
+| `end_turn()` | Moves on to the next participant who has not passed. In a phase without a limit, it is the same as passing. |
+| `pass_turn()` | Marks the participant as done with the phase, then moves on. After the last one, the next phase begins. |
+| `end_phase()` | Moves on from a phase without turns |
+
+- The last three replace `advance()`, which could not tell ending a turn from passing.
+- A turn never ends by itself, even with no actions left.
+- With `rotates_first`, a setting of the sequencer, a different participant goes first in each round. Who that is follows from the round number, so it is not stored.
+
 ## 6. Random Number Streams
 
 Games often need several independent random sequences. For example, Granblue Fantasy: Re-Link repeats the same sigil rolls when a save is reloaded, but resets them when a quest is completed. That roll sequence is separate from cosmetic randomness such as particle effects, and from other kinds of rolls.
@@ -323,10 +342,6 @@ Entering a place costs the same however many hexes it covers. A game in which pi
 Engine work that is not part of the board-game steps below.
 
 - **Hover highlighting.** Show what a click would pick while the pointer is over it. `PickingSystem` can already find it. `InputSystem` does not publish pointer movement unless a button is held, so it needs an action for that.
-
-- **Actions per turn.** Let `TurnSequencer` limit how many actions a turn has, to any number or to none. Turns then go around within a phase until every participant has passed.
-
-  The limit is part of a `TurnPhase`. The game decides what counts as an action, and tells the sequencer about each one. The sequencer says how many are left, but a turn never ends by itself. A participant who passes gets no more turns in that phase, and the last one who has not passed has no limit. In a phase without a limit, each participant has one turn, as now. As a setting, the first participant can change each round.
 
 - **Default font.** pygame's default font joins the dot of a lowercase i to its stem at sizes 18 and 20, which makes it look like a capital. Buttons use size 20 by default. The engine should have a font of its own.
 
