@@ -38,9 +38,9 @@ One more principle applies to everything drawn: **positions are in world units, 
 | Transforms, cameras | Done: `TransformComponent`, `SceneEntity`, `CameraComponent`, `CameraEntity` |
 | Drawing | Done: `RenderSystem` draws the scene through the camera, then the UI |
 | Map loading | Done: `engine/hexmap/` reads, validates, and builds hex map files |
-| Input | Raw pygame events routed to systems, then to the active GameMode |
-| Controllers | None in the engine; `PlayerController` is BeatClicker-specific |
-| Turn sequencing | None |
+| Input | Done: `UISystem` gets input first, then `InputSystem` maps it to named actions |
+| Controllers | Done: `Controller`, `CameraController`, `QuitController`, `VisibilityController` |
+| Turn sequencing | Done: `TurnSequencer`, with rounds, phases, and turns |
 | Random numbers | None |
 
 ### BeatClicker Game Code
@@ -62,6 +62,7 @@ Match Constitution's `ComponentBase` and `EntityBase`:
 - `Entity.set_up` sets up components in order, then calls `_on_set_up`, then sets up children.
 - `Entity.tear_down` calls `_on_tear_down`, tears down children in reverse, then tears down components in reverse.
 - `add_component` takes ownership and sets the component up immediately only if the entity is already set up or is setting up.
+- `add_child` takes ownership in the same way, so children can be added to a running entity.
 
 The "or is setting up" clause preserves current usage: BeatClicker's entities add Broadcaster and Listener components inside `_on_set_up`, because the EventDispatcher is only reachable at that point.
 
@@ -121,7 +122,7 @@ Concrete drawables provided by the engine:
 - `LineDrawComponent`: draws lines in one color, such as the outlines of places from a `HexBoard`.
 - `AreaDrawComponent`: tints the areas inside closed lines, such as the borders of places from a `HexBoard`, with one translucent color.
 - `PolygonDrawComponent`: fills and outlines one polygon. It redraws the outline every frame, so it suits a few shapes and not many pieces.
-- `SpriteDrawComponent`: draws a `Sprite`, tinted and outlined. A sprite is one original image, loaded from a file or painted from a polygon, that everything of the same kind shares. It is scaled, tinted, and outlined once for each size in whole pixels, and the finished images are kept, so most frames only copy them. The outline follows the image's alpha and is added after scaling, so it fits any image and keeps its width at any zoom.
+- `SpriteDrawComponent`: draws a `Sprite`, tinted and outlined. A sprite is one original image, loaded from a file or painted from a polygon, that everything of the same kind shares. It is scaled, tinted, and outlined once for each size in whole pixels, and the finished images are kept, so most frames only copy them. They are made from half-size copies of the original, because shrinking a large image is slow. The outline follows the image's alpha and is added after scaling, so it fits any image and keeps its width at any zoom.
 
 ### Drawing Performance
 
@@ -231,7 +232,7 @@ BeatClicker gets the compatibility change this requires: it registers the InputS
 The UI gets the first chance at input, through `UISystem`, which must be registered before the InputSystem. What the UI uses goes no further. WidgetContexts no longer take input from the entity tree, which offered it in the wrong order.
 
 - **From the top down.** Contexts are offered input in the reverse of their paint order. Hidden ones are skipped.
-- **Covering.** A widget says whether it covers a point. A press on something that covers the pointer stops there, even if the widget has no use for it, such as the background of a panel. Nothing behind it can be clicked, whether that is another panel or the game.
+- **Covering.** A widget says whether it covers a point. A press on something that covers the pointer stops there, even if the widget has no use for it, such as the background of a panel. Nothing behind it can be clicked, whether that is another panel or the game. A disabled button is dimmed and does nothing, but still covers what is behind it.
 - **Whoever gets the press gets the rest.** Movement and the release go to the same side as the press, wherever the pointer goes. The game never sees the release of a press it did not get, and a drag in the game is not interrupted by passing over a panel.
 - **The wheel** belongs to whatever is under the pointer.
 
@@ -273,12 +274,6 @@ A `Controller` that possesses a `CameraEntity` and moves it through a `MotionCom
 - `advance()` moves it to the next turn, phase, or round.
 - It contains no rules. What is allowed in a phase, what happens in one without turns, and any limit on rounds are up to the game.
 - It announces nothing. A game usually has to get things ready before anyone hears that a turn has started, so the game does the announcing.
-
-Planned:
-
-- A phase can limit how many actions a turn has. The game reports each action, and the turn moves on by itself after the last one. Turns then go around until every participant has passed. Ending a turn without having acted is passing. Without a limit, which is the default, ending a turn always means being done with the phase.
-- The first participant can change every round, as a setting.
-- Separate functions for recording an action, ending a turn, and moving on from a phase without turns will replace `advance()`.
 
 ## 6. Random Number Streams
 
@@ -328,6 +323,10 @@ Entering a place costs the same however many hexes it covers. A game in which pi
 Engine work that is not part of the board-game steps below.
 
 - **Hover highlighting.** Show what a click would pick while the pointer is over it. `PickingSystem` can already find it. `InputSystem` does not publish pointer movement unless a button is held, so it needs an action for that.
+
+- **Actions per turn.** Let `TurnSequencer` limit how many actions a turn has, to any number or to none. Turns then go around within a phase until every participant has run out of actions or passed.
+
+- **Default font.** pygame's default font joins the dot of a lowercase i to its stem at sizes 18 and 20, which makes it look like a capital. Buttons use size 20 by default. The engine should have a font of its own.
 
 - **Frame timing and overlay.** Done. Chrono measures the time each frame spends on events, fixed update, update, and render, and keeps about a second of recent frames in a `FrameTimings`. Work time is the performance measure: with the frame rate capped, frames per second only drops once a frame's work no longer fits in its budget. `FrameStatsContext` shows the frame rate, the average and worst update and draw times, and the share of the frame budget used. A `VisibilityController` shows and hides it with an action, such as F3 bound to `toggle_frame_stats`.
 
