@@ -298,6 +298,8 @@ A successful load produces the file's settings, its tile and stamp definitions, 
 
 A `SceneEntity` that divides a set of hexes into places. A `BoardPlace` is somewhere a piece can be. It usually covers one hex, but a group of hexes, such as a planet, can form one place together. Each place lists the pieces in it, with no limit on how many. The board does not draw itself; the game adds a `HexGridDrawComponent`.
 
+The places form a graph. Each one refers to the places next to it, which are found once, when the board is created. A place is one node whatever its size, so a planet that covers 19 hexes is a single step with 18 neighbors.
+
 The board publishes no events yet. They can be added when something needs to listen for them.
 
 ### HexPlacementComponent
@@ -306,7 +308,9 @@ Attached to a piece's `SceneEntity`. Where a piece is belongs to the piece, so t
 
 ### Pathfinding
 
-`find_reachable_hexes` finds every hex within a movement allowance, and the cheapest path to each. The game supplies the rules: what each hex costs to enter, if it can be entered at all, whether a piece can stop there, and whether it must. A piece can often pass through a hex that it cannot stop on. A move can set off from several hexes, for a piece in a place that covers them. The engine sets no limit on how many pieces share a hex. A* for point-to-point paths can follow.
+`find_reachable` finds everywhere within a movement allowance, and the cheapest path to each. It searches any graph, and is told how to get a node's neighbors. On a board, the nodes are its places. The game supplies the rules: what each place costs to enter, if it can be entered at all, whether a piece can stop there, and whether it must. A piece can often pass through a place that it cannot stop in. A* for point-to-point paths can follow.
+
+Entering a place costs the same however many hexes it covers. A game in which pieces cross large places hex by hex can search single hexes instead, with `HexCoord.get_neighbors`, but that is several times slower.
 
 ## Other Planned Work
 

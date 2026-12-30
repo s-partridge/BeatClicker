@@ -16,11 +16,11 @@ Classes:
     OffsetConvention: Offset layout description and axial conversion
     HexLayout: Conversion between hexes and world points
     HexStrip: An unbroken line of hexes and the points along its sides
-    ReachableHexes: Where a piece can go, and how it gets there
+    Reachable: Where a piece can go, and how it gets there
 
 Functions:
     build_hex_strips: Group hexes into strips
-    find_reachable_hexes: Find every hex within a movement allowance
+    find_reachable: Find everywhere within a movement allowance
     get_hexes_in_radius: All hexes within a distance of a center hex
     get_ring: All hexes at exactly a distance from a center hex
 """
@@ -34,7 +34,7 @@ from beatclicker.engine.hex.hex_coord import (
 from beatclicker.engine.hex.layout import HexLayout
 from beatclicker.engine.hex.offset import OffsetConvention
 from beatclicker.engine.hex.orientation import HexOrientation
-from beatclicker.engine.hex.reachability import ReachableHexes, find_reachable_hexes
+from beatclicker.engine.hex.reachability import Reachable, find_reachable
 from beatclicker.engine.hex.strip import HexStrip, build_hex_strips
 
 __all__ = [
@@ -44,9 +44,9 @@ __all__ = [
     "HexOrientation",
     "HexStrip",
     "OffsetConvention",
-    "ReachableHexes",
+    "Reachable",
     "build_hex_strips",
-    "find_reachable_hexes",
+    "find_reachable",
     "get_hexes_in_radius",
     "get_ring",
 ]

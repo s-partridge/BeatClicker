@@ -1,13 +1,13 @@
-"""Tests for finding the hexes a piece can move to."""
+"""
+Tests for finding where a piece can move to.
+
+These search single hexes. For searching the places of a board, see
+test_hex_board.py.
+"""
 
 import pytest
 
-from beatclicker.engine.hex import (
-    HexCoord,
-    ReachableHexes,
-    find_reachable_hexes,
-    get_hexes_in_radius,
-)
+from beatclicker.engine.hex import HexCoord, Reachable, find_reachable, get_hexes_in_radius
 
 START = HexCoord(0, 0)
 BOARD = frozenset(get_hexes_in_radius(START, 10))
@@ -15,7 +15,7 @@ BOARD = frozenset(get_hexes_in_radius(START, 10))
 
 def search(allowance: float, blocked: set[HexCoord] = frozenset(),
            no_stopping: set[HexCoord] = frozenset(),
-           costs: dict[HexCoord, float] | None = None) -> ReachableHexes:
+           costs: dict[HexCoord, float] | None = None) -> Reachable[HexCoord]:
     """Search a radius-10 board where every hex costs 1 unless given otherwise."""
     def get_entry_cost(coord: HexCoord) -> float | None:
         if coord not in BOARD or coord in blocked:
@@ -25,7 +25,7 @@ def search(allowance: float, blocked: set[HexCoord] = frozenset(),
     def can_stop(coord: HexCoord) -> bool:
         return coord not in no_stopping
 
-    return find_reachable_hexes([START], allowance, get_entry_cost, can_stop)
+    return find_reachable([START], allowance, HexCoord.get_neighbors, get_entry_cost, can_stop)
 
 
 def assert_valid_path(path: list[HexCoord], destination: HexCoord) -> None:
@@ -127,8 +127,8 @@ def allow_any(coord: HexCoord) -> bool:
 
 def test_entering_a_hex_that_ends_the_move_goes_no_further() -> None:
     """The far side of the place is reached only by going around it."""
-    result = find_reachable_hexes([START], 6, get_unit_cost, allow_any,
-                                  must_stop=PLACE.__contains__)
+    result = find_reachable([START], 6, HexCoord.get_neighbors, get_unit_cost, allow_any,
+                            must_stop=PLACE.__contains__)
     assert result.get_cost(HexCoord(3, 0)) == 3
     assert HexCoord(4, 0) not in result.destinations
     # 6 moves away in a straight line through the place
@@ -137,8 +137,8 @@ def test_entering_a_hex_that_ends_the_move_goes_no_further() -> None:
 
 def test_leaves_from_every_edge_of_a_place() -> None:
     """Setting off costs 1 and each step 1, so the edge costs 2 all the way around."""
-    result = find_reachable_hexes(PLACE, 3, get_unit_cost, allow_any,
-                                  must_stop=PLACE.__contains__, start_cost=1.0)
+    result = find_reachable(PLACE, 3, HexCoord.get_neighbors, get_unit_cost, allow_any,
+                            must_stop=PLACE.__contains__, start_cost=1.0)
     center = HexCoord(4, 0)
     edge = {coord for coord in BOARD if center.distance_to(coord) == 2}
     assert len(edge) == 12
@@ -150,13 +150,15 @@ def test_leaves_from_every_edge_of_a_place() -> None:
 
 
 def test_cannot_leave_without_enough_movement() -> None:
-    result = find_reachable_hexes(PLACE, 1, get_unit_cost, allow_any, start_cost=1.0)
+    result = find_reachable(PLACE, 1, HexCoord.get_neighbors, get_unit_cost, allow_any,
+                            start_cost=1.0)
     assert result.destinations == frozenset()
 
 
 def test_negative_start_cost_is_rejected() -> None:
     with pytest.raises(ValueError):
-        find_reachable_hexes([START], 3, get_unit_cost, allow_any, start_cost=-1.0)
+        find_reachable([START], 3, HexCoord.get_neighbors, get_unit_cost, allow_any,
+                       start_cost=-1.0)
 
 
 # --- Asking about other hexes ---

@@ -1,10 +1,19 @@
 """Tests for HexBoard and HexPlacementComponent."""
 
+from typing import Iterable
+
 import pytest
 
 from beatclicker.engine.components.hex_placement_component import HexPlacementComponent
-from beatclicker.engine.hex import HexCoord, HexLayout, HexOrientation, get_hexes_in_radius
-from beatclicker.engine.hex_board import HexBoard
+from beatclicker.engine.hex import (
+    HexCoord,
+    HexLayout,
+    HexOrientation,
+    find_reachable,
+    get_hexes_in_radius,
+    get_ring,
+)
+from beatclicker.engine.hex_board import BoardPlace, HexBoard
 from beatclicker.engine.math import Vec2
 from beatclicker.engine.scene_entity import SceneEntity
 
@@ -71,6 +80,84 @@ class TestPlaces:
             LAYOUT.hex_to_point(HexCoord(-3, 0)))
         assert board.get_hex_at(point) == HexCoord(-3, 0)
         assert board.get_hex_at(Vec2(0.0, 0.0)) is None
+
+
+# --- Neighbors ---
+
+def get_hexes(places: Iterable[BoardPlace]) -> set[HexCoord]:
+    """Get every hex that some places cover."""
+    return {coord for place in places for coord in place.hexes}
+
+
+class TestNeighbors:
+    def test_single_hex_is_beside_the_six_around_it(self, board: HexBoard) -> None:
+        coord = HexCoord(-2, 3)
+        neighbors = board.get_place(coord).neighbors
+        assert len(neighbors) == 6
+        assert get_hexes(neighbors) == set(coord.get_neighbors())
+
+    def test_hex_at_the_edge_has_only_neighbors_on_the_board(self, board: HexBoard) -> None:
+        corner = HexCoord(5, 0)
+        neighbors = board.get_place(corner).neighbors
+        assert get_hexes(neighbors) == set(corner.get_neighbors()) & set(HEXES)
+        assert len(neighbors) == 3
+
+    def test_group_is_beside_every_hex_around_it(self, board: HexBoard) -> None:
+        """A ring around 7 hexes has 12, and touches the group along 18 edges."""
+        neighbors = board.get_place(HexCoord(2, 0)).neighbors
+        assert len(neighbors) == 12
+        assert get_hexes(neighbors) == set(get_ring(HexCoord(2, 0), 2))
+
+    def test_group_is_listed_once_by_each_place_beside_it(self, board: HexBoard) -> None:
+        planet = board.get_place(HexCoord(2, 0))
+        for place in planet.neighbors:
+            assert place.neighbors.count(planet) == 1
+
+    def test_links_go_both_ways(self, board: HexBoard) -> None:
+        for place in board.places:
+            assert place not in place.neighbors
+            assert all(place in neighbor.neighbors for neighbor in place.neighbors)
+
+
+# --- Searching ---
+
+@pytest.mark.parametrize("start", [HexCoord(0, 0), HexCoord(2, 0), HexCoord(-3, 0),
+                                   HexCoord(5, -5)])
+@pytest.mark.parametrize("allowance", [1, 3, 6])
+def test_searching_places_matches_searching_every_hex(board: HexBoard, start: HexCoord,
+                                                      allowance: int) -> None:
+    """
+    On a board where moves end at groups, it makes no difference that a group is
+    a single step across.
+    """
+    def get_neighbors(place: BoardPlace) -> tuple[BoardPlace, ...]:
+        return place.neighbors
+
+    def get_hex_cost(coord: HexCoord) -> float | None:
+        return None if board.get_place(coord) is None else 1.0
+
+    def get_place_cost(place: BoardPlace) -> float:
+        return 1.0
+
+    def is_planet(place: BoardPlace) -> bool:
+        return place.kind == "planet"
+
+    def is_in_planet(coord: HexCoord) -> bool:
+        return is_planet(board.get_place(coord))
+
+    def allow_any(node: object) -> bool:
+        return True
+
+    start_place = board.get_place(start)
+    by_place = find_reachable([start_place], allowance, get_neighbors, get_place_cost,
+                              allow_any, is_planet)
+    by_hex = find_reachable(start_place.hexes, allowance, HexCoord.get_neighbors, get_hex_cost,
+                            allow_any, is_in_planet)
+    expected: dict[BoardPlace, float] = {}
+    for coord in by_hex.destinations:
+        place = board.get_place(coord)
+        expected[place] = min(by_hex.get_cost(coord), expected.get(place, allowance))
+    assert {place: by_place.get_cost(place) for place in by_place.destinations} == expected
 
 
 # --- Pieces ---
