@@ -44,6 +44,14 @@ class TestTurns:
         sequencer.pass_turn()
         assert (sequencer.current, sequencer.round_number) == ("red", 2)
 
+    def test_first_participant_can_change_every_round(self) -> None:
+        """Whoever goes first does so in every phase of the round."""
+        sequencer = TurnSequencer(["red", "blue", "green"], [MOVE, BUILD], rotates_first=True)
+        turns = [current for _, _, current in record_steps(sequencer, 24)]
+        rounds = [turns[start:start + 6] for start in range(0, 24, 6)]
+        assert rounds == [["red", "blue", "green"] * 2, ["blue", "green", "red"] * 2,
+                          ["green", "red", "blue"] * 2, ["red", "blue", "green"] * 2]
+
     def test_needs_a_participant(self) -> None:
         with pytest.raises(ValueError):
             TurnSequencer([])

@@ -271,6 +271,7 @@ A `Controller` that possesses a `CameraEntity` and moves it through a `MotionCom
 
 - It holds an ordered list of participants and an ordered list of phases, both defined by the game. It tracks the round, the phase, and whose turn it is.
 - Every participant takes a turn in each phase before the next phase begins. A phase can also have no turns. Nobody acts in it, such as for income that everyone receives at once.
+- With `rotates_first`, a different participant goes first in each round. Who that is follows from the round number, so it is not stored.
 - It contains no rules. What is allowed in a phase, what happens in one without turns, and any limit on rounds are up to the game.
 - It announces nothing. A game usually has to get things ready before anyone hears that a turn has started, so the game does the announcing.
 
@@ -288,7 +289,6 @@ A phase can limit how many actions a turn has, with `TurnPhase.actions_per_turn`
 | `end_phase()` | Moves on from a phase without turns |
 
 - A turn never ends by itself, even with no actions left.
-- **Planned:** with `rotates_first`, a setting of the sequencer, a different participant goes first in each round. Who that is follows from the round number, so it is not stored.
 
 ## 6. Random Number Streams
 

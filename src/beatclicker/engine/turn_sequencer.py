@@ -58,6 +58,9 @@ class TurnSequencer(Entity, Generic[ParticipantType]):
     participants take turns in a fixed order, unless the phase has no turns. What
     a participant is, and what can happen in a phase, is up to the game.
 
+    The first participant can change every round. The others keep their order, so
+    with three of them, the second round goes second, third, first.
+
     A phase can limit how many actions a turn has. The game says when an action
     has happened, because only the game knows what an action is. A turn never ends
     by itself, even with no actions left.
@@ -72,8 +75,10 @@ class TurnSequencer(Entity, Generic[ParticipantType]):
     :vartype _participants: tuple[ParticipantType, ...]
     :ivar _phases: The phases of a round, in order
     :vartype _phases: tuple[TurnPhase, ...]
-    :ivar _turn_index: Whose turn it is, as an index into the participants. 0
-                       during a phase without turns.
+    :ivar _rotates_first: Whether a different participant goes first each round
+    :vartype _rotates_first: bool
+    :ivar _turn_index: Whose turn it is, as an index into the participants. It has
+                       no meaning during a phase without turns.
     :vartype _turn_index: int
     :ivar _phase_index: The current phase, as an index into the phases
     :vartype _phase_index: int
@@ -87,16 +92,19 @@ class TurnSequencer(Entity, Generic[ParticipantType]):
     """
 
     def __init__(self, participants: Sequence[ParticipantType],
-                 phases: Sequence[TurnPhase] = (_WHOLE_ROUND,),
+                 phases: Sequence[TurnPhase] = (_WHOLE_ROUND,), rotates_first: bool = False,
                  name: str | None = None) -> None:
         """
         Initialize the sequencer at the start of the first phase of round 1.
 
-        :param participants: Who takes turns, in order
+        :param participants: Who takes turns, in the order of the first round
         :type participants: Sequence[ParticipantType]
         :param phases: The phases of a round, in order. Defaults to a single one
                        with turns.
         :type phases: Sequence[TurnPhase]
+        :param rotates_first: Whether a different participant goes first each
+                              round. Defaults to False.
+        :type rotates_first: bool
         :param name: Human-readable name. Defaults to class name.
         :type name: str or None
         :raises ValueError: If there are no participants or no phases
@@ -108,6 +116,7 @@ class TurnSequencer(Entity, Generic[ParticipantType]):
             raise ValueError("A TurnSequencer needs at least one phase")
         self._participants: tuple[ParticipantType, ...] = tuple(participants)
         self._phases: tuple[TurnPhase, ...] = tuple(phases)
+        self._rotates_first: bool = rotates_first
         self._turn_index: int = 0
         self._phase_index: int = 0
         self._round_number: int = 1
@@ -119,7 +128,7 @@ class TurnSequencer(Entity, Generic[ParticipantType]):
         """
         Get everyone who takes turns.
 
-        :returns: The participants, in turn order
+        :returns: The participants, in the order of the first round
         :rtype: tuple[ParticipantType, ...]
         """
         return self._participants
@@ -251,6 +260,7 @@ class TurnSequencer(Entity, Generic[ParticipantType]):
         self._phase_index = (self._phase_index + 1) % len(self._phases)
         if self._phase_index == 0:
             self._round_number += 1
-        self._turn_index = 0
+        self._turn_index = ((self._round_number - 1) % len(self._participants)
+                            if self._rotates_first else 0)
         self._actions_taken = 0
         self._passed.clear()
