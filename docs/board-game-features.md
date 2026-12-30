@@ -274,6 +274,12 @@ A `Controller` that possesses a `CameraEntity` and moves it through a `MotionCom
 - It contains no rules. What is allowed in a phase, what happens in one without turns, and any limit on rounds are up to the game.
 - It announces nothing. A game usually has to get things ready before anyone hears that a turn has started, so the game does the announcing.
 
+Planned:
+
+- A phase can limit how many actions a turn has. The game reports each action, and the turn moves on by itself after the last one. Turns then go around until every participant has passed. Ending a turn without having acted is passing. Without a limit, which is the default, ending a turn always means being done with the phase.
+- The first participant can change every round, as a setting.
+- Separate functions for recording an action, ending a turn, and moving on from a phase without turns will replace `advance()`.
+
 ## 6. Random Number Streams
 
 Games often need several independent random sequences. For example, Granblue Fantasy: Re-Link repeats the same sigil rolls when a save is reloaded, but resets them when a quest is completed. That roll sequence is separate from cosmetic randomness such as particle effects, and from other kinds of rolls.
