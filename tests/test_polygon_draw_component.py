@@ -46,6 +46,18 @@ def test_outline_is_drawn_around_the_fill() -> None:
     assert surface.get_at((30, 50))[:3] == BLUE
 
 
+def test_outline_can_be_replaced_and_removed() -> None:
+    drawing = PolygonDrawComponent(TransformComponent(), BAR, RED)
+    camera = CameraComponent(zoom=10.0, viewport_size=Vec2(SIZE, SIZE))
+    surface = pygame.Surface((SIZE, SIZE))
+    for color, expected in [(BLUE, BLUE), (None, RED)]:
+        before = drawing.appearance
+        drawing.set_outline(color, 2)
+        assert drawing.appearance != before
+        drawing.draw(surface, camera.world_to_screen)
+        assert surface.get_at((30, 50))[:3] == expected
+
+
 def test_off_screen_polygon_draws_nothing() -> None:
     surface = draw(TransformComponent(Vec2(50.0, 0.0)), outline_color=BLUE)
     assert pygame.image.tobytes(surface, "RGB") == bytes(SIZE * SIZE * 3)
