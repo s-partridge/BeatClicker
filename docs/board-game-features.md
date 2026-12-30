@@ -326,6 +326,8 @@ Engine work that is not part of the board-game steps below.
 
 - **Actions per turn.** Let `TurnSequencer` limit how many actions a turn has, to any number or to none. Turns then go around within a phase until every participant has run out of actions or passed.
 
+  Proposal: the limit is part of a `TurnPhase`. The game tells the sequencer about each action, and the turn moves on by itself after the last one. A participant who passes gets no more turns in that phase. The sequencer does not know what counts as an action, or whether anyone has run out. The game does, and passes for him. As a setting, the first participant can change each round.
+
 - **Default font.** pygame's default font joins the dot of a lowercase i to its stem at sizes 18 and 20, which makes it look like a capital. Buttons use size 20 by default. The engine should have a font of its own.
 
 - **Frame timing and overlay.** Done. Chrono measures the time each frame spends on events, fixed update, update, and render, and keeps about a second of recent frames in a `FrameTimings`. Work time is the performance measure: with the frame rate capped, frames per second only drops once a frame's work no longer fits in its budget. `FrameStatsContext` shows the frame rate, the average and worst update and draw times, and the share of the frame budget used. A `VisibilityController` shows and hides it with an action, such as F3 bound to `toggle_frame_stats`.
