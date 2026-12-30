@@ -214,7 +214,9 @@ class Button(Widget):
     """
     Clickable button widget.
 
-    Renders a rectangular button with text and calls a callback when clicked.
+    Renders a rectangular button with text and calls a callback when clicked. A
+    disabled button is dimmed, and does nothing when clicked, but the click still
+    does not reach anything behind it.
 
     :ivar position: The (x, y) position of the button
     :vartype position: Tuple[int, int]
@@ -234,6 +236,8 @@ class Button(Widget):
     :vartype text_color: Tuple[int, int, int]
     :ivar hover: Whether the mouse is hovering over the button
     :vartype hover: bool
+    :ivar is_enabled: Whether clicking the button does anything
+    :vartype is_enabled: bool
     :ivar rect: The button's bounding rectangle
     :vartype rect: pygame.Rect
     :ivar _text_image: Keeps the rendered text
@@ -279,6 +283,7 @@ class Button(Widget):
         self.bg_color = bg_color
         self.text_color = text_color
         self.hover = False
+        self.is_enabled = True
         self.rect = pygame.Rect(position[0], position[1], width, height)
         self._text_image = _TextImage()
 
@@ -296,7 +301,7 @@ class Button(Widget):
             return False
         elif event.type == pygame.MOUSEBUTTONDOWN:
             if event.button == 1 and self.rect.collidepoint(event.pos):
-                if self.on_click is not None:
+                if self.is_enabled and self.on_click is not None:
                     self.on_click()
                 return True
         return False
@@ -321,13 +326,17 @@ class Button(Widget):
         """
         # Draw background with hover effect
         color = self.bg_color
-        if self.hover:
+        text_color = self.text_color
+        if not self.is_enabled:
+            color = tuple(c // 2 for c in color)
+            text_color = tuple(c // 2 for c in text_color)
+        elif self.hover:
             # Lighten the color slightly on hover
             color = tuple(min(c + 20, 255) for c in self.bg_color)
 
         pygame.draw.rect(surface, color, self.rect)
 
         # Draw text centered in button
-        text_surface = self._text_image.get_image(self.font, self.text, self.text_color)
+        text_surface = self._text_image.get_image(self.font, self.text, text_color)
         text_rect = text_surface.get_rect(center=self.rect.center)
         surface.blit(text_surface, text_rect)

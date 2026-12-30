@@ -1,4 +1,4 @@
-"""Tests that text widgets show their current text."""
+"""Tests for text widgets."""
 
 from typing import Iterator
 
@@ -45,6 +45,32 @@ def test_label_renders_unchanged_text_once() -> None:
     first = label._text_image.get_image(label.font, label.text, label.color)
     paint(label)
     assert label._text_image.get_image(label.font, label.text, label.color) is first
+
+
+def test_disabled_button_takes_clicks_but_does_nothing() -> None:
+    clicks = []
+
+    def on_click() -> None:
+        clicks.append(True)
+
+    button = Button((0, 0), 100, 30, "text", on_click=on_click)
+    event = pygame.event.Event(pygame.MOUSEBUTTONDOWN, pos=(50, 15), button=1)
+    button.is_enabled = False
+    assert button.handle_event(event)
+    assert clicks == []
+    button.is_enabled = True
+    assert button.handle_event(event)
+    assert clicks == [True]
+
+
+def test_disabled_button_looks_different_and_ignores_hovering() -> None:
+    button = Button((0, 0), 100, 30, "text")
+    enabled = paint(button)
+    button.is_enabled = False
+    disabled = paint(button)
+    assert disabled != enabled
+    button.hover = True
+    assert paint(button) == disabled
 
 
 def test_button_shows_changed_text() -> None:
