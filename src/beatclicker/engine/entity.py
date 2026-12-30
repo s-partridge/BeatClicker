@@ -150,15 +150,19 @@ class Entity(ABC):
 
     def add_child(self, entity: "Entity") -> None:
         """
-        Add a child entity to this entity.
+        Add a child entity to this entity, which takes ownership of it.
 
-        The child is owned by this entity. Its lifecycle will be managed
-        by this entity's set_up() and tear_down() calls.
+        If this entity is already set up, the child is set up immediately.
+        Otherwise it is set up when this entity is. Either way, it is torn down
+        with this entity.
 
         :param entity: The child entity to add
         :type entity: Entity
         """
         self._children.append(entity)
+        # While this entity is setting up, set_up() has yet to reach the child
+        if self._state is ObjectState.READY:
+            entity.set_up()
 
     def add_component(self, component: Component) -> None:
         """

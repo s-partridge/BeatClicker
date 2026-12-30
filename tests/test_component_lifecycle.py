@@ -234,6 +234,33 @@ class TestEntitySetUp:
 
 # --- Update ---
 
+class TestEntityAddChild:
+    def test_child_added_after_set_up_is_set_up_and_torn_down_once(self) -> None:
+        log: list[str] = []
+        parent = RecordingEntity("parent", log)
+        parent.set_up()
+        child = RecordingEntity("child", log)
+        parent.add_child(child)
+        assert child.state is ObjectState.READY
+        parent.tear_down()
+        assert child.state is ObjectState.DESTROYED
+        assert log == ["parent.set_up", "child.set_up", "parent.tear_down", "child.tear_down"]
+
+    def test_child_added_while_setting_up_is_set_up_once(self) -> None:
+        log: list[str] = []
+        child = RecordingEntity("child", log)
+
+        class SelfPopulatingEntity(RecordingEntity):
+            """Entity that adds a child from _on_set_up()."""
+
+            def _on_set_up(self) -> None:
+                super()._on_set_up()
+                self.add_child(child)
+
+        SelfPopulatingEntity("parent", log).set_up()
+        assert log == ["parent.set_up", "child.set_up"]
+
+
 class TestEntityUpdate:
     def test_components_update_before_entity_hook(self) -> None:
         log: list[str] = []
