@@ -120,7 +120,8 @@ Concrete drawables provided by the engine:
 - `HexGridDrawComponent`: fills and outlines a list of hexes, each with its own color, using a `HexLayout`.
 - `LineDrawComponent`: draws lines in one color, such as the outlines of places from a `HexBoard`.
 - `AreaDrawComponent`: tints the areas inside closed lines, such as the borders of places from a `HexBoard`, with one translucent color.
-- Shape and sprite drawables as needed. A sprite drawable rasterizes at the camera's current scale and caches the result per zoom level.
+- `PolygonDrawComponent`: fills and outlines one polygon. It redraws the outline every frame, so it suits a few shapes and not many pieces.
+- `SpriteDrawComponent`: draws a `Sprite`, tinted and outlined. A sprite is one original image, loaded from a file or painted from a polygon, that everything of the same kind shares. It is scaled, tinted, and outlined once for each size in whole pixels, and the finished images are kept, so most frames only copy them. The outline follows the image's alpha and is added after scaling, so it fits any image and keeps its width at any zoom.
 
 ### Drawing Performance
 

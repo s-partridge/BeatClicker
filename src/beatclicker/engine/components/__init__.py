@@ -12,6 +12,7 @@ Classes:
     DrawComponent: Base for anything drawn in the world
     HexGridDrawComponent: DrawComponent that fills and outlines hexes
     PolygonDrawComponent: DrawComponent that fills and outlines a polygon
+    SpriteDrawComponent: DrawComponent that draws a tinted, outlined sprite
     HexPlacementComponent: Keeps a piece in a place on a hex board
     HitboxComponent: Makes an entity pickable with the pointer
     MotionComponent: Moves a transform by velocity, thrust, impulses, and damping
@@ -26,6 +27,7 @@ from beatclicker.engine.components.hitbox_component import HitboxComponent
 from beatclicker.engine.components.listener import Listener
 from beatclicker.engine.components.motion_component import MotionComponent
 from beatclicker.engine.components.polygon_draw_component import PolygonDrawComponent
+from beatclicker.engine.components.sprite_draw_component import SpriteDrawComponent
 from beatclicker.engine.components.transform_component import TransformComponent
 
 __all__ = [
@@ -38,5 +40,6 @@ __all__ = [
     "Listener",
     "MotionComponent",
     "PolygonDrawComponent",
+    "SpriteDrawComponent",
     "TransformComponent",
 ]
