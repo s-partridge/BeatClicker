@@ -19,11 +19,11 @@ The engine lives in `beatclicker.engine` and contains nothing specific to that g
 ## Requirements
 
 - Python 3.12
-- [FluidSynth](https://www.fluidsynth.org/), installed on the system
+- [FluidSynth](https://www.fluidsynth.org/), only for games that play sound
   - Linux: `sudo apt install fluidsynth`
-  - Windows: install FluidSynth and add the folder with its DLL to `PATH`
+  - Windows: install FluidSynth so that its DLLs are in `C:\tools\fluidsynth\bin`, where pyfluidsynth looks for them
 
-FluidSynth is currently needed even by projects that play no sound, because the engine loads it on import.
+If audio cannot start, `AudioSystem` raises an `AudioError` that says why.
 
 ## Using the Engine
 
@@ -118,7 +118,7 @@ It was written against an early version of the engine and does not use much of w
 
 ### Running
 
-The game needs [Poetry](https://python-poetry.org/) and [Git LFS](https://git-lfs.com/), which stores its 148 MB soundfont.
+The game needs FluidSynth, [Poetry](https://python-poetry.org/), and [Git LFS](https://git-lfs.com/), which stores its 148 MB soundfont.
 
 ```bash
 git lfs install
