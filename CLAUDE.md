@@ -34,8 +34,10 @@ poetry run pytest
 - **Instrument** (`core/instrument.py`) - Data class defining instrument properties (identity, economy, MIDI config)
 - **Catalog** (`core/catalog.py`) - Static registry of all instruments, loaded from `config/instruments.json`
 - **PlayerState** (`core/player_state.py`) - Persistent player data (notes, inventory, calibration)
-- **MusicState** (`core/music_state.py`) - Runtime musical state (BeatTracker, PatternManager)
-- **Game** (`game.py`) - Main game loop, owns catalog, player_state, music_state, and UI
+- **MusicController** (`core/music_controller.py`) - Runs the beat and plays instruments (owns BeatTracker, PatternManager)
+- **BCGameMode** (`core/bc_game_mode.py`) - Owns the game's entities, state, and UI
+- **BCScaffold** (`core/bc_scaffold.py`) - Registers the engine's systems and sets the starting game mode
+- **Engine** (`engine/engine.py`) - Reusable engine; runs the main loop. Contains nothing specific to BeatClicker
 
 ### Configuration
 
