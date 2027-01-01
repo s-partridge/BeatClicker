@@ -147,7 +147,9 @@ mechanism — unused hooks are no-ops.
 | **EventDispatcher** | `engine/systems/` | Pub/sub event channels for decoupled communication |
 | **WindowSystem** | `engine/systems/` | PyGame window, display surface, presenting frames |
 | **RenderSystem** | `engine/systems/` | Draws each frame: scene through the camera, then UI, then present |
+| **UISystem** | `engine/systems/` | Offers input to the UI before anything else |
 | **InputSystem** | `engine/systems/` | Maps bound keys, mouse buttons, and the wheel to named actions |
+| **PickingSystem** | `engine/systems/` | Finds the entity at a point in the world |
 | **AudioSystem** | `engine/systems/` | FluidSynth wrapper, note playback, soundfonts |
 
 #### WindowSystem
@@ -186,6 +188,13 @@ class RenderSystem(System):
     def render(self) -> None:
         # Clear, draw scene, paint UI, present
 ```
+
+#### AudioSystem
+
+AudioSystem raises `AudioError` from `set_up()` if audio cannot start, which stops the
+game. A game that can run without sound creates it without a soundfont path, calls
+`initialize()` itself, and catches `AudioError`. Games that do not use AudioSystem do
+not need FluidSynth installed.
 
 ---
 
@@ -230,15 +239,17 @@ All lifecycle hooks are prefixed with `_on_`. Overrides call `super()` so every 
 **Parent-child communication**: A parent directly accesses and updates its children
 since it owns them. Cross-entity communication goes through the EventDispatcher.
 
-**Entities have no painting responsibility.** Anything visual is a WidgetContext,
-which self-registers with RenderSystem independently of the entity tree traversal.
+**Entities do not draw themselves.** Things in the world are drawn by DrawComponents, and
+the UI by WidgetContexts. Both register with RenderSystem independently of the entity
+tree traversal.
 
 **Subtypes**:
 
 | Subtype | Default Flags | Responsibility |
 |---------|---------------|----------------|
 | **Manager** | updatable=True | Domain logic (Store, MusicController, ChainTracker) |
-| **Controller** | updatable=True | User or AI input binding (PlayerController) |
+| **SceneEntity** | updatable=True | Has a place in the world (CameraEntity, HexBoard) |
+| **Controller** | updatable=True | Receives input actions and acts on a target (CameraController, QuitController) |
 | **WidgetContext** | updatable=True | Owns and paints a Widget subtree; registers with RenderSystem |
 
 ---
@@ -275,7 +286,7 @@ class Widget(ABC):
     _widget_context: WidgetContext  # Direct reference to owning WidgetContext
 
     def update(self, dt: float) -> None: ...
-    def draw(self, surface: Surface) -> None: ...   # Abstract: visual output
+    def paint(self, surface: Surface) -> None: ...  # Abstract: visual output
     def handle_event(self, event) -> bool: ...
     def fire_event(self, event_name: str, **params) -> None:
         # Calls _widget_context.receive_event(self, event_name, **params)
@@ -288,21 +299,23 @@ class Widget(ABC):
 ```
 Widget (ABC)
 ├── Container (concrete)         # Owns children, propagates _widget_context
-│   └── Panel                    # (engine/widgets/widgets.py)
-│       ├── StorePanel           # (ui/)
-│       ├── MenuTab              # (ui/)
-│       └── CalibrationPanel     # (ui/)
+│   ├── Panel                    # (engine/widgets/widgets.py)
+│   │   ├── StorePanel           # (ui/)
+│   │   └── CalibrationPanel     # (ui/)
+│   ├── MenuTab                  # (ui/)
+│   ├── CurrencyDisplay          # (ui/)
+│   └── ChainDisplay             # (ui/)
 ├── ReadOnlyView (ABC)           # Display-only, no-op handle_event
-│   └── Label                    # (engine/widgets/widgets.py)
-│       ├── CurrencyDisplay      # (ui/)
-│       └── ChainDisplay         # (ui/)
-└── Button                       # Concrete clickable widget (engine/widgets/widgets.py)
+│   ├── Label                    # (engine/widgets/widgets.py)
+│   └── TempoBar                 # (ui/)
+├── Button                       # Concrete clickable widget (engine/widgets/widgets.py)
+└── BeatIcon                     # (ui/)
 ```
 
 ### Container Behavior
 - Maintains `_children: list[Widget]` sorted by z_index
 - `add_child(child)`: Adds child, propagates `_widget_context` reference down to child
-- `draw(surface)`: Draws self, then draws children in z-order (bottom-first)
+- `paint(surface)`: Paints self, then paints children in z-order (bottom-first)
 - `handle_event(event)`: Routes to children in reverse z-order (top-first), stops on first consumer
 - `update(dt)`: Cascades to all children
 
@@ -325,7 +338,8 @@ class WidgetContext(Entity):
     def _on_set_up(self) -> None:    # Publishes paint_register
     def _on_tear_down(self) -> None: # Publishes paint_unregister
     def _on_update(self, dt) -> None:         # Delegates to _root.update(dt)
-    def _on_handle_event(self, event) -> bool: # Delegates to _root.handle_event(event)
+    def handle_ui_event(self, event) -> bool:  # Called by UISystem. Delegates to _root
+    def covers_point(self, point) -> bool:     # Whether the UI blocks what is behind it
 ```
 
 `paint_context(surface)` is the public contract between RenderSystem and WidgetContext.
@@ -374,6 +388,7 @@ main.py
             ├── _initialize_systems(engine)
             │       ├── engine.register_system(WindowSystem(...))
             │       ├── engine.register_system(RenderSystem(window_system))
+            │       ├── engine.register_system(UISystem())
             │       ├── engine.register_system(InputSystem()), with ESC bound to "quit"
             │       └── engine.register_system(BCAudioSystem(...))
             │
@@ -407,6 +422,7 @@ engine.run()
     │
     ├── _handle_events()
     │       ├── For each system: system.handle_event(event)
+    │       │       ├── UISystem offers input to WidgetContexts, topmost first
     │       │       └── InputSystem publishes bound input as actions (ESC → "quit" → QuitController)
     │       └── active_mode.handle_event(event)
     │               └── Distributes to entities in reverse order (last registered = highest priority)
@@ -460,6 +476,12 @@ are torn down.
 |-----------|----------|---------|
 | **Broadcaster** | `engine/components/` | Publishes events to channels |
 | **Listener** | `engine/components/` | Subscribes to channels, tracks subscriptions for auto-cleanup |
+| **TransformComponent** | `engine/components/` | Position, rotation, and scale in the world |
+| **CameraComponent** | `engine/components/` | Transform that converts between world points and screen pixels |
+| **MotionComponent** | `engine/components/` | Moves a transform with simple physics |
+| **DrawComponent** | `engine/components/` | Base class for anything drawn in the world |
+| **HitboxComponent** | `engine/components/` | Area of an entity that PickingSystem can find |
+| **HexPlacementComponent** | `engine/components/` | Where a piece is on a HexBoard |
 
 ---
 
@@ -489,15 +511,17 @@ Tracks subscription IDs internally. `tear_down()` unsubscribes all automatically
 
 | Channel | Data | Publisher | Subscribers |
 |---------|------|-----------|-------------|
-| `beat_hit` | `timing, accuracy` | MusicController | ChainTracker, UI |
+| `beat_resolved` | `beat, had_successful_click, had_wrong_click` | MusicController | PlayerController |
 | `chain_changed` | `chain, multiplier` | ChainTracker | ChainDisplay |
-| `notes_changed` | `notes` | PlayerState | CurrencyDisplay |
-| `inventory_changed` | `inventory` | Store | StorePanel |
-| `paint_register` | `widget_context, z_index` | WidgetContext (on set_up) | RenderSystem |
-| `paint_unregister` | `widget_context` | WidgetContext (on tear_down) | RenderSystem |
-| `paint_reorder` | `widget_context, z_index` | WidgetContext (on z-index change) | RenderSystem |
+| `notes_changed` | `notes` | PlayerController, Store | CurrencyDisplay, StoreContext |
+| `inventory_changed` | `instrument_id` | Store | StoreContext |
+| `paint_register` | `widget_context, z_index` | WidgetContext (on set_up) | RenderSystem, UISystem |
+| `paint_unregister` | `widget_context` | WidgetContext (on tear_down) | RenderSystem, UISystem |
+| `paint_reorder` | `widget_context, z_index` | WidgetContext (on z-index change) | RenderSystem, UISystem |
 | `draw_register` | `drawable` | DrawComponent (on set_up) | RenderSystem |
 | `draw_unregister` | `drawable` | DrawComponent (on tear_down) | RenderSystem |
+| `hitbox_register` | `hitbox` | HitboxComponent (on set_up) | PickingSystem |
+| `hitbox_unregister` | `hitbox` | HitboxComponent (on tear_down) | PickingSystem |
 
 ### Service Access
 
@@ -525,23 +549,43 @@ src/beatclicker/
 │   ├── system.py                     # System ABC - infrastructure lifecycle
 │   ├── entity.py                     # Entity ABC - tree node, lifecycle, capability flags
 │   ├── scene_entity.py               # SceneEntity - Entity with a root TransformComponent
+│   ├── camera_entity.py              # CameraEntity - SceneEntity that views the world
+│   ├── controller.py                 # Controller - Entity that acts on input actions
+│   ├── hex_board.py                  # HexBoard - SceneEntity that pieces can be on
+│   ├── turn_sequencer.py             # TurnSequencer - Entity that tracks turn order
 │   ├── game_mode.py                  # GameMode ABC - owns entities, drives update/event cycle
 │   ├── scaffold.py                   # Scaffold ABC - bootstrapping contract
 │   ├── component.py                  # Component - composable functionality
 │   ├── object_state.py               # ObjectState - lifecycle state enum
+│   ├── asset_folders.py              # AssetFolders - finds asset files by name
+│   ├── sprite.py                     # Sprite - image that can be tinted and outlined
+│   ├── repeating_texture.py          # RepeatingTexture - image that repeats across an area
 │   ├── components/
 │   │   ├── broadcaster.py            # Publishes events
 │   │   ├── listener.py               # Subscribes to events
-│   │   └── transform_component.py    # Position, rotation, and scale in 2D world space
-│   ├── hex/                          # Hex grid math (HexCoord, OffsetConvention, HexLayout)
-│   ├── math/                         # Math value types (Vec2, Affine2D)
-│   └── systems/
-│       ├── chrono.py                 # Timing system
-│       ├── frame_timings.py          # Rolling record of recent frame times
-│       ├── backdrop.py               # Kept image of static drawables, used by RenderSystem
-│       ├── event_dispatcher.py       # Pub/sub event system
-│       ├── window_system.py          # PyGame window, z-sorted paint list, display flip
-│       └── audio_system.py           # FluidSynth wrapper
+│   │   ├── transform_component.py    # Position, rotation, and scale in 2D world space
+│   │   ├── camera_component.py       # Transform that converts between world and screen
+│   │   ├── motion_component.py       # Simple physics for moving a transform
+│   │   ├── hitbox_component.py       # Area that can be picked with the pointer
+│   │   ├── hex_placement_component.py  # Where a piece is on a hex board
+│   │   ├── draw_component.py         # Base class for anything drawn in the world
+│   │   └── *_draw_component.py       # Areas, hex grids, lines, polygons, and sprites
+│   ├── controllers/                  # Controllers for cameras, quitting, and showing UI
+│   ├── hex/                          # Hex grid math and search for reachable hexes
+│   ├── hexmap/                       # Hex map file loading
+│   ├── math/                         # Math value types (Vec2, Affine2D) and polygon functions
+│   ├── systems/
+│   │   ├── chrono.py                 # Timing system
+│   │   ├── frame_timings.py          # Rolling record of recent frame times
+│   │   ├── event_dispatcher.py       # Pub/sub event system
+│   │   ├── window_system.py          # PyGame window and display flip
+│   │   ├── render_system.py          # Draws the scene and UI each frame
+│   │   ├── backdrop.py               # Kept image of static drawables, used by RenderSystem
+│   │   ├── ui_system.py              # Gives the UI the first chance at input
+│   │   ├── input_system.py           # Publishes named actions for bound input
+│   │   ├── picking_system.py         # Finds the entity under the pointer
+│   │   ├── audio_system.py           # FluidSynth wrapper
+│   │   └── midi_instrument.py        # MIDI configuration for an instrument sound
 │   └── widgets/
 │       ├── widget.py                 # Widget ABC
 │       ├── container.py              # Widget subtype - owns children
