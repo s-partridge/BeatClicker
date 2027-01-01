@@ -7,6 +7,7 @@ then played by ID with a specified duration.
 
 Classes:
     AudioSystem: FluidSynth wrapper System for real-time synthesis
+    AudioError: Raised when audio cannot start
     ActiveNote: Internal tracking of playing notes
 """
 
@@ -19,12 +20,15 @@ from typing import Dict, Generator, Optional
 from beatclicker.engine.system import System
 from beatclicker.engine.systems.midi_instrument import MidiInstrument
 
-# FluidSynth import with error handling for missing library
+# A missing library is not an error until an AudioSystem is initialized, so that
+# games without sound do not need it. pyfluidsynth raises ImportError if it cannot
+# find the library, and OSError if it cannot load it or, on Windows, if the folder
+# it expects does not exist.
 FLUIDSYNTH_ERROR: Optional[str] = None
 try:
     import fluidsynth
     FLUIDSYNTH_AVAILABLE = True
-except OSError as e:
+except (ImportError, OSError) as e:
     FLUIDSYNTH_AVAILABLE = False
     FLUIDSYNTH_ERROR = str(e)
     fluidsynth = None  # type: ignore
@@ -77,6 +81,14 @@ BANK_PERCUSSION = 128
 
 # Default velocity (0-127)
 DEFAULT_VELOCITY = 100
+
+
+class AudioError(Exception):
+    """
+    Raised when audio cannot start.
+
+    The message says what went wrong and, where possible, how to fix it.
+    """
 
 
 class ActiveNote:
@@ -133,10 +145,15 @@ class AudioSystem(System):
     Usage Pattern
     =============
 
-    1. Create AudioSystem
-    2. Call initialize() with soundfont path
+    1. Create AudioSystem with a soundfont path
+    2. Register it with the engine, which initializes it during set_up()
     3. Call register_instrument() for each instrument
     4. Call play_instrument() to play sounds
+
+    If audio cannot start, set_up() raises AudioError, which stops the game.
+    A game that can run without sound should leave out the soundfont path,
+    call initialize() itself, and catch AudioError. Until audio is initialized,
+    registering and playing instruments does nothing.
 
     Instance Variables
     ==================
@@ -165,7 +182,7 @@ class AudioSystem(System):
         Store audio configuration.
 
         If soundfont_path is provided, set_up() will initialize automatically.
-        Otherwise, call initialize() manually after construction (legacy pattern).
+        Otherwise, call initialize() manually after construction.
 
         :param soundfont_path: Path to the soundfont file (.sf2). If None,
                                initialize() must be called manually.
@@ -191,6 +208,8 @@ class AudioSystem(System):
         Initialize FluidSynth and load the soundfont.
 
         Only initializes if soundfont_path was provided to __init__.
+
+        :raises AudioError: If audio cannot start
         """
         if self._soundfont_path is not None:
             self.initialize(self._soundfont_path, self._audio_driver)
@@ -221,7 +240,7 @@ class AudioSystem(System):
         self,
         soundfont_path: Path,
         audio_driver: Optional[str] = None
-    ) -> bool:
+    ) -> None:
         """
         Initialize the synthesizer and load a soundfont.
 
@@ -233,77 +252,73 @@ class AudioSystem(System):
         :param audio_driver: Audio driver to use (e.g., "dsound", "pulseaudio").
                              If None, FluidSynth selects automatically.
         :type audio_driver: Optional[str]
-        :returns: True if initialization succeeded
-        :rtype: bool
+        :raises AudioError: If FluidSynth is not available, the audio driver does
+                            not start, or the soundfont cannot be loaded
         """
         if self.audio_initialized:
             self.shutdown()
 
-        # Check if FluidSynth library is available
         if not FLUIDSYNTH_AVAILABLE:
-            print("[AudioSystem] ERROR: FluidSynth library not available.")
-            print(f"[AudioSystem] Details: {FLUIDSYNTH_ERROR}")
-            print("[AudioSystem] On Windows: Install FluidSynth and ensure "
-                  "libfluidsynth.dll is in PATH.")
-            print("[AudioSystem] On Linux: Run 'sudo apt install fluidsynth'")
-            return False
-
-        # Verify soundfont file exists
-        if not soundfont_path.exists():
-            print(f"[AudioSystem] ERROR: Soundfont file not found: "
-                  f"{soundfont_path}")
-            return False
+            raise AudioError(
+                f"FluidSynth is not available: {FLUIDSYNTH_ERROR} "
+                "On Linux, run 'sudo apt install fluidsynth'. On Windows, install "
+                "FluidSynth so that its DLLs are in C:\\tools\\fluidsynth\\bin."
+            )
 
         if not soundfont_path.is_file():
-            print(f"[AudioSystem] ERROR: Soundfont path is not a file: "
-                  f"{soundfont_path}")
-            return False
+            raise AudioError(f"Soundfont file not found: {soundfont_path}")
 
-        # Create synthesizer and start audio driver
-        # Suppress FluidSynth's warnings about unavailable drivers/devices
-        with _suppress_stderr():
-            try:
-                self.synth = fluidsynth.Synth()
-            except Exception as e:
-                print(f"[AudioSystem] ERROR: Failed to create FluidSynth "
-                      f"synthesizer: {e}")
-                return False
-
-            try:
-                if audio_driver:
-                    self.synth.start(driver=audio_driver)
-                else:
-                    self.synth.start()
-            except Exception as e:
-                print(f"[AudioSystem] ERROR: Failed to start audio driver: {e}")
-                if audio_driver:
-                    print(f"[AudioSystem] Requested driver: {audio_driver}")
-                print("[AudioSystem] Available drivers depend on your system "
-                      "configuration.")
-                print("[AudioSystem] On Windows, try: dsound, wasapi, or waveout")
-                print("[AudioSystem] On Linux, try: pulseaudio, alsa, or jack")
-                self.shutdown()
-                return False
-
-            try:
-                self.soundfont_id = self.synth.sfload(str(soundfont_path))
-            except Exception as e:
-                print(f"[AudioSystem] ERROR: Exception loading soundfont: {e}")
-                self.shutdown()
-                return False
-
-        if self.soundfont_id == -1:
-            print(f"[AudioSystem] ERROR: Failed to load soundfont: "
-                  f"{soundfont_path}")
-            print("[AudioSystem] The file may be corrupted or in an "
-                  "unsupported format.")
+        try:
+            # Suppress FluidSynth's warnings about unavailable drivers/devices
+            with _suppress_stderr():
+                self._start_synth(soundfont_path, audio_driver)
+        except Exception:
             self.shutdown()
-            return False
+            raise
 
         self.audio_initialized = True
         print(f"[AudioSystem] Initialized successfully with soundfont: "
               f"{soundfont_path.name}")
-        return True
+
+    def _start_synth(self, soundfont_path: Path, audio_driver: Optional[str]) -> None:
+        """
+        Create the synthesizer, start its audio driver, and load a soundfont.
+
+        :param soundfont_path: Path to the soundfont file (.sf2)
+        :type soundfont_path: Path
+        :param audio_driver: Audio driver to use, or None for the default
+        :type audio_driver: Optional[str]
+        :raises AudioError: If any of these fails
+        """
+        try:
+            self.synth = fluidsynth.Synth()
+        except Exception as e:
+            raise AudioError(f"Could not create the FluidSynth synthesizer: {e}") from e
+
+        driver_name = audio_driver if audio_driver is not None else "default"
+        try:
+            self.synth.start(driver=audio_driver)
+        except Exception as e:
+            raise AudioError(f"Could not start the {driver_name} audio driver: {e}") from e
+
+        # pyfluidsynth does not raise an error when the driver fails to start,
+        # such as when there is no audio device. It only leaves this empty.
+        if not self.synth.audio_driver:
+            raise AudioError(
+                f"Could not start the {driver_name} audio driver. Check that an "
+                "audio device is connected, or try another driver, such as dsound "
+                "or wasapi on Windows, or pulseaudio or alsa on Linux."
+            )
+
+        try:
+            self.soundfont_id = self.synth.sfload(str(soundfont_path))
+        except Exception as e:
+            raise AudioError(f"Could not load soundfont {soundfont_path}: {e}") from e
+        if self.soundfont_id == -1:
+            raise AudioError(
+                f"Could not load soundfont {soundfont_path}. The file may be corrupted "
+                "or in an unsupported format."
+            )
 
     def register_instrument(self, instrument: MidiInstrument) -> None:
         """
