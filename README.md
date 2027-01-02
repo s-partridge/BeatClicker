@@ -1,6 +1,6 @@
 # BeatClicker
 
-BeatClicker is a 2D game engine in Python, built on [pygame](https://www.pygame.org/). It is named after the rhythm game it was first written for, which is still included in this repository.
+BeatClicker is a 2D game engine in Python. It provides scenes, drawing, input, UI, hex boards, and turn order, so that a game only has to supply its own rules and content. It is named after the rhythm game it was first written for, which is still included in this repository.
 
 The engine lives in `beatclicker.engine` and contains nothing specific to that game.
 
@@ -109,6 +109,8 @@ pygame.quit()
 - **Components** add functionality to entities, such as a transform or something to draw.
 
 [architecture.md](architecture.md) covers each of these in detail.
+
+The engine currently uses [pygame](https://www.pygame.org/) for its window, drawing, and input. The plan is to separate the two over time; games should use the engine's own classes instead of calling pygame directly wherever they can.
 
 ## The Game
 

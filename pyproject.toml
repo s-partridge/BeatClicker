@@ -1,7 +1,7 @@
 [project]
 name = "beatclicker"
 version = "0.1.0"
-description = "A rhythm-based incremental game"
+description = "A 2D game engine, with the rhythm game it was first written for"
 authors = [
     {name = "Sam"}
 ]
