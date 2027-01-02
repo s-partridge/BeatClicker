@@ -55,6 +55,8 @@ When making multiple edits to the same file, batch them into a single Edit call 
 
 NEVER use `git add -A` or `git add .`. Always specify file names explicitly to avoid committing untracked files.
 
+Rebases must keep commit dates. Always use `git rebase --committer-date-is-author-date`.
+
 ## Dependencies
 
 - `pygame` - Graphics and input
